@@ -1,0 +1,28 @@
+# Claude / editor local settings
+.claude/
+.vscode/
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.log
+
+# Secrets: never commit real keys
+.env
+.env.*
+!.env.example
+
+# Real money data: never commit exports, backups or database dumps
+*.xlsx
+*.xls
+*.csv
+*.sqlite
+*.db
+data/
+exports/
+backups/
+
+# Supabase local state
+supabase/.temp/
+supabase/.branches/
