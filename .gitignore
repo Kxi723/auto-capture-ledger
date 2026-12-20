@@ -26,3 +26,21 @@ backups/
 # Supabase local state
 supabase/.temp/
 supabase/.branches/
+
+# Android / Gradle build output and machine-specific files
+.gradle/
+.kotlin/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+.idea/
+*.apk
+*.aab
+
+# Signing keys: never commit
+*.jks
+*.keystore
+keystore.properties

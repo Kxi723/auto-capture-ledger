@@ -71,9 +71,10 @@
 ## 4. 功能范围（分阶段）
 
 ### 阶段 0：地基
-- 安装 Android 开发环境（Android Studio，几 GB，**开工前征求同意再装**）
-- 建立工程：Kotlin、Compose、Room 数据库、依赖注入、签名密钥（密钥不进 git）
-- 改写 `GEMINI.md`，让 Gemini 按 Kotlin 规范写代码
+- ✅ 安装 Android 开发环境（Android Studio 2026.2.3，2026-12-20）
+- ✅ 建立工程骨架：Kotlin、Compose、Material 3、Gradle Wrapper、单元测试，能编译出测试版 APK（2026-12-20）
+- 待办：Room 数据库、依赖注入、界面截图测试（Roborazzi）、正式版签名密钥（密钥不进 git）
+- ✅ 改写 `GEMINI.md`，让 Gemini 按 Kotlin 规范写代码（2026-12-20）
 - **UI 风格定稿**：Gemini 先做 2～3 套可点击的网页原型（改得快），项目主人选一套，再用 Compose 实现
 - 收集通知样本：HLB / Samsung Wallet、TnG 的通知原文（金额可打码），用来写解析器和测试
 

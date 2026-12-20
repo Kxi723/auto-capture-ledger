@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name is defined per build type in app/build.gradle.kts -->
+    <string name="home_month_expense">本月支出</string>
+    <string name="home_scaffold_note">工程骨架已就绪，界面会在设计定稿后替换</string>
+</resources>

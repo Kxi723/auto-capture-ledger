@@ -2,7 +2,7 @@
 
 一个替代 Money Manager 的个人原生 Android 记账 App：卡片式账户、通知自动记账、拍收据和语音记账、马币 / 新币切换。
 
-**状态**：规划已定案，即将进入阶段 0（地基）。
+**状态**：阶段 0（地基）进行中。工程骨架已建立，可以编译出空白的测试版 App。
 
 ## 文档
 
@@ -14,6 +14,21 @@
 | `tasks/` | Claude 写的任务说明 |
 | `reports/` | Gemini 交回的工作报告 |
 
+## 技术栈
+
+Kotlin、Jetpack Compose、Material 3；Android Gradle Plugin 9.5、Gradle 9.6.1（Wrapper）；`minSdk 31`、`compileSdk 37`。依赖版本统一在 [gradle/libs.versions.toml](gradle/libs.versions.toml)。
+
+## 编译
+
+需要 Android Studio 2026.2.3 或更新版本（自带 JDK）。用 Android Studio 打开本文件夹即可；命令行编译：
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+.\gradlew.bat assembleDebug testDebugUnitTest
+```
+
+测试版 APK 输出在 `app/build/outputs/apk/debug/`。测试版的包名带 `.dev` 后缀、名称是「记账 Dev」，可以和正式版同时装在手机上，互不影响数据。
+
 ## 协作方式
 
 Claude 负责规划、架构、写任务和审查；Gemini 负责执行；项目主人最终定案。
@@ -24,4 +39,4 @@ Claude 负责规划、架构、写任务和审查；Gemini 负责执行；项目
 
 ## 备注
 
-`src/money.js`、`test/`、`package.json` 是 2026-12-20 验证 Claude 与 Gemini 联动时的测试代码（任务 000），建立 Android 工程时会移除。
+`tasks/000` 和 `reports/000` 是 2026-12-20 验证 Claude 与 Gemini 联动时的记录，当时的 JavaScript 测试代码已在建立 Android 工程时移除。
