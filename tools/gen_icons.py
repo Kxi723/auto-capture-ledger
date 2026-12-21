@@ -16,6 +16,24 @@ PROTOTYPE = ROOT / "design" / "prototypes" / "i-blue.html"
 OUTPUT = ROOT / "app" / "src" / "main" / "java" / "com" / "itskxi" / "money" / "ui" / "icons" / "MoneyIcons.kt"
 
 
+# Icons added after the prototype was finalized, in the same 24 x 24 stroked style.
+# settings: the Feather "settings" gear (MIT licence), owner's request on 2026-12-21.
+EXTRA_ICONS = {
+    "settings": (
+        '<circle cx="12" cy="12" r="3"/>'
+        '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06'
+        'a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09'
+        'A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83'
+        'l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09'
+        'A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0'
+        'l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09'
+        'a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83'
+        'l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2'
+        'h-.09a1.65 1.65 0 0 0-1.51 1z"/>'
+    ),
+}
+
+
 def num(value: str) -> float:
     return float(value)
 
@@ -69,6 +87,7 @@ def main() -> int:
         print("ICON_PATHS not found", file=sys.stderr)
         return 1
     icons = re.findall(r"^\s*([a-zA-Z]+)\s*:\s*'(.*)',?\s*$", block.group(1), re.M)
+    icons += list(EXTRA_ICONS.items())
     lines = [
         "package com.itskxi.money.ui.icons",
         "",

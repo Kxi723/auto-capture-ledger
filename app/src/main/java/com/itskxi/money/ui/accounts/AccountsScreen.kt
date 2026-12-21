@@ -58,15 +58,6 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
     var showCreateSheet by remember { mutableStateOf(false) }
     var editingAccountId by remember { mutableStateOf<String?>(null) }
     var adjustingAccountId by remember { mutableStateOf<String?>(null) }
-    var coverTargetAccountId by remember { mutableStateOf<String?>(null) }
-
-    val launchCoverPicker = rememberImagePickerLauncher { uri ->
-        val targetId = coverTargetAccountId
-        coverTargetAccountId = null
-        if (targetId != null) {
-            actions.onChangeCover(targetId, uri)
-        }
-    }
 
     Column(
         modifier = modifier
@@ -86,16 +77,12 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
                 .fillMaxWidth(),
         ) {
             if (!state.loading) {
-                CardWheel(
+                AccountCardList(
                     cards = state.cards,
                     hideAmounts = state.hideAmounts,
                     onOpenCreate = { showCreateSheet = true },
                     onEdit = { card -> editingAccountId = card.id },
                     onAdjust = { card -> adjustingAccountId = card.id },
-                    onChangeCover = { card ->
-                        coverTargetAccountId = card.id
-                        launchCoverPicker()
-                    },
                     onAddEntry = actions.onAddEntry,
                     onTransfer = actions.onTransfer,
                 )

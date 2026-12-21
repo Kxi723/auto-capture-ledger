@@ -270,13 +270,6 @@ fun AccountCardFront(
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = type.icon,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(if (compact) 11.dp else 13.dp),
-                    )
-                    Spacer(Modifier.width(if (compact) 4.dp else 5.dp))
                     Text(
                         text = displayName.uppercase(),
                         fontSize = if (compact) 9.sp else 11.sp,
@@ -289,95 +282,23 @@ fun AccountCardFront(
                     )
                 }
 
-                if (onChangeCover != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .height(28.dp)
-                            .clip(CircleShape)
-                            .background(colors.bgSurface.copy(alpha = 0.92f))
-                            .clickable(role = Role.Button, onClick = onChangeCover)
-                            .padding(horizontal = 11.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.accounts_change_cover),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.inkPrimary,
-                            maxLines = 1,
-                        )
-                    }
-                }
             }
 
-            Column(modifier = Modifier.fillMaxWidth()) {
+            // Owner's request (2026-12-21): the front shows only the name mark and, when set,
+            // the last four digits. No type, currency line, cover button or flip hint.
+            val trimmedLast4 = last4?.trim().orEmpty()
+            if (trimmedLast4.isNotEmpty()) {
                 Text(
-                    text = displayName,
-                    style = if (compact) {
-                        MoneyTheme.type.cardName.copy(fontSize = 16.sp, lineHeight = 20.sp)
-                    } else {
-                        MoneyTheme.type.cardName
-                    },
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(if (compact) 2.dp else 3.dp))
-                Text(
-                    text = stringResource(type.labelRes),
-                    fontSize = if (compact) 10.5.sp else 12.5.sp,
-                    lineHeight = if (compact) 13.sp else 16.sp,
-                    color = contentColor.copy(alpha = 0.86f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                val trimmedLast4 = last4?.trim().orEmpty()
-                if (trimmedLast4.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.accounts_card_last4, trimmedLast4),
-                        style = TextStyle(
-                            fontSize = if (compact) 12.sp else 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.08.em,
-                            fontFeatureSettings = TabularNumbers,
-                            color = contentColor.copy(alpha = 0.92f),
-                        ),
-                        maxLines = 1,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.accounts_card_currency_account, currency),
-                        fontSize = if (compact) 10.5.sp else 12.5.sp,
+                    text = stringResource(R.string.accounts_card_last4, trimmedLast4),
+                    style = TextStyle(
+                        fontSize = if (compact) 12.sp else 15.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = contentColor.copy(alpha = 0.82f),
-                        maxLines = 1,
-                    )
-                }
-
-                if (showFlipHint) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(flipPillBg)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.accounts_tap_to_flip),
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            color = contentColor.copy(alpha = 0.88f),
-                            maxLines = 1,
-                        )
-                    }
-                }
+                        letterSpacing = 0.08.em,
+                        fontFeatureSettings = TabularNumbers,
+                        color = contentColor.copy(alpha = 0.92f),
+                    ),
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -409,28 +330,12 @@ fun AccountCardBack(
             .padding(horizontal = CardBackHorizontalPadding, vertical = CardBackVerticalPadding),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
+        // Owner's request (2026-12-21): no title and no Flip back pill; only the settings gear.
         Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = card.type.icon,
-                contentDescription = null,
-                tint = colors.inkSecondary,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.accounts_back_title, card.name),
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 18.sp,
-                color = colors.inkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier
                     .size(28.dp)
@@ -444,28 +349,10 @@ fun AccountCardBack(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = MoneyIcons.Edit,
+                    imageVector = MoneyIcons.Settings,
                     contentDescription = stringResource(R.string.accounts_edit_account_cd),
                     tint = colors.inkSecondary,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(colors.bgAccentSoft)
-                    .clickable(role = Role.Button, onClick = onFlipBack)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.accounts_flip_back_action),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 14.sp,
-                    color = colors.accentInk,
-                    maxLines = 1,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }

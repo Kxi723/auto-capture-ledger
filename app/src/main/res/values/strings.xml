@@ -31,11 +31,7 @@
     <string name="accounts_show_card_cd">Show %1$s</string>
     <string name="accounts_flip_card_action">Flip card</string>
     <string name="accounts_flip_back_action">Flip back</string>
-    <string name="accounts_tap_to_flip">Tap to flip</string>
-    <string name="accounts_change_cover">Change cover</string>
     <string name="accounts_card_last4">•••• %1$s</string>
-    <string name="accounts_card_currency_account">%1$s account</string>
-    <string name="accounts_back_title">%1$s · Balance</string>
     <string name="accounts_edit_account_cd">Edit account</string>
     <string name="accounts_month_in">This month in</string>
     <string name="accounts_month_out">This month out</string>

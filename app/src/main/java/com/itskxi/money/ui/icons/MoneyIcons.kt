@@ -489,6 +489,14 @@ object MoneyIcons {
         )
     }
 
+    val Settings: ImageVector by lazy {
+        strokeIcon(
+            "settings",
+            "M9 12A3 3 0 1 0 15 12A3 3 0 1 0 9 12Z",
+            "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z",
+        )
+    }
+
     /** Looks up an icon by its prototype key (for example a category's iconKey); unknown keys give [Other]. */
     fun byKey(key: String?): ImageVector = when (key) {
         "food" -> Food
@@ -546,11 +554,12 @@ object MoneyIcons {
         "navUser" -> NavUser
         "eye" -> Eye
         "eyeOff" -> EyeOff
+        "settings" -> Settings
         else -> Other
     }
 
     /** Every key this object knows, in prototype order. */
-    val keys: List<String> = listOf("food", "transport", "home", "bills", "shopping", "entertainment", "dating", "social", "health", "edu", "finance", "other", "salary", "family", "interest", "cashback", "angpau", "transfer", "bell", "receipt", "mic", "link", "camera", "sparkles", "image", "tag", "repeat", "download", "cloud", "lock", "card", "wallet", "bank", "cash", "train", "gem", "globe", "clock", "check", "x", "edit", "play", "pause", "calendar", "info", "plus", "backspace", "chevronUp", "chevronDown", "chevronLeft", "navLedger", "navStats", "navUser", "eye", "eyeOff")
+    val keys: List<String> = listOf("food", "transport", "home", "bills", "shopping", "entertainment", "dating", "social", "health", "edu", "finance", "other", "salary", "family", "interest", "cashback", "angpau", "transfer", "bell", "receipt", "mic", "link", "camera", "sparkles", "image", "tag", "repeat", "download", "cloud", "lock", "card", "wallet", "bank", "cash", "train", "gem", "globe", "clock", "check", "x", "edit", "play", "pause", "calendar", "info", "plus", "backspace", "chevronUp", "chevronDown", "chevronLeft", "navLedger", "navStats", "navUser", "eye", "eyeOff", "settings")
 }
 
 private fun strokeIcon(name: String, vararg paths: String): ImageVector =

@@ -34,7 +34,7 @@ class AccountsScreenshotTest {
     val compose = createComposeRule()
 
     @Test
-    fun accountsWheel() {
+    fun accountsList() {
         compose.setContent {
             MoneyTheme {
                 AccountsScreen(
@@ -43,7 +43,7 @@ class AccountsScreenshotTest {
                 )
             }
         }
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts-wheel.png")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts-list.png")
     }
 
     @Test
