@@ -71,6 +71,9 @@ class AccountRepository(private val database: MoneyDatabase, private val clock: 
 
     suspend fun byId(id: String): AccountEntity? = dao.byId(id)
 
+    /** Every non-deleted account, archived ones included, for showing names in the ledger. */
+    fun observeAll(): Flow<List<AccountEntity>> = dao.observeAll()
+
     suspend fun save(account: AccountEntity) = dao.upsert(account)
 
     /**
@@ -306,6 +309,15 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
 
     /** Hides an entry everywhere without erasing it. @return true when it was deleted. */
     suspend fun delete(id: String): Boolean = dao.softDelete(id, LocalDateTime.now(clock)) > 0
+
+    /** Brings back an entry removed by [delete] (snackbar Undo). @return true when restored. */
+    suspend fun restore(id: String): Boolean = dao.restore(id, LocalDateTime.now(clock)) > 0
+
+    /** Confirms every pending entry in [ids]. @return how many were confirmed. */
+    suspend fun confirmAll(ids: Collection<String>): Int = database.withTransaction {
+        val now = LocalDateTime.now(clock)
+        ids.sumOf { dao.confirm(it, now) }
+    }
 }
 
 internal fun TransactionEntity.toBalanceEntry() = BalanceEntry(

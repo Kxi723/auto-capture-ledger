@@ -52,7 +52,8 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "w384dp-h832dp-xxhdpi")
     fun appShell() {
-        compose.setContent { MoneyTheme { MoneyApp(initialTab = MainTab.Ledger) } }
+        // Stats is still a placeholder; Ledger and Accounts need the real database (see their own tests).
+        compose.setContent { MoneyTheme { MoneyApp(initialTab = MainTab.Stats) } }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/app-shell.png")
     }
 

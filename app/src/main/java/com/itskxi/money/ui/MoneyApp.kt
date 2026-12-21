@@ -21,8 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +48,7 @@ import com.itskxi.money.R
 import com.itskxi.money.ui.accounts.AccountsRoute
 import com.itskxi.money.ui.add.AddEntryRoute
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.ledger.LedgerRoute
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 import kotlinx.coroutines.launch
@@ -78,49 +81,72 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val accountLedgerComing = stringResource(R.string.account_ledger_coming)
+    val undoLabel = stringResource(R.string.action_undo)
     val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
+    val showUndo: (String, () -> Unit) -> Unit = { text, undo ->
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(text, actionLabel = undoLabel, duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) undo()
+        }
+    }
     // Non-null while the add sheet is open; a new number each time so the form starts clean.
     var addSession by rememberSaveable { mutableStateOf<Int?>(null) }
     var addCount by rememberSaveable { mutableIntStateOf(0) }
+    // Entry being edited in the add sheet, or null when adding a new one.
+    var editEntryId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Account chosen by tapping its card on the Accounts tab; the Ledger shows only its entries.
+    var ledgerAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    val openAddSheet: (String?) -> Unit = { entryId ->
+        editEntryId = entryId
+        addCount += 1
+        addSession = addCount
+    }
 
     Box(Modifier.fillMaxSize()) {
-    Scaffold(
-        containerColor = MoneyTheme.colors.bgCanvas,
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            MoneyBottomBar(
-                selected = tab,
-                onSelect = { tab = it },
-                onAdd = {
-                    addCount += 1
-                    addSession = addCount
-                },
-            )
-        },
-    ) { padding ->
-        when (tab) {
-            MainTab.Accounts -> AccountsRoute(
-                // The per-account ledger arrives with the Ledger screen (task 010).
-                onOpenAccount = { showMessage(accountLedgerComing) },
+        Scaffold(
+            containerColor = MoneyTheme.colors.bgCanvas,
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                MoneyBottomBar(
+                    selected = tab,
+                    onSelect = { tab = it },
+                    onAdd = { openAddSheet(null) },
+                )
+            },
+        ) { padding ->
+            when (tab) {
+                MainTab.Ledger -> LedgerRoute(
+                    accountFilterId = ledgerAccountId,
+                    onClearAccountFilter = { ledgerAccountId = null },
+                    onEdit = { entryId -> openAddSheet(entryId) },
+                    onMessage = showMessage,
+                    onUndoMessage = showUndo,
+                    modifier = Modifier.padding(padding),
+                )
+                MainTab.Accounts -> AccountsRoute(
+                    onOpenAccount = { accountId ->
+                        ledgerAccountId = accountId
+                        tab = MainTab.Ledger
+                    },
+                    onMessage = showMessage,
+                    modifier = Modifier.padding(padding),
+                )
+                else -> PlaceholderScreen(
+                    title = stringResource(tab.label),
+                    message = stringResource(tab.placeholder),
+                    modifier = Modifier.padding(padding),
+                )
+            }
+        }
+        addSession?.let { session ->
+            AddEntryRoute(
+                session = session,
+                entryId = editEntryId,
+                onClose = { addSession = null },
                 onMessage = showMessage,
-                modifier = Modifier.padding(padding),
-            )
-            else -> PlaceholderScreen(
-                title = stringResource(tab.label),
-                message = stringResource(tab.placeholder),
-                modifier = Modifier.padding(padding),
             )
         }
-    }
-    addSession?.let { session ->
-        AddEntryRoute(
-            session = session,
-            entryId = null,
-            onClose = { addSession = null },
-            onMessage = showMessage,
-        )
-    }
     }
 }
 

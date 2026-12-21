@@ -1,0 +1,90 @@
+package com.itskxi.money.ui.ledger
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.itskxi.money.R
+
+/**
+ * Callbacks of the Ledger screen. Every one has a do-nothing default so previews and screenshot
+ * tests can pass only what they need.
+ */
+@Immutable
+data class LedgerActions(
+    val onPreviousMonth: () -> Unit = {},
+    val onNextMonth: () -> Unit = {},
+    /** Tapping the month title jumps back to the current month. */
+    val onThisMonth: () -> Unit = {},
+    val onSetFilter: (LedgerFilter) -> Unit = {},
+    /** The ✕ on the account chip: show every account again. */
+    val onClearAccountFilter: () -> Unit = {},
+    /** "Edit" in the detail sheet: opens the add sheet for this entry. */
+    val onEdit: (entryId: String) -> Unit = {},
+    /** "Delete" in the detail sheet or swipe left on a row. */
+    val onDelete: (entryId: String) -> Unit = {},
+    /** "Confirm" in the detail sheet or swipe right on a pending row. */
+    val onConfirm: (entryId: String) -> Unit = {},
+    /** "Confirm all (N)" above the list when the Pending chip is selected. */
+    val onConfirmAll: () -> Unit = {},
+)
+
+/**
+ * The Ledger tab wired to its [LedgerViewModel].
+ *
+ * @param accountFilterId account chosen on the Accounts tab, or null for all accounts.
+ * @param onClearAccountFilter clears [accountFilterId] in the app shell.
+ * @param onEdit opens the add sheet to edit an entry.
+ * @param onMessage shows a one-line result.
+ * @param onUndoMessage shows a result with an Undo action that calls the given function.
+ */
+@Composable
+fun LedgerRoute(
+    accountFilterId: String?,
+    onClearAccountFilter: () -> Unit,
+    onEdit: (entryId: String) -> Unit,
+    onMessage: (String) -> Unit,
+    onUndoMessage: (text: String, undo: () -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: LedgerViewModel = viewModel(factory = LedgerViewModel.Factory),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val resources = LocalResources.current
+    val showMessage by rememberUpdatedState(onMessage)
+    val showUndo by rememberUpdatedState(onUndoMessage)
+
+    LaunchedEffect(accountFilterId) { viewModel.setAccountFilter(accountFilterId) }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is LedgerEvent.Deleted -> showUndo(resources.getString(R.string.ledger_msg_deleted)) {
+                    viewModel.undoDelete(event.entryId)
+                }
+                is LedgerEvent.Confirmed -> showMessage(
+                    resources.getQuantityString(R.plurals.ledger_msg_confirmed, event.count, event.count),
+                )
+            }
+        }
+    }
+
+    val actions = remember(viewModel, onClearAccountFilter, onEdit) {
+        LedgerActions(
+            onPreviousMonth = viewModel::previousMonth,
+            onNextMonth = viewModel::nextMonth,
+            onThisMonth = viewModel::thisMonth,
+            onSetFilter = viewModel::setFilter,
+            onClearAccountFilter = onClearAccountFilter,
+            onEdit = onEdit,
+            onDelete = viewModel::delete,
+            onConfirm = viewModel::confirm,
+            onConfirmAll = viewModel::confirmAllShown,
+        )
+    }
+    LedgerScreen(state = state, actions = actions, modifier = modifier)
+}

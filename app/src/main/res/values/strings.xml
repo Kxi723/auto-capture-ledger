@@ -27,7 +27,6 @@
     <string name="accounts_total_assets">Total assets</string>
     <string name="accounts_editor_photo_label">Card photo</string>
     <string name="accounts_open_ledger_action">Open ledger</string>
-    <string name="account_ledger_coming">This account\'s ledger arrives with the Ledger screen.</string>
     <string name="accounts_hide_amounts_cd">Hide amounts</string>
     <string name="accounts_show_amounts_cd">Show amounts</string>
     <string name="accounts_edit_account_cd">Edit account</string>
@@ -96,4 +95,12 @@
     <string name="add_problem_account">Pick an account</string>
     <string name="add_problem_to_account">Pick where the money goes</string>
     <string name="add_problem_same_account">From and To must be different accounts</string>
+
+    <!-- Ledger (task 010). -->
+    <string name="action_undo">Undo</string>
+    <string name="ledger_msg_deleted">Entry deleted</string>
+    <plurals name="ledger_msg_confirmed">
+        <item quantity="one">%1$d entry confirmed</item>
+        <item quantity="other">%1$d entries confirmed</item>
+    </plurals>
 </resources>

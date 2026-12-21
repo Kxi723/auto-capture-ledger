@@ -21,6 +21,10 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun byId(id: String): AccountEntity?
 
+    /** Every account that is not deleted, archived ones included (the ledger still shows their names). */
+    @Query("SELECT * FROM accounts WHERE deletedAt IS NULL ORDER BY sortOrder, name")
+    fun observeAll(): Flow<List<AccountEntity>>
+
     /** Highest sortOrder in use, archived and deleted accounts included; null when there are none. */
     @Query("SELECT MAX(sortOrder) FROM accounts")
     suspend fun maxSortOrder(): Int?
@@ -103,4 +107,8 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET deletedAt = :now, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
     suspend fun softDelete(id: String, now: LocalDateTime): Int
+
+    /** Undoes [softDelete]. */
+    @Query("UPDATE transactions SET deletedAt = NULL, updatedAt = :now WHERE id = :id AND deletedAt IS NOT NULL")
+    suspend fun restore(id: String, now: LocalDateTime): Int
 }
