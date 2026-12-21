@@ -73,7 +73,8 @@
 ### 阶段 0：地基
 - ✅ 安装 Android 开发环境（Android Studio 2026.2.3，2026-12-20）
 - ✅ 建立工程骨架：Kotlin、Compose、Material 3、Gradle Wrapper、单元测试，能编译出测试版 APK（2026-12-20）
-- 待办：Room 数据库、依赖注入、界面截图测试（Roborazzi）、正式版签名密钥（密钥不进 git）
+- ✅ 地基（2026-12-21）：Dusty Blue 主题与设计令牌、55 个线条图标（由 `tools/gen_icons.py` 从定稿原型生成）、底部导航骨架、Room 数据库 v1（账户、分类、人、记录）、76 个默认分类、余额计算、手写依赖容器、单元测试 + Robolectric 数据库测试 + Roborazzi 截图测试
+- 待办：正式版签名密钥（由项目主人设定密码，密钥不进 git），在首次打包正式版前完成
 - ✅ 改写 `GEMINI.md`，让 Gemini 按 Kotlin 规范写代码（2026-12-20）
 - ✅ **UI 风格定稿**（2026-12-21，经过 7 轮原型）：Dusty Blue、英文界面、无 emoji，规格见 [DESIGN.md](DESIGN.md)，定稿原型 `design/prototypes/i-blue.html`
 - 收集通知样本：HLB / Samsung Wallet、TnG 的通知原文（金额可打码），用来写解析器和测试

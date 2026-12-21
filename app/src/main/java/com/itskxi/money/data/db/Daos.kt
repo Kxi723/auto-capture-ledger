@@ -1,0 +1,74 @@
+package com.itskxi.money.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Upsert
+import com.itskxi.money.domain.CategoryKind
+import kotlinx.coroutines.flow.Flow
+import java.time.LocalDateTime
+
+/** Accounts, excluding soft-deleted ones. */
+@Dao
+interface AccountDao {
+    @Upsert
+    suspend fun upsert(account: AccountEntity)
+
+    @Query("SELECT * FROM accounts WHERE deletedAt IS NULL AND archived = 0 ORDER BY sortOrder, name")
+    fun observeActive(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun byId(id: String): AccountEntity?
+}
+
+/** Categories, excluding soft-deleted ones. */
+@Dao
+interface CategoryDao {
+    @Insert
+    suspend fun insertAll(categories: List<CategoryEntity>)
+
+    @Query("SELECT COUNT(*) FROM categories")
+    suspend fun count(): Int
+
+    @Query("SELECT * FROM categories WHERE deletedAt IS NULL AND archived = 0 AND kind = :kind ORDER BY sortOrder")
+    fun observeByKind(kind: CategoryKind): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories WHERE id = :id")
+    suspend fun byId(id: String): CategoryEntity?
+}
+
+/** People for IOUs, excluding soft-deleted ones. */
+@Dao
+interface PersonDao {
+    @Upsert
+    suspend fun upsert(person: PersonEntity)
+
+    @Query("SELECT * FROM persons WHERE deletedAt IS NULL ORDER BY name")
+    fun observeActive(): Flow<List<PersonEntity>>
+}
+
+/** Ledger entries, excluding soft-deleted ones, newest first. */
+@Dao
+interface TransactionDao {
+    @Upsert
+    suspend fun upsert(transaction: TransactionEntity)
+
+    /** Entries with [from] <= occurredAt < [until]. */
+    @Query(
+        "SELECT * FROM transactions WHERE deletedAt IS NULL AND occurredAt >= :from AND occurredAt < :until " +
+            "ORDER BY occurredAt DESC",
+    )
+    fun observeBetween(from: LocalDateTime, until: LocalDateTime): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE deletedAt IS NULL")
+    suspend fun allActive(): List<TransactionEntity>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE deletedAt IS NULL AND status = 'PENDING'")
+    fun observePendingCount(): Flow<Int>
+
+    @Query("UPDATE transactions SET status = 'CONFIRMED', updatedAt = :now WHERE id = :id AND status = 'PENDING'")
+    suspend fun confirm(id: String, now: LocalDateTime): Int
+
+    @Query("UPDATE transactions SET deletedAt = :now, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
+    suspend fun softDelete(id: String, now: LocalDateTime): Int
+}

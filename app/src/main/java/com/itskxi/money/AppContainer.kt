@@ -1,0 +1,38 @@
+package com.itskxi.money
+
+import android.content.Context
+import androidx.room.Room
+import com.itskxi.money.data.AccountRepository
+import com.itskxi.money.data.CategoryRepository
+import com.itskxi.money.data.TransactionRepository
+import com.itskxi.money.data.db.MoneyDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.time.Clock
+
+/**
+ * Hand-written dependency container: one instance per app process, created in [MoneyApplication].
+ * Tests build their own container around an in-memory database and a fixed clock.
+ */
+class AppContainer(
+    val database: MoneyDatabase,
+    val clock: Clock = Clock.systemDefaultZone(),
+    /** Lives as long as the process; for work that must not be cancelled with a screen. */
+    val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
+    val categoryRepository by lazy { CategoryRepository(database, clock) }
+    val accountRepository by lazy { AccountRepository(database) }
+    val transactionRepository by lazy { TransactionRepository(database, clock) }
+
+    companion object {
+        /** Container backed by the on-device database file. */
+        fun create(context: Context): AppContainer = AppContainer(
+            database = Room.databaseBuilder(
+                context.applicationContext,
+                MoneyDatabase::class.java,
+                MoneyDatabase.FILE_NAME,
+            ).build(),
+        )
+    }
+}

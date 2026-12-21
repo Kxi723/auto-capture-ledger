@@ -1,26 +1,70 @@
 package com.itskxi.money.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+
+private val LocalMoneyColors = staticCompositionLocalOf { DustyBlueColors }
+private val LocalMoneyTypography = staticCompositionLocalOf { MoneyTypography() }
 
 /**
- * Placeholder theme that follows the phone's wallpaper colours (minSdk 31 always supports it).
- * The real colours, type and shapes come from the design chosen in phase 0.
+ * App theme. Screens read design tokens through [MoneyTheme.colors] and [MoneyTheme.type];
+ * stock Material 3 components get a colour scheme and type scale mapped from the same tokens.
+ * The design is light only.
+ *
+ * @param palette which of the three blue palettes to use; Dusty Blue by default.
  */
 @Composable
 fun MoneyTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    palette: ThemePalette = ThemePalette.DustyBlue,
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-    val colorScheme = if (darkTheme) {
-        dynamicDarkColorScheme(context)
-    } else {
-        dynamicLightColorScheme(context)
+    val colors = palette.colors
+    val typography = MoneyTypography()
+    val scheme = lightColorScheme(
+        primary = colors.accent,
+        onPrimary = colors.onAccent,
+        primaryContainer = colors.bgAccentSoft,
+        onPrimaryContainer = colors.accentInk,
+        secondary = colors.accentBright,
+        onSecondary = colors.onAccent,
+        secondaryContainer = colors.bgAccentSoft,
+        onSecondaryContainer = colors.accentInk,
+        tertiary = colors.pendingAccent,
+        onTertiary = colors.onAccent,
+        tertiaryContainer = colors.pendingBadgeBg,
+        onTertiaryContainer = colors.pendingInk,
+        background = colors.bgCanvas,
+        onBackground = colors.inkPrimary,
+        surface = colors.bgSurface,
+        onSurface = colors.inkPrimary,
+        surfaceVariant = colors.bgSubtle,
+        onSurfaceVariant = colors.inkSecondary,
+        surfaceContainerLowest = colors.bgSurface,
+        surfaceContainerLow = colors.bgCanvas,
+        surfaceContainer = colors.bgSurface,
+        surfaceContainerHigh = colors.bgSurface,
+        surfaceContainerHighest = colors.bgSubtle,
+        outline = colors.borderStrong,
+        outlineVariant = colors.borderHairline,
+        error = colors.swipeDelete,
+    )
+    CompositionLocalProvider(
+        LocalMoneyColors provides colors,
+        LocalMoneyTypography provides typography,
+    ) {
+        MaterialTheme(colorScheme = scheme, typography = typography.toMaterialTypography(), content = content)
     }
-    MaterialTheme(colorScheme = colorScheme, content = content)
+}
+
+/** Access to the current design tokens from any composable. */
+object MoneyTheme {
+    val colors: MoneyColors
+        @Composable @ReadOnlyComposable get() = LocalMoneyColors.current
+
+    val type: MoneyTypography
+        @Composable @ReadOnlyComposable get() = LocalMoneyTypography.current
 }

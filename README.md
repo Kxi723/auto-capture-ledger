@@ -20,6 +20,14 @@
 
 Kotlin、Jetpack Compose、Material 3；Android Gradle Plugin 9.5、Gradle 9.6.1（Wrapper）；`minSdk 31`、`compileSdk 37`。依赖版本统一在 [gradle/libs.versions.toml](gradle/libs.versions.toml)。
 
+| 目录 | 内容 |
+|---|---|
+| `app/src/main/java/com/itskxi/money/domain/` | 纯 Kotlin 业务逻辑：记录类型、默认分类、餐段标签、余额计算、金额格式 |
+| `…/data/` | Room 数据库（`db/`）与仓库；`app/schemas/` 保存每个数据库版本的结构 |
+| `…/ui/theme/` | 设计令牌：Dusty Blue 等三套配色、字号、尺寸、动画、卡面（取自 docs/DESIGN.md） |
+| `…/ui/icons/` | 55 个线条图标，由 `tools/gen_icons.py` 从定稿原型生成 |
+| `…/AppContainer.kt` | 手写的依赖容器（不用 Hilt） |
+
 ## 编译
 
 需要 Android Studio 2026.2.3 或更新版本（自带 JDK）。用 Android Studio 打开本文件夹即可；命令行编译：
@@ -29,7 +37,19 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 .\gradlew.bat assembleDebug testDebugUnitTest
 ```
 
-测试版 APK 输出在 `app/build/outputs/apk/debug/`。测试版的包名带 `.dev` 后缀、名称是「记账 Dev」，可以和正式版同时装在手机上，互不影响数据。
+测试版 APK 输出在 `app/build/outputs/apk/debug/`。测试版的包名带 `.dev` 后缀、名称是「Money Dev」（正式名称未定），可以和正式版同时装在手机上，互不影响数据。
+
+界面截图测试（不需要手机，图片输出到 `app/build/outputs/roborazzi/`）：
+
+```powershell
+.\gradlew.bat recordRoborazziDebug
+```
+
+更新图标（原型里的图标改了之后）：
+
+```powershell
+C:\Tool\python\python.exe -I tools\gen_icons.py
+```
 
 ## 协作方式
 

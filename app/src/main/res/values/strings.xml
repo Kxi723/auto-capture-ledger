@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- app_name is defined per build type in app/build.gradle.kts -->
-    <string name="home_month_expense">本月支出</string>
-    <string name="home_scaffold_note">工程骨架已就绪，界面会在设计定稿后替换</string>
+    <!-- app_name is defined per build type in app/build.gradle.kts. UI text is English only. -->
+    <string name="tab_ledger">Ledger</string>
+    <string name="tab_stats">Stats</string>
+    <string name="tab_accounts">Accounts</string>
+    <string name="tab_me">Me</string>
+    <string name="action_add">Add transaction</string>
+    <string name="add_coming">Adding entries arrives in phase 1.</string>
+    <string name="placeholder_ledger">Your ledger arrives in phase 1.</string>
+    <string name="placeholder_stats">Monthly stats arrive in phase 1.</string>
+    <string name="placeholder_accounts">Your account cards arrive in phase 1.</string>
+    <string name="placeholder_me">Settings arrive in phase 1.</string>
 </resources>

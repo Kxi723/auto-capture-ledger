@@ -1,0 +1,23 @@
+package com.itskxi.money.data.db
+
+import androidx.room.TypeConverter
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+
+/**
+ * Stores local date-times as fixed-width text ("2026-12-20T12:40:00"), so string order equals time
+ * order and range queries work. Sub-second precision is dropped.
+ */
+class Converters {
+    @TypeConverter
+    fun fromLocalDateTime(value: LocalDateTime?): String? =
+        value?.truncatedTo(ChronoUnit.SECONDS)?.format(Format)
+
+    @TypeConverter
+    fun toLocalDateTime(value: String?): LocalDateTime? = value?.let { LocalDateTime.parse(it, Format) }
+
+    private companion object {
+        val Format: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
+    }
+}

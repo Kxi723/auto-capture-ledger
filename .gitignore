@@ -19,9 +19,9 @@ coverage/
 *.csv
 *.sqlite
 *.db
-data/
-exports/
-backups/
+/data/
+/exports/
+/backups/
 
 # Supabase local state
 supabase/.temp/

@@ -2,6 +2,9 @@ plugins {
     alias(libs.plugins.android.application)
     // AGP 9 compiles Kotlin by itself; only the Compose compiler plugin is added.
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -23,11 +26,12 @@ android {
             // Test builds install next to the real app and never touch its data.
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            resValue("string", "app_name", "记账 Dev")
+            resValue("string", "app_name", "Money Dev")
         }
         release {
             isMinifyEnabled = false
-            resValue("string", "app_name", "记账")
+            // Placeholder name until the owner picks one.
+            resValue("string", "app_name", "Money")
             // Release signing is added later; the keystore never goes into git.
         }
     }
@@ -42,11 +46,29 @@ android {
         // Needed for the per-build-type app_name above; AGP 9 turns it off by default.
         resValues = true
     }
+
+    testOptions {
+        unitTests {
+            // Robolectric and Roborazzi need the merged resources.
+            isIncludeAndroidResources = true
+            all { test ->
+                // Robolectric loads its native graphics library; allow it without JVM warnings.
+                test.jvmArgs("--enable-native-access=ALL-UNNAMED")
+            }
+        }
+    }
+}
+
+room {
+    // Schema history is committed so future migrations can be verified.
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
 
     implementation(platform(libs.androidx.compose.bom))
@@ -55,6 +77,22 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core.ktx)
+    testImplementation(libs.androidx.test.ext.junit.ktx)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
 }

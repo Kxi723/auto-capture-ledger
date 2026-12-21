@@ -23,7 +23,10 @@
   - `domain/`：纯 Kotlin 的业务逻辑（金额、分类规则、解析器），不依赖 Android，方便单元测试。
   - `ui/<画面名>/`：每个画面一个包，放 Composable 和它的 ViewModel。
   - `ui/theme/`：颜色、字体、形状。
-- 测试：JUnit 4，放在 `app/src/test/`，与被测代码同包名。
+- 测试：JUnit 4，放在 `app/src/test/`，与被测代码同包名。需要 Android 环境的测试（数据库、界面）用 Robolectric；界面截图用 Roborazzi（参考 `ui/ScreenshotTest.kt`）。
+- 主题：颜色、字号、尺寸、动画一律用 `MoneyTheme.colors`、`MoneyTheme.type`、`MoneySize`、`MoneyRadius`、`MoneyMotion` 里的设计令牌，**不要写死**色值和尺寸。卡面用 `CardSkin`。
+- 图标：只用 `ui/icons/MoneyIcons`（由 `tools/gen_icons.py` 从定稿原型生成，**不要手改**；需要新图标时在报告里提出）。
+- 数据：Room 数据库在 `data/db/`，仓库在 `data/Repositories.kt`，依赖由手写的 `AppContainer` 提供（不用 Hilt）。改数据表结构必须由任务明确要求，并附数据库迁移。
 
 ## 代码约定
 - **金额一律用 `Long` 存整数“分”**，永远不要用 `Double` / `Float` 表示钱。格式化用 `domain/Money.kt` 里的 `formatSen`。

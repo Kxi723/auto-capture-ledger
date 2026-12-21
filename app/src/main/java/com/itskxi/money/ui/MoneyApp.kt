@@ -1,0 +1,192 @@
+package com.itskxi.money.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.itskxi.money.R
+import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.theme.MoneySize
+import com.itskxi.money.ui.theme.MoneyTheme
+import kotlinx.coroutines.launch
+
+/** The four bottom-navigation destinations (docs/DESIGN.md, section 4). */
+enum class MainTab(@StringRes val label: Int, @StringRes val placeholder: Int) {
+    Ledger(R.string.tab_ledger, R.string.placeholder_ledger),
+    Stats(R.string.tab_stats, R.string.placeholder_stats),
+    Accounts(R.string.tab_accounts, R.string.placeholder_accounts),
+    Me(R.string.tab_me, R.string.placeholder_me),
+    ;
+
+    val icon: ImageVector
+        get() = when (this) {
+            Ledger -> MoneyIcons.NavLedger
+            Stats -> MoneyIcons.NavStats
+            Accounts -> MoneyIcons.Card
+            Me -> MoneyIcons.NavUser
+        }
+}
+
+/**
+ * App shell: the bottom navigation and one screen per tab. The screens are placeholders until
+ * phase 1 builds them from docs/DESIGN.md.
+ *
+ * @param initialTab tab shown first; tests use it to capture each screen.
+ */
+@Composable
+fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val addComing = stringResource(R.string.add_coming)
+
+    Scaffold(
+        containerColor = MoneyTheme.colors.bgCanvas,
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            MoneyBottomBar(
+                selected = tab,
+                onSelect = { tab = it },
+                onAdd = { scope.launch { snackbar.showSnackbar(addComing) } },
+            )
+        },
+    ) { padding ->
+        PlaceholderScreen(
+            title = stringResource(tab.label),
+            message = stringResource(tab.placeholder),
+            modifier = Modifier.padding(padding),
+        )
+    }
+}
+
+/** Bottom bar: Ledger · Stats · raised ＋ · Accounts · Me. */
+@Composable
+fun MoneyBottomBar(
+    selected: MainTab,
+    onSelect: (MainTab) -> Unit,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MoneyTheme.colors
+    Column(modifier.fillMaxWidth().background(colors.bgSurface)) {
+        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .height(52.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavItem(MainTab.Ledger, selected, onSelect, Modifier.weight(1f))
+            NavItem(MainTab.Stats, selected, onSelect, Modifier.weight(1f))
+            Box(Modifier.width(MoneySize.NavFabSlot), contentAlignment = Alignment.Center) {
+                AddButton(onAdd)
+            }
+            NavItem(MainTab.Accounts, selected, onSelect, Modifier.weight(1f))
+            NavItem(MainTab.Me, selected, onSelect, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun NavItem(tab: MainTab, selected: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifier) {
+    val colors = MoneyTheme.colors
+    val active = tab == selected
+    val tint = if (active) colors.accent else colors.inkMuted
+    Column(
+        modifier = modifier
+            .clip(NavItemShape)
+            .clickable(role = Role.Tab) { onSelect(tab) }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(MoneySize.NavIcon))
+        Spacer(Modifier.height(2.dp))
+        Text(stringResource(tab.label), style = MoneyTheme.type.navLabel, color = tint)
+    }
+}
+
+@Composable
+private fun AddButton(onAdd: () -> Unit) {
+    val colors = MoneyTheme.colors
+    val label = stringResource(R.string.action_add)
+    Box(
+        modifier = Modifier
+            .offset(y = (-10).dp)
+            .size(MoneySize.NavFab)
+            .shadow(elevation = 10.dp, shape = CircleShape, ambientColor = colors.accent, spotColor = colors.accent)
+            .clip(CircleShape)
+            .background(colors.accent)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onAdd),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(MoneyIcons.Plus, contentDescription = label, tint = colors.onAccent, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** Temporary screen body: title and a one-line note. */
+@Composable
+private fun PlaceholderScreen(title: String, message: String, modifier: Modifier = Modifier) {
+    val colors = MoneyTheme.colors
+    Column(
+        modifier = modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            message,
+            style = MoneyTheme.type.rowTitle,
+            color = colors.inkSecondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+private val NavItemShape = RoundedCornerShape(12.dp)
+
+@Preview(widthDp = 384, heightDp = 832, showBackground = true)
+@Composable
+private fun MoneyAppPreview() {
+    MoneyTheme { MoneyApp() }
+}
