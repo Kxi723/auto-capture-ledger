@@ -49,6 +49,7 @@ import com.itskxi.money.ui.accounts.AccountsRoute
 import com.itskxi.money.ui.add.AddEntryRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.ledger.LedgerRoute
+import com.itskxi.money.ui.me.MeRoute
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 import kotlinx.coroutines.launch
@@ -132,6 +133,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                     onMessage = showMessage,
                     modifier = Modifier.padding(padding),
                 )
+                MainTab.Me -> MeRoute(onMessage = showMessage, modifier = Modifier.padding(padding))
                 else -> PlaceholderScreen(
                     title = stringResource(tab.label),
                     message = stringResource(tab.placeholder),

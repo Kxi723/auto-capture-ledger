@@ -1,0 +1,359 @@
+package com.itskxi.money.ui.me
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.itskxi.money.R
+import com.itskxi.money.data.backup.BackupInfo
+import com.itskxi.money.data.backup.BackupManager
+import com.itskxi.money.data.backup.DriveFile
+import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.theme.MoneyRadius
+import com.itskxi.money.ui.theme.MoneyTheme
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val Section = RoundedCornerShape(MoneyRadius.Card)
+private val When: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy, HH:mm", Locale.ENGLISH)
+private val Clock24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+
+/** Callbacks of the Me screen; do-nothing defaults for previews. */
+data class MeActions(
+    val onConnect: () -> Unit = {},
+    val onBackUpNow: () -> Unit = {},
+    val onOpenDriveBackups: () -> Unit = {},
+    val onCloseDriveBackups: () -> Unit = {},
+    val onChooseDriveBackup: (String) -> Unit = {},
+    val onExport: () -> Unit = {},
+    val onImport: () -> Unit = {},
+    val onConfirmRestore: () -> Unit = {},
+    val onCancelRestore: () -> Unit = {},
+    val onSetAutoBackup: (Boolean) -> Unit = {},
+    val onDisconnect: () -> Unit = {},
+)
+
+/**
+ * The Me tab wired to [BackupViewModel]: Google consent screen, system file pickers for export
+ * and import, and snackbar messages.
+ */
+@Composable
+fun MeRoute(
+    onMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: BackupViewModel = viewModel(factory = BackupViewModel.Factory),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val resources = LocalResources.current
+    val context = LocalContext.current
+    val showMessage by rememberUpdatedState(onMessage)
+
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        viewModel.onConsentResult(it.data)
+    }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupManager.MIME_TYPE)) { uri ->
+        uri?.let { context.contentResolver.openOutputStream(it) }?.let(viewModel::exportTo)
+    }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { context.contentResolver.openInputStream(it) }?.let(viewModel::importFrom)
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is BackupEvent.RequestConsent ->
+                    consent.launch(IntentSenderRequest.Builder(event.intent.intentSender).build())
+                is BackupEvent.Message -> showMessage(event.text(resources))
+            }
+        }
+    }
+
+    MeScreen(
+        state = state,
+        actions = MeActions(
+            onConnect = viewModel::connect,
+            onBackUpNow = viewModel::backUpNow,
+            onOpenDriveBackups = viewModel::openDriveBackups,
+            onCloseDriveBackups = viewModel::closeDriveBackups,
+            onChooseDriveBackup = viewModel::chooseDriveBackup,
+            onExport = { export.launch(viewModel.suggestedFileName()) },
+            onImport = { import.launch(arrayOf(BackupManager.MIME_TYPE, "application/octet-stream")) },
+            onConfirmRestore = viewModel::confirmRestore,
+            onCancelRestore = viewModel::cancelRestore,
+            onSetAutoBackup = viewModel::setAutoBackup,
+            onDisconnect = viewModel::disconnect,
+        ),
+        modifier = modifier,
+    )
+}
+
+private fun BackupEvent.Message.text(resources: android.content.res.Resources): String {
+    val base = resources.getString(
+        when (kind) {
+            BackupMessage.Connected -> R.string.backup_msg_connected
+            BackupMessage.BackedUp -> R.string.backup_msg_backed_up
+            BackupMessage.Restored -> R.string.backup_msg_restored
+            BackupMessage.Exported -> R.string.backup_msg_exported
+            BackupMessage.NoBackups -> R.string.backup_msg_no_backups
+            BackupMessage.NotABackup -> R.string.backup_msg_not_a_backup
+            BackupMessage.Failed -> R.string.backup_msg_failed
+        },
+    )
+    return if (kind == BackupMessage.Failed && !detail.isNullOrBlank()) "$base: ${detail.take(120)}" else base
+}
+
+/** The Me tab. For now it holds Backup and restore; other settings join it later. */
+@Composable
+fun MeScreen(state: BackupUiState, actions: MeActions, modifier: Modifier = Modifier) {
+    val colors = MoneyTheme.colors
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.me_title), style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)
+        BackupSection(state, actions)
+    }
+
+    state.driveBackups?.let { files -> DriveBackupsSheet(files, actions) }
+    state.restorePreview?.let { info -> RestoreDialog(info, actions) }
+}
+
+@Composable
+private fun BackupSection(state: BackupUiState, actions: MeActions) {
+    val colors = MoneyTheme.colors
+    val busy = state.busy != null
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(Section)
+            .background(colors.bgSurface)
+            .border(1.dp, colors.borderHairline, Section)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(MoneyIcons.Cloud, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.size(8.dp))
+            Text(stringResource(R.string.backup_title), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary)
+        }
+
+        Text(statusLine(state), fontSize = 13.sp, color = colors.inkSecondary)
+        state.lastError?.let { Text(it, fontSize = 12.5.sp, color = colors.swipeDelete) }
+
+        if (busy) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.accent,
+                trackColor = colors.bgSubtle,
+            )
+        }
+
+        if (!state.driveConnected) {
+            PrimaryButton(stringResource(R.string.backup_connect), enabled = !busy, onClick = actions.onConnect)
+        } else {
+            PrimaryButton(stringResource(R.string.backup_now), enabled = !busy, onClick = actions.onBackUpNow)
+            SecondaryButton(stringResource(R.string.backup_restore_drive), enabled = !busy, onClick = actions.onOpenDriveBackups)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.backup_auto), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.inkPrimary)
+                    Text(stringResource(R.string.backup_auto_hint), fontSize = 12.sp, color = colors.inkMuted)
+                }
+                Switch(
+                    checked = state.autoBackup,
+                    onCheckedChange = actions.onSetAutoBackup,
+                    colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent),
+                )
+            }
+        }
+
+        HorizontalDivider(color = colors.borderHairline)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton(stringResource(R.string.backup_export), enabled = !busy, onClick = actions.onExport, modifier = Modifier.weight(1f))
+            SecondaryButton(stringResource(R.string.backup_import), enabled = !busy, onClick = actions.onImport, modifier = Modifier.weight(1f))
+        }
+        if (state.driveConnected) {
+            TextButton(onClick = actions.onDisconnect, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(R.string.backup_disconnect), color = colors.inkSecondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun statusLine(state: BackupUiState): String {
+    val last = state.lastBackupAt
+    return when {
+        !state.driveConnected -> stringResource(R.string.backup_status_off)
+        last == null -> stringResource(R.string.backup_status_none)
+        else -> stringResource(R.string.backup_status_last, relative(last))
+    }
+}
+
+@Composable
+private fun relative(at: LocalDateTime): String {
+    val today = LocalDate.now()
+    return when (at.toLocalDate()) {
+        today -> stringResource(R.string.backup_today_at, at.format(Clock24))
+        today.minusDays(1) -> stringResource(R.string.backup_yesterday_at, at.format(Clock24))
+        else -> at.format(When)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DriveBackupsSheet(files: List<DriveFile>, actions: MeActions) {
+    val colors = MoneyTheme.colors
+    ModalBottomSheet(
+        onDismissRequest = actions.onCloseDriveBackups,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.bgSurface,
+    ) {
+        Text(
+            stringResource(R.string.backup_choose),
+            style = MoneyTheme.type.pageTitle,
+            color = colors.inkPrimary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        LazyColumn(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+            items(files, key = { it.id }) { file ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { actions.onChooseDriveBackup(file.id) }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        file.createdAt.atZone(ZoneId.systemDefault()).toLocalDateTime().format(When),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.inkPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(sizeText(file.sizeBytes), fontSize = 12.5.sp, color = colors.inkMuted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RestoreDialog(info: BackupInfo, actions: MeActions) {
+    val colors = MoneyTheme.colors
+    AlertDialog(
+        onDismissRequest = actions.onCancelRestore,
+        containerColor = colors.bgSurface,
+        title = { Text(stringResource(R.string.backup_restore_title), color = colors.inkPrimary) },
+        text = {
+            Text(
+                stringResource(R.string.backup_restore_body, info.createdAt.format(When), info.accounts, info.transactions),
+                color = colors.inkSecondary,
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = actions.onCancelRestore) { Text(stringResource(R.string.accounts_dialog_cancel), color = colors.inkSecondary) }
+        },
+        confirmButton = {
+            TextButton(onClick = actions.onConfirmRestore) {
+                Text(stringResource(R.string.backup_restore_confirm), color = colors.swipeDelete, fontWeight = FontWeight.Bold)
+            }
+        },
+    )
+}
+
+@Composable
+private fun PrimaryButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MoneyTheme.colors
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(MoneyRadius.Tile),
+        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+        modifier = Modifier.fillMaxWidth().height(46.dp),
+    ) { Text(text, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+private fun SecondaryButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth()) {
+    val colors = MoneyTheme.colors
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(MoneyRadius.Tile),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderStrong),
+        modifier = modifier.height(44.dp),
+    ) { Text(text, color = colors.accentInk, fontWeight = FontWeight.SemiBold) }
+}
+
+private fun sizeText(bytes: Long): String = when {
+    bytes >= 1_048_576 -> String.format(Locale.ENGLISH, "%.1f MB", bytes / 1_048_576.0)
+    else -> String.format(Locale.ENGLISH, "%d KB", (bytes + 1023) / 1024)
+}
+
+@Preview(widthDp = 384, heightDp = 760, showBackground = true)
+@Composable
+private fun MeScreenPreview() {
+    MoneyTheme {
+        MeScreen(
+            state = BackupUiState(driveConnected = true, lastBackupAt = LocalDateTime.now().minusHours(3)),
+            actions = MeActions(),
+        )
+    }
+}
