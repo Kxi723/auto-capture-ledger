@@ -60,7 +60,7 @@ class DatabaseTest {
     @Test
     fun monthQueryPendingConfirmationAndSoftDelete() = runTest {
         CategoryRepository(db, clock).seedDefaultsIfEmpty()
-        val accounts = AccountRepository(db)
+        val accounts = AccountRepository(db, clock)
         val ledger = TransactionRepository(db, clock)
         accounts.save(account("wallet", AccountType.EWALLET))
         accounts.save(account("bank", AccountType.BANK))

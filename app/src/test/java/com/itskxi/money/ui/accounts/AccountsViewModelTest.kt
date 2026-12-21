@@ -1,0 +1,125 @@
+package com.itskxi.money.ui.accounts
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.data.AccountRepository
+import com.itskxi.money.data.CoverStore
+import com.itskxi.money.data.InMemoryUiPreferences
+import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.domain.AccountDraft
+import com.itskxi.money.domain.AccountType
+import com.itskxi.money.ui.theme.CardSkin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class AccountsViewModelTest {
+
+    private val clock: Clock = Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.ofHours(8))
+    private lateinit var db: MoneyDatabase
+    private lateinit var accounts: AccountRepository
+    private val preferences = InMemoryUiPreferences()
+    private lateinit var viewModel: AccountsViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MoneyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        accounts = AccountRepository(db, clock)
+        viewModel = AccountsViewModel(
+            accounts,
+            CoverStore(ApplicationProvider.getApplicationContext()),
+            preferences,
+            clock,
+        )
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    /**
+     * Waits for a state matching [predicate]. Room emits from its own threads, so this waits in
+     * real time (bounded by runTest's timeout); withTimeout would use virtual time and fire at once.
+     */
+    private suspend fun awaitState(predicate: (AccountsUiState) -> Boolean): AccountsUiState =
+        viewModel.state.first(predicate)
+
+    @Test
+    fun startsLoadingThenShowsEmptyWheel() = runTest {
+        assertTrue(viewModel.state.value.loading)
+        val state = awaitState { !it.loading }
+        assertTrue(state.cards.isEmpty())
+        assertEquals(0L, state.totalAssetsSen)
+    }
+
+    @Test
+    fun cardsCarryBalancesAndTotalSkipsExcludedAccounts() = runTest {
+        val wallet = accounts.create(AccountDraft("Wallet", AccountType.EWALLET, "ewallet"), 23640)
+        accounts.create(AccountDraft("Card", AccountType.CREDIT_CARD, "silver"), -12000)
+        accounts.create(AccountDraft("Gold", AccountType.INVESTMENT, "gold", includeInTotal = false), 110520)
+
+        val state = awaitState { it.cards.size == 3 }
+        val first = state.cards.first()
+        assertEquals(wallet, first.id)
+        assertEquals(CardSkin.EWallet, first.skin)
+        assertEquals(23640L, first.balanceSen)
+        assertEquals(0L, first.monthInSen)
+        assertEquals(23640L - 12000L, state.totalAssetsSen)
+    }
+
+    @Test
+    fun eyeButtonTogglesHiddenAmounts() = runTest {
+        awaitState { !it.loading }
+        viewModel.toggleHideAmounts()
+        assertTrue(awaitState { it.hideAmounts }.hideAmounts)
+        assertTrue(preferences.hideAmounts.value)
+        viewModel.toggleHideAmounts()
+        assertFalse(awaitState { !it.hideAmounts }.hideAmounts)
+    }
+
+    @Test
+    fun actionsReportTheirResult() = runTest {
+        awaitState { !it.loading }
+        viewModel.create(AccountDraft(" Savings ", AccountType.BANK, "bank"), 10000, coverSource = null)
+        assertEquals(AccountsMessage.Created("Savings"), viewModel.messages.first())
+
+        val id = awaitState { it.cards.size == 1 }.cards.single().id
+        viewModel.adjustBalance(id, 12500)
+        assertEquals(AccountsMessage.Adjusted(2500, "MYR"), viewModel.messages.first())
+        viewModel.adjustBalance(id, 12500)
+        assertEquals(AccountsMessage.AlreadyMatches, viewModel.messages.first())
+
+        viewModel.archive(id)
+        assertEquals(AccountsMessage.Archived("Savings"), viewModel.messages.first())
+        assertTrue(awaitState { it.cards.isEmpty() }.cards.isEmpty())
+    }
+
+    @Test
+    fun invalidDraftsAreIgnored() = runTest {
+        awaitState { !it.loading }
+        viewModel.create(AccountDraft("   ", AccountType.CASH, "cash"), 0, coverSource = null)
+        assertTrue(accounts.observeActive().first().isEmpty())
+    }
+}

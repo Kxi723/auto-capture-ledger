@@ -11,4 +11,18 @@
     <string name="placeholder_stats">Monthly stats arrive in phase 1.</string>
     <string name="placeholder_accounts">Your account cards arrive in phase 1.</string>
     <string name="placeholder_me">Settings arrive in phase 1.</string>
+
+    <!-- Accounts (task 008). -->
+    <string name="account_type_cash">Cash</string>
+    <string name="account_type_bank">Bank account</string>
+    <string name="account_type_ewallet">E-wallet</string>
+    <string name="account_type_transit">Transit card</string>
+    <string name="account_type_credit">Credit card</string>
+    <string name="account_type_investment">Investment</string>
+    <string name="accounts_msg_created">%1$s added</string>
+    <string name="accounts_msg_updated">%1$s saved</string>
+    <string name="accounts_msg_archived">%1$s archived</string>
+    <string name="accounts_msg_adjusted">Balance adjusted by %1$s</string>
+    <string name="accounts_msg_already_matches">Balance already matches</string>
+    <string name="accounts_msg_cover_failed">Could not read that photo</string>
 </resources>

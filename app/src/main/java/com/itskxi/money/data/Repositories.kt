@@ -5,15 +5,22 @@ import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.db.TransactionEntity
+import com.itskxi.money.domain.AccountDraft
+import com.itskxi.money.domain.AccountFlow
 import com.itskxi.money.domain.BalanceEntry
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.DefaultCategories
+import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.accountBalances
+import com.itskxi.money.domain.accountFlows
+import com.itskxi.money.domain.normalized
+import com.itskxi.money.domain.problems
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.YearMonth
+import java.util.UUID
 
 /** Categories, including the one-time seeding of the built-in set. */
 class CategoryRepository(private val database: MoneyDatabase, private val clock: Clock) {
@@ -49,11 +56,15 @@ class CategoryRepository(private val database: MoneyDatabase, private val clock:
     }
 }
 
-/** Accounts and their balances. */
-class AccountRepository(private val database: MoneyDatabase) {
+/** Accounts, their balances and balance corrections. */
+class AccountRepository(private val database: MoneyDatabase, private val clock: Clock) {
     private val dao = database.accountDao()
+    private val transactions = database.transactionDao()
 
+    /** Accounts shown on the card wheel (not archived, not deleted), in sortOrder. */
     fun observeActive(): Flow<List<AccountEntity>> = dao.observeActive()
+
+    suspend fun byId(id: String): AccountEntity? = dao.byId(id)
 
     suspend fun save(account: AccountEntity) = dao.upsert(account)
 
@@ -62,7 +73,126 @@ class AccountRepository(private val database: MoneyDatabase) {
      * (owner's decision, PLAN.md section 16).
      */
     suspend fun balances(includePending: Boolean = true): Map<String, Long> =
-        accountBalances(database.transactionDao().allActive().map { it.toBalanceEntry() }, includePending)
+        accountBalances(transactions.allActive().map { it.toBalanceEntry() }, includePending)
+
+    /** [balances], kept up to date as entries change. Accounts without entries are absent (0). */
+    fun observeBalances(includePending: Boolean = true): Flow<Map<String, Long>> =
+        transactions.observeAllActive().map { rows -> accountBalances(rows.map { it.toBalanceEntry() }, includePending) }
+
+    /** Money in and out of every account during [month], kept up to date. Adjustments are excluded. */
+    fun observeMonthFlows(month: YearMonth, includePending: Boolean = true): Flow<Map<String, AccountFlow>> =
+        transactions.observeBetween(month.atDay(1).atStartOfDay(), month.plusMonths(1).atDay(1).atStartOfDay())
+            .map { rows -> accountFlows(rows.map { it.toBalanceEntry() }, includePending) }
+
+    /**
+     * Adds an account at the end of the wheel. A non-zero [openingBalanceSen] is recorded as an
+     * adjustment entry dated now, so balances stay a plain sum of entries.
+     *
+     * @param draft must have no [problems].
+     * @return the new account's id.
+     */
+    suspend fun create(draft: AccountDraft, openingBalanceSen: Long = 0L, currency: String = "MYR"): String {
+        require(draft.problems().isEmpty()) { "Invalid account: ${draft.problems()}" }
+        val clean = draft.normalized()
+        val id = UUID.randomUUID().toString()
+        database.withTransaction {
+            val now = LocalDateTime.now(clock)
+            dao.upsert(
+                AccountEntity(
+                    id = id,
+                    name = clean.name,
+                    type = clean.type,
+                    currency = currency,
+                    skinKey = clean.skinKey,
+                    last4 = clean.last4,
+                    sortOrder = (dao.maxSortOrder() ?: -1) + 1,
+                    includeInTotal = clean.includeInTotal,
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+            if (openingBalanceSen != 0L) {
+                transactions.upsert(adjustmentEntry(id, openingBalanceSen, now, OPENING_BALANCE_NOTE))
+            }
+        }
+        return id
+    }
+
+    /**
+     * Changes what [draft] covers (name, type, card face, last digits, total flag). The balance
+     * is changed only through [adjustBalance].
+     *
+     * @return false when the account does not exist or was deleted.
+     */
+    suspend fun update(id: String, draft: AccountDraft): Boolean {
+        require(draft.problems().isEmpty()) { "Invalid account: ${draft.problems()}" }
+        val clean = draft.normalized()
+        val current = dao.byId(id)?.takeIf { it.deletedAt == null } ?: return false
+        dao.upsert(
+            current.copy(
+                name = clean.name,
+                type = clean.type,
+                skinKey = clean.skinKey,
+                last4 = clean.last4,
+                includeInTotal = clean.includeInTotal,
+                updatedAt = LocalDateTime.now(clock),
+            ),
+        )
+        return true
+    }
+
+    /**
+     * Records an adjustment so the account's balance (pending entries included) becomes
+     * [actualSen], e.g. what the bank app shows.
+     *
+     * @return the difference recorded in sen; 0 means the balance already matched and nothing
+     *   was written.
+     */
+    suspend fun adjustBalance(id: String, actualSen: Long): Long = database.withTransaction {
+        val current = accountBalances(transactions.allActive().map { it.toBalanceEntry() })[id] ?: 0L
+        val difference = Math.subtractExact(actualSen, current)
+        if (difference != 0L) {
+            transactions.upsert(adjustmentEntry(id, difference, LocalDateTime.now(clock), ADJUSTMENT_NOTE))
+        }
+        difference
+    }
+
+    /** Hides the account from the wheel; its entries and history stay. @return false if not found. */
+    suspend fun archive(id: String): Boolean = dao.setArchived(id, true, LocalDateTime.now(clock)) > 0
+
+    /** Brings an archived account back. @return false if not found. */
+    suspend fun unarchive(id: String): Boolean = dao.setArchived(id, false, LocalDateTime.now(clock)) > 0
+
+    /**
+     * Stores (or with null, clears) the account's card photo path.
+     *
+     * @return the previous path, so the caller can delete that file; null if there was none.
+     */
+    suspend fun setCover(id: String, path: String?): String? = database.withTransaction {
+        val previous = dao.byId(id)?.coverImagePath
+        dao.setCover(id, path, LocalDateTime.now(clock))
+        previous
+    }
+
+    private fun adjustmentEntry(accountId: String, differenceSen: Long, now: LocalDateTime, note: String) =
+        TransactionEntity(
+            id = UUID.randomUUID().toString(),
+            type = if (differenceSen > 0) TransactionType.ADJUST_UP else TransactionType.ADJUST_DOWN,
+            occurredAt = now,
+            accountId = accountId,
+            amountSen = if (differenceSen > 0) differenceSen else Math.negateExact(differenceSen),
+            note = note,
+            createdAt = now,
+            updatedAt = now,
+        )
+
+    companion object {
+        /** Note on the adjustment entry made from a new account's opening balance. */
+        const val OPENING_BALANCE_NOTE = "Opening balance"
+
+        /** Note on the adjustment entry made by "Adjust" on the card back. */
+        const val ADJUSTMENT_NOTE = "Balance adjustment"
+    }
 }
 
 /** Ledger entries: listing, pending confirmation and soft deletion. */

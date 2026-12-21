@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.itskxi.money.R
+import com.itskxi.money.ui.accounts.AccountsRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -88,11 +89,21 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
             )
         },
     ) { padding ->
-        PlaceholderScreen(
-            title = stringResource(tab.label),
-            message = stringResource(tab.placeholder),
-            modifier = Modifier.padding(padding),
-        )
+        val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
+        when (tab) {
+            MainTab.Accounts -> AccountsRoute(
+                // The add sheet arrives with task 009; until then both buttons explain that.
+                onAddEntry = { showMessage(addComing) },
+                onTransfer = { showMessage(addComing) },
+                onMessage = showMessage,
+                modifier = Modifier.padding(padding),
+            )
+            else -> PlaceholderScreen(
+                title = stringResource(tab.label),
+                message = stringResource(tab.placeholder),
+                modifier = Modifier.padding(padding),
+            )
+        }
     }
 }
 

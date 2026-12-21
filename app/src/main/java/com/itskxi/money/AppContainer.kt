@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.room.Room
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
+import com.itskxi.money.data.CoverStore
+import com.itskxi.money.data.SharedPrefsUiPreferences
 import com.itskxi.money.data.TransactionRepository
+import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.data.db.MoneyDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,12 +20,14 @@ import java.time.Clock
  */
 class AppContainer(
     val database: MoneyDatabase,
+    val coverStore: CoverStore,
+    val preferences: UiPreferences,
     val clock: Clock = Clock.systemDefaultZone(),
     /** Lives as long as the process; for work that must not be cancelled with a screen. */
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     val categoryRepository by lazy { CategoryRepository(database, clock) }
-    val accountRepository by lazy { AccountRepository(database) }
+    val accountRepository by lazy { AccountRepository(database, clock) }
     val transactionRepository by lazy { TransactionRepository(database, clock) }
 
     companion object {
@@ -33,6 +38,8 @@ class AppContainer(
                 MoneyDatabase::class.java,
                 MoneyDatabase.FILE_NAME,
             ).build(),
+            coverStore = CoverStore(context),
+            preferences = SharedPrefsUiPreferences(context),
         )
     }
 }

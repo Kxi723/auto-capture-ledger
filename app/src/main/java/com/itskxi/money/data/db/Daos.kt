@@ -19,6 +19,16 @@ interface AccountDao {
 
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun byId(id: String): AccountEntity?
+
+    /** Highest sortOrder in use, archived and deleted accounts included; null when there are none. */
+    @Query("SELECT MAX(sortOrder) FROM accounts")
+    suspend fun maxSortOrder(): Int?
+
+    @Query("UPDATE accounts SET archived = :archived, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
+    suspend fun setArchived(id: String, archived: Boolean, now: LocalDateTime): Int
+
+    @Query("UPDATE accounts SET coverImagePath = :path, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
+    suspend fun setCover(id: String, path: String?, now: LocalDateTime): Int
 }
 
 /** Categories, excluding soft-deleted ones. */
@@ -62,6 +72,10 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE deletedAt IS NULL")
     suspend fun allActive(): List<TransactionEntity>
+
+    /** Every active entry, re-emitted whenever the table changes; for live balances. */
+    @Query("SELECT * FROM transactions WHERE deletedAt IS NULL")
+    fun observeAllActive(): Flow<List<TransactionEntity>>
 
     @Query("SELECT COUNT(*) FROM transactions WHERE deletedAt IS NULL AND status = 'PENDING'")
     fun observePendingCount(): Flow<Int>
