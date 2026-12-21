@@ -19,6 +19,7 @@ abstract class MoneyDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun personDao(): PersonDao
     abstract fun transactionDao(): TransactionDao
+    abstract fun backupDao(): BackupDao
 
     companion object {
         const val FILE_NAME = "money.db"
