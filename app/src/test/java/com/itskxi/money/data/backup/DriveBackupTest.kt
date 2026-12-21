@@ -1,0 +1,136 @@
+package com.itskxi.money.data.backup
+
+import android.content.Intent
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.data.AccountRepository
+import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.domain.AccountDraft
+import com.itskxi.money.domain.AccountType
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+/** In-memory stand-in for the owner's Drive. */
+private class FakeDriveFiles : DriveFiles {
+    val files = mutableListOf<Pair<DriveFile, ByteArray>>()
+    var failUploads = false
+    private var clockSeconds = 0L
+
+    override suspend fun folderId(token: String) = "folder"
+
+    override suspend fun upload(token: String, folderId: String, name: String, mimeType: String, bytes: ByteArray): DriveFile {
+        if (failUploads) throw IOException("offline")
+        clockSeconds += 60
+        val file = DriveFile("id$clockSeconds", name, Instant.ofEpochSecond(clockSeconds), bytes.size.toLong())
+        files += file to bytes
+        return file
+    }
+
+    override suspend fun list(token: String, folderId: String) = files.map { it.first }.sortedByDescending { it.createdAt }
+
+    override suspend fun download(token: String, fileId: String) = files.first { it.first.id == fileId }.second
+
+    override suspend fun delete(token: String, fileId: String) {
+        files.removeAll { it.first.id == fileId }
+    }
+}
+
+private class FakeAuth(var access: DriveAccess) : DriveAuth {
+    override suspend fun authorize() = access
+    override fun resultOf(data: Intent?) = access
+}
+
+@RunWith(AndroidJUnit4::class)
+class DriveBackupTest {
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private val offset = ZoneOffset.ofHours(8)
+    private var now = Instant.parse("2026-12-21T07:30:00Z")
+    private val clock = object : Clock() {
+        override fun getZone(): ZoneId = offset
+        override fun withZone(zone: ZoneId?) = this
+        override fun instant(): Instant = now
+    }
+    private lateinit var db: MoneyDatabase
+    private val drive = FakeDriveFiles()
+    private val auth = FakeAuth(DriveAccess.Granted("token"))
+    private val settings = InMemoryBackupSettings(connected = true)
+    private lateinit var backup: DriveBackup
+
+    @Before
+    fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MoneyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        backup = DriveBackup(BackupManager(db, temp.newFolder("covers"), clock), auth, drive, settings, clock, keep = 2)
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    @Test
+    fun backUpUploadsAndKeepsOnlyTheNewest() = runTest {
+        AccountRepository(db, clock).create(AccountDraft("Wallet", AccountType.EWALLET, "bank"), 1000)
+        repeat(3) { backup.backUp("token") }
+        assertEquals(2, drive.files.size)
+        assertEquals(listOf("id180", "id120"), backup.list("token").map { it.id })
+        assertTrue(drive.files.all { it.first.name.startsWith("money-backup-") })
+        assertEquals(LocalDateTime.of(2026, 12, 21, 15, 30), settings.lastBackupAt.value)
+
+        val parsed = backup.fetch("token", "id180")
+        assertEquals(1, parsed.info.accounts)
+    }
+
+    @Test
+    fun scheduledBackupSkipsWhenOffOrRecent() = runTest {
+        settings.setAutoBackup(false)
+        assertEquals(ScheduledBackupResult.Skipped, backup.runScheduled())
+        settings.setAutoBackup(true)
+
+        assertEquals(ScheduledBackupResult.Done, backup.runScheduled())
+        now = now.plusSeconds(3600)
+        assertEquals(ScheduledBackupResult.Skipped, backup.runScheduled())
+        now = now.plusSeconds(24 * 3600)
+        assertEquals(ScheduledBackupResult.Done, backup.runScheduled())
+        assertEquals(2, drive.files.size)
+
+        settings.setDriveConnected(false)
+        now = now.plusSeconds(24 * 3600)
+        assertEquals(ScheduledBackupResult.Skipped, backup.runScheduled())
+    }
+
+    @Test
+    fun scheduledBackupReportsReconnectAndNetworkTrouble() = runTest {
+        auth.access = DriveAccess.NeedsConsent(android.app.PendingIntent.getActivity(
+            ApplicationProvider.getApplicationContext(), 0, Intent(), android.app.PendingIntent.FLAG_IMMUTABLE,
+        ))
+        assertEquals(ScheduledBackupResult.NeedsReconnect, backup.runScheduled())
+        assertEquals(DriveBackup.RECONNECT_MESSAGE, settings.lastError.value)
+
+        auth.access = DriveAccess.Granted("token")
+        drive.failUploads = true
+        assertEquals(ScheduledBackupResult.RetryLater, backup.runScheduled())
+        assertEquals("offline", settings.lastError.value)
+
+        drive.failUploads = false
+        assertEquals(ScheduledBackupResult.Done, backup.runScheduled())
+        assertNull(settings.lastError.value)
+    }
+}

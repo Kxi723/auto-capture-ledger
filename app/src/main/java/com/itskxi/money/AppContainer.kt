@@ -8,6 +8,14 @@ import com.itskxi.money.data.CoverStore
 import com.itskxi.money.data.SharedPrefsUiPreferences
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
+import com.itskxi.money.data.backup.BackupManager
+import com.itskxi.money.data.backup.BackupSettings
+import com.itskxi.money.data.backup.DriveAuth
+import com.itskxi.money.data.backup.DriveBackup
+import com.itskxi.money.data.backup.DriveFiles
+import com.itskxi.money.data.backup.DriveRestClient
+import com.itskxi.money.data.backup.GoogleDriveAuth
+import com.itskxi.money.data.backup.SharedPrefsBackupSettings
 import com.itskxi.money.data.db.MoneyDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +30,9 @@ class AppContainer(
     val database: MoneyDatabase,
     val coverStore: CoverStore,
     val preferences: UiPreferences,
+    val backupSettings: BackupSettings,
+    val driveAuth: DriveAuth,
+    val driveFiles: DriveFiles = DriveRestClient(),
     val clock: Clock = Clock.systemDefaultZone(),
     /** Lives as long as the process; for work that must not be cancelled with a screen. */
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
@@ -29,6 +40,8 @@ class AppContainer(
     val categoryRepository by lazy { CategoryRepository(database, clock) }
     val accountRepository by lazy { AccountRepository(database, clock) }
     val transactionRepository by lazy { TransactionRepository(database, clock) }
+    val backupManager by lazy { BackupManager(database, coverStore.directory, clock) }
+    val driveBackup by lazy { DriveBackup(backupManager, driveAuth, driveFiles, backupSettings, clock) }
 
     companion object {
         /** Container backed by the on-device database file. */
@@ -40,6 +53,8 @@ class AppContainer(
             ).build(),
             coverStore = CoverStore(context),
             preferences = SharedPrefsUiPreferences(context),
+            backupSettings = SharedPrefsBackupSettings(context),
+            driveAuth = GoogleDriveAuth(context),
         )
     }
 }

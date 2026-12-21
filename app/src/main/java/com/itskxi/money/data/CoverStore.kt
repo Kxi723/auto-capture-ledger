@@ -24,7 +24,8 @@ class CoverStore(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val appContext = context.applicationContext
-    private val directory: File get() = File(appContext.filesDir, DIRECTORY).apply { mkdirs() }
+    /** Folder holding the card photos (files/covers); backups copy it. */
+    val directory: File get() = File(appContext.filesDir, DIRECTORY).apply { mkdirs() }
 
     /**
      * Copies the photo at [source] (from the system photo picker) for [accountId].
