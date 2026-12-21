@@ -1,0 +1,3226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>风格 A · 清爽白 — 记账 App 原型</title>
+<style>
+  :root {
+    /* Palette: Calm Alabaster & Single Deep Teal Accent */
+    --bg-stage: #E9ECEA;
+    --bg-canvas: #F7F7F5;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F0F2F0;
+    --bg-accent-soft: #E8F2EF;
+
+    --accent: #1F6F5C;
+    --accent-pressed: #175748;
+    --accent-muted: #4C8E7E;
+
+    --ink-primary: #181C1B;
+    --ink-secondary: #525C59;
+    --ink-muted: #5E6865;
+
+    --border-hairline: #E6EAE8;
+    --border-strong: #D4DBD8;
+
+    --pending-bg: #FFFBF2;
+    --pending-border: #D98A2B;
+    --pending-badge-bg: #FCEFD4;
+    --pending-ink: #945206;
+
+    --danger-ink: #BC3A34;
+    --danger-soft: #FBECEB;
+
+    /* Shape & Elevation (Compose-aligned) */
+    --radius-card: 22px;
+    --radius-hero: 24px;
+    --radius-tile: 16px;
+    --radius-pill: 999px;
+
+    --shadow-card: 0 2px 10px rgba(24, 28, 27, 0.035), 0 1px 2px rgba(24, 28, 27, 0.03);
+    --shadow-float: 0 8px 24px rgba(24, 28, 27, 0.09), 0 2px 6px rgba(24, 28, 27, 0.04);
+    --shadow-fab: 0 6px 18px rgba(31, 111, 92, 0.30);
+
+    /* Motion */
+    --ease-std: cubic-bezier(0.2, 0, 0, 1);
+    --ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+    --dur-fast: 180ms;
+    --dur-med: 240ms;
+    --dur-flip: 420ms;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink-primary);
+    background: var(--bg-canvas);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  button {
+    border: none;
+    background: none;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* =========================================================
+     Stage & Phone Frame (Mobile full-bleed / Desktop framed)
+     ========================================================= */
+  .stage {
+    width: 100%;
+    min-height: 100dvh;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+  }
+
+  .desktop-note {
+    display: none;
+  }
+
+  .phone-frame {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    background: var(--bg-canvas);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .status-bar {
+    display: none;
+  }
+
+  @media (min-width: 501px) {
+    body {
+      background: var(--bg-stage);
+    }
+    .stage {
+      min-height: 100vh;
+      align-items: center;
+      justify-content: center;
+      gap: 40px;
+      padding: 24px;
+    }
+    .phone-frame {
+      width: 390px;
+      height: min(844px, calc(100vh - 48px));
+      border-radius: 42px;
+      border: 8px solid #1E2322;
+      box-shadow: 0 28px 64px rgba(24, 28, 27, 0.16), 0 4px 16px rgba(24, 28, 27, 0.08);
+      flex-shrink: 0;
+    }
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 24px 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      background: var(--bg-canvas);
+      flex-shrink: 0;
+    }
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ink-primary);
+    }
+    .desktop-note {
+      display: block;
+      max-width: 248px;
+      color: var(--ink-primary);
+    }
+    .desktop-note-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      background: var(--bg-accent-soft);
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      margin-bottom: 12px;
+    }
+    .desktop-note h1 {
+      margin: 0 0 10px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .desktop-note p {
+      margin: 0 0 18px;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--ink-secondary);
+    }
+    .desktop-swatches {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1px solid rgba(24, 28, 27, 0.12);
+    }
+  }
+
+  @media (min-width: 501px) and (max-width: 740px) {
+    .stage {
+      flex-direction: column;
+      gap: 20px;
+    }
+    .desktop-note {
+      max-width: 390px;
+      text-align: center;
+    }
+    .desktop-swatches {
+      justify-content: center;
+    }
+  }
+
+  /* =========================================================
+     App Screens Container
+     ========================================================= */
+  .screen-host {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .screen {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 12px 16px calc(92px + env(safe-area-inset-bottom));
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(6px);
+    transition: opacity var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std);
+    scrollbar-width: none;
+  }
+  .screen::-webkit-scrollbar {
+    display: none;
+  }
+  .screen.active {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  .page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    min-height: 44px;
+  }
+  .page-title {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .page-sub {
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-secondary);
+    transition: background var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std);
+  }
+  .icon-btn:active {
+    background: var(--bg-subtle);
+    transform: scale(0.94);
+  }
+
+  /* =========================================================
+     Bottom Navigation Bar
+     ========================================================= */
+  .bottom-nav {
+    position: relative;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: 1fr 1fr 68px 1fr 1fr;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.96);
+    border-top: 1px solid var(--border-hairline);
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+    flex-shrink: 0;
+  }
+
+  .nav-item {
+    min-height: 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    border-radius: 14px;
+    transition: color var(--dur-fast) var(--ease-std), background var(--dur-fast) var(--ease-std);
+  }
+  .nav-item.active {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .nav-item:active {
+    background: var(--bg-subtle);
+  }
+  .nav-item svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .nav-fab-wrap {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .nav-fab {
+    width: 52px;
+    height: 52px;
+    border-radius: 18px;
+    background: var(--accent);
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--shadow-fab);
+    transform: translateY(-6px);
+    transition: transform var(--dur-fast) var(--ease-std), background var(--dur-fast) var(--ease-std);
+  }
+  .nav-fab:active {
+    background: var(--accent-pressed);
+    transform: translateY(-6px) scale(0.93);
+  }
+
+  /* =========================================================
+     SCREEN 1: HOME (首页)
+     ========================================================= */
+  .hero-card {
+    background: var(--bg-surface);
+    border-radius: var(--radius-hero);
+    padding: 20px 20px 18px;
+    box-shadow: var(--shadow-card);
+    border: 1px solid var(--border-hairline);
+    margin-bottom: 14px;
+  }
+
+  .hero-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .hero-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+  .hero-balance-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .hero-balance {
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--ink-primary);
+    line-height: 1.15;
+  }
+  .eye-btn {
+    width: 44px;
+    height: 44px;
+    margin-right: -10px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-muted);
+    transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);
+  }
+  .eye-btn:active {
+    background: var(--bg-subtle);
+    color: var(--accent);
+  }
+
+  .hero-divider {
+    height: 1px;
+    background: var(--border-hairline);
+    margin: 16px 0 14px;
+  }
+
+  .hero-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .metric-box {
+    background: var(--bg-canvas);
+    border-radius: var(--radius-tile);
+    padding: 12px 14px;
+  }
+  .metric-label {
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-bottom: 4px;
+  }
+  .metric-val {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+  .metric-val.income {
+    color: var(--accent);
+  }
+
+  /* Pending Banner */
+  .pending-banner {
+    width: 100%;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    border-radius: var(--radius-tile);
+    background: var(--pending-bg);
+    border: 1.5px dashed var(--pending-border);
+    color: var(--pending-ink);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    transition: background var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std);
+  }
+  .pending-banner:active {
+    transform: scale(0.985);
+  }
+  .pending-banner.filtering {
+    background: var(--pending-badge-bg);
+    border-style: solid;
+  }
+  .pending-banner.all-done {
+    background: var(--bg-accent-soft);
+    border: 1px solid #C8E2DA;
+    color: var(--accent);
+    cursor: default;
+  }
+  .pending-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pending-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--pending-border);
+    flex-shrink: 0;
+  }
+  .pending-banner-action {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.78);
+    color: var(--pending-ink);
+  }
+
+  /* Transaction Day Groups */
+  .day-group {
+    margin-bottom: 18px;
+  }
+  .day-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+  .tx-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .tx-card {
+    background: var(--bg-surface);
+    border-radius: var(--radius-card);
+    padding: 14px 16px;
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--shadow-card);
+    transition:
+      opacity var(--dur-med) var(--ease-std),
+      transform var(--dur-med) var(--ease-std),
+      border-color var(--dur-med) var(--ease-std),
+      background var(--dur-med) var(--ease-std);
+  }
+  .tx-card.pending {
+    background: var(--pending-bg);
+    border: 1.5px dashed var(--pending-border);
+    box-shadow: none;
+  }
+  .tx-card.removing {
+    opacity: 0;
+    transform: translateX(18px) scale(0.97);
+  }
+
+  .tx-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .tx-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    background: var(--bg-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+  .tx-card.pending .tx-icon {
+    background: rgba(255, 255, 255, 0.85);
+  }
+  .tx-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .tx-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tx-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tx-meta {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--ink-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tx-amount {
+    font-size: 16px;
+    font-weight: 700;
+    text-align: right;
+    white-space: nowrap;
+    flex-shrink: 0;
+    color: var(--ink-primary);
+  }
+  .tx-amount.income {
+    color: var(--accent);
+  }
+  .tx-amount.transfer {
+    color: var(--ink-muted);
+    font-weight: 600;
+  }
+
+  .pending-footer {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed rgba(217, 138, 43, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pending-tags {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .pending-badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--pending-ink);
+    background: var(--pending-badge-bg);
+    padding: 3px 8px;
+    border-radius: var(--radius-pill);
+  }
+  .pending-source {
+    font-size: 12px;
+    color: var(--pending-ink);
+  }
+  .pending-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .btn-ignore, .btn-confirm {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: 600;
+    transition: transform var(--dur-fast) var(--ease-std), background var(--dur-fast) var(--ease-std);
+  }
+  .btn-ignore {
+    background: #FFFFFF;
+    color: var(--ink-secondary);
+    border: 1px solid var(--border-strong);
+  }
+  .btn-ignore:active {
+    background: var(--bg-subtle);
+    transform: scale(0.95);
+  }
+  .btn-confirm {
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+  .btn-confirm:active {
+    background: var(--accent-pressed);
+    transform: scale(0.95);
+  }
+
+  /* =========================================================
+     SCREEN 2: ACCOUNTS (账户 · 卡片钱包)
+     ========================================================= */
+  .wallet-hint {
+    font-size: 13px;
+    color: var(--ink-muted);
+    margin: -6px 0 16px;
+  }
+
+  .wallet-stack {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 24px;
+  }
+
+  .card-slot {
+    position: relative;
+    perspective: 1200px;
+    transition: margin var(--dur-med) var(--ease-std);
+  }
+  .card-slot + .card-slot {
+    margin-top: -112px;
+  }
+  .card-slot.flipped {
+    margin-top: 12px !important;
+    margin-bottom: 18px;
+    z-index: 10;
+  }
+  .card-slot.flipped + .card-slot {
+    margin-top: 0;
+  }
+
+  .card-flipper {
+    position: relative;
+    width: 100%;
+    height: 212px;
+    transform-style: preserve-3d;
+    transition: transform var(--dur-flip) var(--ease-decel), height var(--dur-med) var(--ease-std);
+    cursor: pointer;
+  }
+  .card-slot.flipped .card-flipper {
+    transform: rotateY(180deg);
+    height: 344px;
+  }
+
+  .card-face {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-hero);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    overflow: hidden;
+    box-shadow: 0 -2px 12px rgba(24, 28, 27, 0.05), 0 6px 20px rgba(24, 28, 27, 0.07);
+    border: 1px solid rgba(24, 28, 27, 0.07);
+  }
+
+  /* Front face: authentic 1.586:1 proportions via 212px height at ~336-358px width */
+  .card-front {
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  /* Low-saturation calm mineral gradients for Style A */
+  .theme-ewallet {
+    background: linear-gradient(135deg, #E3F1EC 0%, #C8E2D9 100%);
+    color: #143D33;
+  }
+  .theme-cash {
+    background: linear-gradient(135deg, #F5EFE3 0%, #E7DCC6 100%);
+    color: #2E281E;
+  }
+  .theme-transit {
+    background: linear-gradient(135deg, #E4EDF5 0%, #CEDEEB 100%);
+    color: #1B2F40;
+  }
+  .theme-gold {
+    background: linear-gradient(135deg, #F7F0DB 0%, #E9DDB8 100%);
+    color: #362C14;
+  }
+  .theme-sgd {
+    background: linear-gradient(135deg, #E4EFE9 0%, #CEE1D7 100%);
+    color: #16362C;
+  }
+
+  /* Custom photo artwork card (储蓄卡) drawn with pure CSS shapes */
+  .theme-custom-photo {
+    background: linear-gradient(180deg, #E6EFEA 0%, #F4EFE6 55%, #D3E1DA 100%);
+    color: #15342C;
+  }
+  .photo-art {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .photo-sun {
+    position: absolute;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #F8E2B8 0%, #F2D2A2 100%);
+    right: 46px;
+    top: 38px;
+    opacity: 0.9;
+  }
+  .photo-hill-back {
+    position: absolute;
+    width: 280px;
+    height: 150px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #B6D0C6 0%, #9BBDB0 100%);
+    left: -50px;
+    bottom: -74px;
+    opacity: 0.85;
+  }
+  .photo-hill-front {
+    position: absolute;
+    width: 300px;
+    height: 145px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #8FB3A6 0%, #739D8E 100%);
+    right: -65px;
+    bottom: -82px;
+    opacity: 0.9;
+  }
+  .photo-mist {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 82px;
+    background: linear-gradient(180deg, rgba(247,247,245,0) 0%, rgba(247,247,245,0.86) 100%);
+  }
+
+  .card-front-top, .card-front-bottom {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card-type-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: inherit;
+    flex-shrink: 0;
+  }
+  .card-name {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .card-type-label {
+    font-size: 12px;
+    opacity: 0.78;
+    margin-top: 1px;
+  }
+
+  .card-chip-btn {
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.90);
+    color: #15342C;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid rgba(21, 52, 44, 0.16);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: background var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std);
+  }
+  .card-chip-btn:active {
+    background: #FFFFFF;
+    transform: scale(0.95);
+  }
+
+  .card-currency-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.72);
+    color: inherit;
+  }
+
+  .card-digits {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    opacity: 0.88;
+  }
+  .card-flip-cue {
+    font-size: 12px;
+    opacity: 0.75;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* Back Face */
+  .card-back {
+    transform: rotateY(180deg);
+    background: var(--bg-surface);
+    padding: 18px 18px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .card-back-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card-back-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+  .card-back-bal {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+    margin-top: 2px;
+  }
+  .card-back-eq {
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-top: 1px;
+  }
+  .card-back-close {
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 50%;
+    background: var(--bg-subtle);
+    color: var(--ink-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+  }
+
+  .card-flow-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .card-flow-pill {
+    background: var(--bg-canvas);
+    border-radius: 12px;
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .card-flow-pill span:first-child {
+    color: var(--ink-muted);
+  }
+  .card-flow-pill .inflow {
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .card-flow-pill .outflow {
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .card-recent-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    margin-bottom: 6px;
+  }
+  .card-recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .card-recent-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+  .card-recent-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--ink-primary);
+  }
+  .card-recent-left span:last-child {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-recent-amt {
+    font-weight: 600;
+    flex-shrink: 0;
+    margin-left: 8px;
+  }
+  .card-recent-amt.pos {
+    color: var(--accent);
+  }
+
+  .card-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .card-act-btn {
+    min-height: 44px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--bg-subtle);
+    color: var(--ink-primary);
+    transition: background var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std);
+  }
+  .card-act-btn.primary {
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+  .card-act-btn:active {
+    transform: scale(0.96);
+  }
+
+  /* =========================================================
+     SCREEN 3: STATS (统计)
+     ========================================================= */
+  .month-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-pill);
+    padding: 4px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow-card);
+  }
+  .month-nav-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    color: var(--ink-secondary);
+    transition: background var(--dur-fast) var(--ease-std);
+  }
+  .month-nav-btn:active {
+    background: var(--bg-subtle);
+  }
+  .month-label {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .panel-card {
+    background: var(--bg-surface);
+    border-radius: var(--radius-card);
+    padding: 18px;
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--shadow-card);
+    margin-bottom: 14px;
+  }
+  .panel-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .panel-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .panel-sub {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .donut-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .donut-wrap {
+    position: relative;
+    width: 188px;
+    height: 188px;
+  }
+  .donut-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    text-align: center;
+  }
+  .donut-center-label {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .donut-center-val {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    margin-top: 2px;
+  }
+
+  .rank-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .rank-item {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 4px 6px;
+    border-radius: 12px;
+    transition: background var(--dur-fast) var(--ease-std);
+    cursor: pointer;
+  }
+  .rank-item.highlighted {
+    background: var(--bg-canvas);
+  }
+  .rank-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+  }
+  .rank-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+  }
+  .rank-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .rank-right {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .rank-amt {
+    font-weight: 700;
+  }
+  .rank-pct {
+    font-size: 12px;
+    color: var(--ink-muted);
+    min-width: 38px;
+    text-align: right;
+  }
+  .rank-bar-track {
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-subtle);
+    overflow: hidden;
+  }
+  .rank-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    transition: width 320ms var(--ease-decel);
+  }
+
+  /* 6-Month Bar Chart */
+  .bar-chart {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+    align-items: end;
+    height: 172px;
+    padding-top: 24px;
+  }
+  .bar-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    justify-content: flex-end;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .bar-val {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+  .bar-col.current .bar-val {
+    color: var(--accent);
+  }
+  .bar-pill {
+    width: 100%;
+    max-width: 30px;
+    border-radius: 9px 9px 4px 4px;
+    background: #D5E3DE;
+    transition: background var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std);
+  }
+  .bar-col.current .bar-pill {
+    background: var(--accent);
+  }
+  .bar-col:active .bar-pill {
+    transform: scaleY(0.96);
+  }
+  .bar-month {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .bar-col.current .bar-month {
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  .stats-footnote {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-muted);
+    padding: 4px 8px 8px;
+    text-align: center;
+  }
+
+  .empty-state {
+    background: var(--bg-surface);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-hairline);
+    padding: 42px 20px;
+    text-align: center;
+    margin-bottom: 14px;
+  }
+  .empty-state-icon {
+    font-size: 32px;
+    margin-bottom: 10px;
+  }
+  .empty-state-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .empty-state-sub {
+    font-size: 13px;
+    color: var(--ink-muted);
+    margin-bottom: 16px;
+  }
+  .btn-pill-soft {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-accent-soft);
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  /* =========================================================
+     SCREEN 4: PEOPLE / IOUs (人情)
+     ========================================================= */
+  .iou-summary {
+    background: var(--bg-surface);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--shadow-card);
+    padding: 16px 18px;
+    margin-bottom: 16px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--ink-secondary);
+    text-align: center;
+  }
+  .iou-summary strong.pos {
+    color: var(--accent);
+  }
+  .iou-summary strong.neg {
+    color: var(--danger-ink);
+  }
+
+  .people-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .person-card {
+    width: 100%;
+    background: var(--bg-surface);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--shadow-card);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    min-height: 74px;
+    transition: transform var(--dur-fast) var(--ease-std), background var(--dur-fast) var(--ease-std);
+  }
+  .person-card:active {
+    transform: scale(0.985);
+    background: #FBFCFB;
+  }
+  .avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .person-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .person-name {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+  .person-sub {
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-top: 3px;
+  }
+  .person-net {
+    font-size: 14px;
+    font-weight: 700;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .person-net.pos {
+    color: var(--accent);
+  }
+  .person-net.neg {
+    color: var(--danger-ink);
+  }
+
+  /* Chat Timeline Subview */
+  .chat-view {
+    display: none;
+    flex-direction: column;
+    min-height: calc(100% - 8px);
+  }
+  .chat-view.open {
+    display: flex;
+  }
+  .chat-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .back-btn {
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-primary);
+  }
+  .chat-person-bar {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-pill);
+    padding: 6px 14px 6px 8px;
+  }
+  .chat-person-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .chat-person-left .avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
+  }
+  .chat-stream {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 8px 2px 20px;
+  }
+  .bubble-row {
+    display: flex;
+    flex-direction: column;
+    max-width: 82%;
+  }
+  .bubble-row.right {
+    align-self: flex-end;
+    align-items: flex-end;
+  }
+  .bubble-row.left {
+    align-self: flex-start;
+    align-items: flex-start;
+  }
+  .bubble-date {
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin: 0 6px 4px;
+  }
+  .bubble {
+    padding: 12px 15px;
+    border-radius: 20px;
+    box-shadow: var(--shadow-card);
+  }
+  .bubble-row.right .bubble {
+    background: var(--bg-accent-soft);
+    border: 1px solid #CBE1DA;
+    border-bottom-right-radius: 6px;
+  }
+  .bubble-row.left .bubble {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-bottom-left-radius: 6px;
+  }
+  .bubble-kind {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    margin-bottom: 3px;
+  }
+  .bubble-row.right .bubble-kind {
+    color: var(--accent);
+  }
+  .bubble-amt {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+  .bubble-note {
+    font-size: 13px;
+    color: var(--ink-secondary);
+    margin-top: 4px;
+  }
+  .chat-status-pill {
+    align-self: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    background: var(--bg-subtle);
+    padding: 6px 14px;
+    border-radius: var(--radius-pill);
+    margin-top: 4px;
+  }
+  .chat-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 12px;
+  }
+  .btn-primary-solid, .btn-secondary-outline {
+    min-height: 46px;
+    border-radius: var(--radius-tile);
+    font-size: 14px;
+    font-weight: 600;
+    transition: transform var(--dur-fast) var(--ease-std);
+  }
+  .btn-primary-solid {
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+  .btn-secondary-outline {
+    background: var(--bg-surface);
+    color: var(--accent);
+    border: 1.5px solid var(--accent);
+  }
+  .btn-primary-solid:active, .btn-secondary-outline:active {
+    transform: scale(0.97);
+  }
+
+  /* =========================================================
+     SCREEN 5: ADD TRANSACTION MODAL (记一笔)
+     ========================================================= */
+  .add-sheet {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    background: var(--bg-canvas);
+    display: flex;
+    flex-direction: column;
+    transform: translateY(100%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--dur-med) var(--ease-decel), opacity var(--dur-fast) var(--ease-std);
+  }
+  .add-sheet.open {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .add-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px 8px;
+    flex-shrink: 0;
+  }
+  .type-tabs {
+    display: flex;
+    background: var(--bg-subtle);
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    gap: 2px;
+  }
+  .type-tab {
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: var(--radius-pill);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std);
+  }
+  .type-tab.active {
+    background: var(--bg-surface);
+    color: var(--accent);
+    box-shadow: 0 1px 4px rgba(24, 28, 27, 0.08);
+  }
+
+  /* Amount Display */
+  .amount-panel {
+    margin: 2px 14px 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-card);
+    padding: 14px 16px;
+    flex-shrink: 0;
+  }
+  .amount-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .amount-display {
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .currency-toggle {
+    min-height: 44px;
+    padding: 0 13px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-accent-soft);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    transition: transform var(--dur-fast) var(--ease-std);
+  }
+  .currency-toggle:active {
+    transform: scale(0.95);
+  }
+  .fx-hint {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--ink-muted);
+    display: none;
+  }
+  .fx-hint.visible {
+    display: block;
+  }
+
+  /* Scrollable Middle Area inside Add Sheet */
+  .add-middle {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 14px 10px;
+    scrollbar-width: none;
+  }
+  .add-middle::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .cat-tile {
+    min-height: 62px;
+    border-radius: var(--radius-tile);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    transition: border-color var(--dur-fast) var(--ease-std), background var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std);
+  }
+  .cat-tile:active {
+    transform: scale(0.95);
+  }
+  .cat-tile.selected {
+    background: var(--bg-accent-soft);
+    border: 1.5px solid var(--accent);
+  }
+  .cat-emoji {
+    font-size: 20px;
+    line-height: 1.1;
+  }
+  .cat-name {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    text-align: center;
+  }
+  .cat-tile.selected .cat-name {
+    color: var(--accent);
+  }
+
+  .subcat-row {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 0 10px;
+    scrollbar-width: none;
+  }
+  .subcat-row::-webkit-scrollbar {
+    display: none;
+  }
+  .subcat-chip {
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .subcat-chip.selected {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+  }
+
+  /* Transfer Controls */
+  .transfer-panel {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .transfer-panel.visible {
+    display: flex;
+  }
+  .transfer-box {
+    display: grid;
+    grid-template-columns: 1fr 44px 1fr;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-card);
+    padding: 12px;
+  }
+  .transfer-acct {
+    min-height: 52px;
+    border-radius: 14px;
+    background: var(--bg-canvas);
+    padding: 8px 10px;
+    text-align: left;
+  }
+  .transfer-acct-lbl {
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+  .transfer-acct-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    margin-top: 2px;
+  }
+  .swap-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--bg-accent-soft);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform var(--dur-med) var(--ease-std);
+  }
+  .swap-btn.rotated {
+    transform: rotate(180deg);
+  }
+  .quick-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    padding-left: 2px;
+  }
+  .quick-chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .quick-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .quick-chip {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .quick-chip:active {
+    background: var(--bg-accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* Meta Bar (Account, Date, Note) */
+  .meta-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .meta-pill {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .note-input {
+    width: 100%;
+    min-height: 40px;
+    border-radius: 14px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    padding: 8px 14px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color var(--dur-fast) var(--ease-std);
+  }
+  .note-input:focus {
+    border-color: var(--accent);
+  }
+  .note-input::placeholder {
+    color: #828C89;
+  }
+
+  /* Custom Numeric Keypad */
+  .keypad {
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-hairline);
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 48px);
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .key-btn {
+    border-radius: 14px;
+    background: var(--bg-canvas);
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std);
+  }
+  .key-btn:active {
+    background: var(--bg-subtle);
+    transform: scale(0.95);
+  }
+  .key-btn.op {
+    background: var(--bg-subtle);
+    color: var(--ink-secondary);
+    font-size: 18px;
+  }
+  .key-btn.save {
+    grid-column: 4;
+    grid-row: 3 / span 2;
+    background: var(--accent);
+    color: #FFFFFF;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .key-btn.save:active {
+    background: var(--accent-pressed);
+  }
+
+  /* =========================================================
+     Toast Feedback
+     ========================================================= */
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 10px);
+    background: #181C1B;
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px 16px;
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-float);
+    opacity: 0;
+    pointer-events: none;
+    white-space: nowrap;
+    max-width: calc(100% - 32px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    z-index: 60;
+    transition: opacity var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std);
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="phone-frame" role="application" aria-label="清爽白记账 App 原型">
+    <!-- Desktop simulated status bar -->
+    <div class="status-bar" aria-hidden="true">
+      <span class="num">20:15</span>
+      <div class="status-icons">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.5" y="5" width="3" height="7" rx="1"/><rect x="9" y="2.5" width="3" height="9.5" rx="1"/><rect x="13" y="0" width="3" height="12" rx="1"/></svg>
+        <svg width="22" height="12" viewBox="0 0 22 12" fill="none"><rect x="0.75" y="0.75" width="18.5" height="10.5" rx="2.75" stroke="currentColor" stroke-width="1.5"/><rect x="2.5" y="2.5" width="13" height="7" rx="1.2" fill="currentColor"/><rect x="20" y="4" width="2" height="4" rx="1" fill="currentColor"/></svg>
+      </div>
+    </div>
+
+    <!-- Main 4 Tab Screens -->
+    <div class="screen-host">
+      <!-- 1. HOME SCREEN -->
+      <section id="screen-home" class="screen active" aria-label="首页">
+        <div class="page-header">
+          <div>
+            <h2 class="page-title">账本</h2>
+          </div>
+          <span class="page-sub">2026年12月</span>
+        </div>
+
+        <div class="hero-card">
+          <div class="hero-top-row">
+            <span class="hero-label">总资产</span>
+            <button id="eyeToggleBtn" class="eye-btn" type="button" aria-label="隐藏或显示金额" title="隐藏/显示金额"></button>
+          </div>
+          <div class="hero-balance-row">
+            <div id="heroTotalBalance" class="hero-balance num">RM 6,367.25</div>
+          </div>
+          <div class="hero-divider"></div>
+          <div class="hero-metrics">
+            <div class="metric-box">
+              <div class="metric-label">本月支出</div>
+              <div id="heroMonthExpense" class="metric-val num">RM 1,286.40</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">本月收入</div>
+              <div id="heroMonthIncome" class="metric-val income num">RM 1,520.00</div>
+            </div>
+          </div>
+        </div>
+
+        <button id="pendingBanner" class="pending-banner" type="button"></button>
+
+        <div id="txGroupsContainer"></div>
+      </section>
+
+      <!-- 2. ACCOUNTS SCREEN -->
+      <section id="screen-accounts" class="screen" aria-label="账户">
+        <div class="page-header">
+          <h2 class="page-title">账户钱包</h2>
+          <span class="page-sub">6 张卡片</span>
+        </div>
+        <p class="wallet-hint">点击任意卡片翻面查看余额与近期明细</p>
+        <div id="walletStack" class="wallet-stack"></div>
+      </section>
+
+      <!-- 3. STATS SCREEN -->
+      <section id="screen-stats" class="screen" aria-label="统计">
+        <div class="page-header">
+          <h2 class="page-title">月度统计</h2>
+          <span class="page-sub">MYR 口径</span>
+        </div>
+
+        <div class="month-bar">
+          <button id="prevMonthBtn" class="month-nav-btn" type="button" aria-label="上一个月">‹</button>
+          <span id="statsMonthLabel" class="month-label num">2026年12月</span>
+          <button id="nextMonthBtn" class="month-nav-btn" type="button" aria-label="下一个月">›</button>
+        </div>
+
+        <div id="statsContent"></div>
+
+        <div class="stats-footnote">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>转账、余额调整、借还款不计入收支</span>
+        </div>
+      </section>
+
+      <!-- 4. PEOPLE / IOU SCREEN -->
+      <section id="screen-people" class="screen" aria-label="人情">
+        <div id="peopleListView">
+          <div class="page-header">
+            <h2 class="page-title">人情往来</h2>
+            <span class="page-sub">按人记录</span>
+          </div>
+          <div id="iouSummary" class="iou-summary"></div>
+          <div id="peopleCards" class="people-list"></div>
+        </div>
+
+        <div id="personChatView" class="chat-view">
+          <div class="chat-header">
+            <button id="chatBackBtn" class="back-btn" type="button" aria-label="返回人情列表">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <div id="chatPersonBar" class="chat-person-bar"></div>
+          </div>
+          <div id="chatStream" class="chat-stream"></div>
+          <div class="chat-actions">
+            <button id="btnChatCollect" class="btn-primary-solid" type="button">记一笔收回</button>
+            <button id="btnChatLend" class="btn-secondary-outline" type="button">记一笔借出</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="主导航">
+      <button class="nav-item active" data-tab="home" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+        <span>首页</span>
+      </button>
+      <button class="nav-item" data-tab="accounts" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><line x1="2.5" y1="10" x2="21.5" y2="10"/></svg>
+        <span>账户</span>
+      </button>
+      <div class="nav-fab-wrap">
+        <button id="openAddBtn" class="nav-fab" type="button" aria-label="记一笔">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+      </div>
+      <button class="nav-item" data-tab="stats" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15.5 3.7A9 9 0 0 1 20.3 8.5H15.5z"/></svg>
+        <span>统计</span>
+      </button>
+      <button class="nav-item" data-tab="people" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.5c2.5 0 4.5 1.5 4.5 4.5"/></svg>
+        <span>人情</span>
+      </button>
+    </nav>
+
+    <!-- 5. ADD TRANSACTION SHEET -->
+    <div id="addSheet" class="add-sheet" role="dialog" aria-modal="true" aria-label="记一笔">
+      <div class="add-header">
+        <button id="closeAddBtn" class="icon-btn" type="button" aria-label="关闭记一笔">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <div class="type-tabs" role="tablist">
+          <button class="type-tab active" data-type="expense" type="button" role="tab">支出</button>
+          <button class="type-tab" data-type="income" type="button" role="tab">收入</button>
+          <button class="type-tab" data-type="transfer" type="button" role="tab">转账</button>
+        </div>
+        <div style="width:44px"></div>
+      </div>
+
+      <div class="amount-panel">
+        <div class="amount-top">
+          <div id="addAmountText" class="amount-display num">RM 0.00</div>
+          <button id="currencyToggleBtn" class="currency-toggle" type="button">MYR ⇄ SGD</button>
+        </div>
+        <div id="fxHintText" class="fx-hint num"></div>
+      </div>
+
+      <div class="add-middle">
+        <!-- Category Selector (Expense / Income) -->
+        <div id="categorySection">
+          <div id="categoryGrid" class="cat-grid"></div>
+          <div id="subcatRow" class="subcat-row"></div>
+        </div>
+
+        <!-- Transfer Selector -->
+        <div id="transferSection" class="transfer-panel">
+          <div class="transfer-box">
+            <button id="transferFromBtn" class="transfer-acct" type="button">
+              <div class="transfer-acct-lbl">从</div>
+              <div id="transferFromName" class="transfer-acct-name">储蓄卡</div>
+            </button>
+            <button id="transferSwapBtn" class="swap-btn" type="button" aria-label="交换转出转入账户">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            </button>
+            <button id="transferToBtn" class="transfer-acct" type="button">
+              <div class="transfer-acct-lbl">到</div>
+              <div id="transferToName" class="transfer-acct-name">电子钱包</div>
+            </button>
+          </div>
+          <div class="quick-label">常用转账</div>
+          <div class="quick-chips">
+            <button class="quick-chip" data-from="储蓄卡" data-to="电子钱包" data-amt="50" type="button">储蓄卡 → 电子钱包 RM 50</button>
+            <button class="quick-chip" data-from="储蓄卡" data-to="交通卡" data-amt="30" type="button">储蓄卡 → 交通卡 RM 30</button>
+            <button class="quick-chip" data-from="电子钱包" data-to="现金" data-amt="20" type="button">电子钱包 → 现金 RM 20</button>
+          </div>
+        </div>
+
+        <!-- Meta Row -->
+        <div class="meta-row">
+          <button id="addAccountBtn" class="meta-pill" type="button">
+            <span>💳</span><span id="addAccountLabel">电子钱包</span>
+          </button>
+          <span class="meta-pill">
+            <span>🕒</span><span class="num">今天 20:15</span>
+          </span>
+        </div>
+        <input id="addNoteInput" class="note-input" type="text" placeholder="添加备注（如：鸡饭、Kopi）" maxlength="40" />
+      </div>
+
+      <!-- Custom Numeric Keypad -->
+      <div class="keypad" aria-label="数字键盘">
+        <button class="key-btn num" data-key="7" type="button">7</button>
+        <button class="key-btn num" data-key="8" type="button">8</button>
+        <button class="key-btn num" data-key="9" type="button">9</button>
+        <button class="key-btn op" data-key="back" type="button" aria-label="退格">⌫</button>
+
+        <button class="key-btn num" data-key="4" type="button">4</button>
+        <button class="key-btn num" data-key="5" type="button">5</button>
+        <button class="key-btn num" data-key="6" type="button">6</button>
+        <button class="key-btn op" data-key="+" type="button" aria-label="加号">+</button>
+
+        <button class="key-btn num" data-key="1" type="button">1</button>
+        <button class="key-btn num" data-key="2" type="button">2</button>
+        <button class="key-btn num" data-key="3" type="button">3</button>
+        <button class="key-btn save" data-key="save" type="button">保存</button>
+
+        <button class="key-btn num" data-key="." type="button">.</button>
+        <button class="key-btn num" data-key="0" type="button">0</button>
+        <button class="key-btn op" data-key="clear" type="button">C</button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- Desktop side caption -->
+  <aside class="desktop-note">
+    <span class="desktop-note-tag">UI 原型 · 方案 A</span>
+    <h1>风格 A · 清爽白</h1>
+    <p>冷静、干净、有呼吸感的极简浅色界面：以柔和米白留白搭配单一深青绿主色，克制动效与大圆角卡片让每日记账轻盈无压。</p>
+    <div class="desktop-swatches" aria-hidden="true">
+      <span class="swatch" style="background:#F7F7F5" title="米白画布"></span>
+      <span class="swatch" style="background:#FFFFFF" title="纯白卡片"></span>
+      <span class="swatch" style="background:#1F6F5C" title="深青绿主色"></span>
+      <span class="swatch" style="background:#D98A2B" title="待确认琥珀"></span>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const FX_SGD_TO_MYR = 3.30;
+
+  /* =========================================================
+     Demo Data (Stored in integer sen / cents)
+     ========================================================= */
+  const state = {
+    activeTab: 'home',
+    hideAmounts: false,
+    pendingOnlyFilter: false,
+    flippedAccountId: null,
+    statsYear: 2026,
+    statsMonth: 12,
+    highlightedCatIndex: null,
+    activePersonId: null,
+
+    // Summary counters (start at exact demo values)
+    monthExpenseSen: 128640,
+    monthIncomeSen: 152000,
+
+    accounts: [
+      {
+        id: 'ewallet',
+        name: '电子钱包',
+        type: 'ewallet',
+        typeLabel: '电子钱包',
+        last4: '',
+        currency: 'MYR',
+        balanceSen: 23640,
+        inflowSen: 45035,
+        outflowSen: 38260,
+        theme: 'theme-ewallet',
+        recent: [
+          { emoji: '🍜', title: '鸡饭', amtSen: -950 },
+          { emoji: '🍜', title: 'Kopi', amtSen: -320 },
+          { emoji: '💰', title: '返现', amtSen: 35 }
+        ]
+      },
+      {
+        id: 'bank',
+        name: '储蓄卡',
+        type: 'bank',
+        typeLabel: '银行卡 · 自定义卡面',
+        last4: '2048',
+        currency: 'MYR',
+        balanceSen: 481255,
+        inflowSen: 152000,
+        outflowSen: 76999,
+        theme: 'theme-custom-photo',
+        customArtwork: true,
+        recent: [
+          { emoji: '🚗', title: '油费', amtSen: -4500 },
+          { emoji: '↔', title: '转至电子钱包', amtSen: -5000 },
+          { emoji: '📱', title: 'AI 订阅', amtSen: -2499 }
+        ]
+      },
+      {
+        id: 'cash',
+        name: '现金',
+        type: 'cash',
+        typeLabel: '现金钱包',
+        last4: '',
+        currency: 'MYR',
+        balanceSen: 5800,
+        inflowSen: 10000,
+        outflowSen: 4200,
+        theme: 'theme-cash',
+        recent: [
+          { emoji: '🍜', title: '早餐', amtSen: -600 },
+          { emoji: '🍜', title: '豆浆油条', amtSen: -550 },
+          { emoji: '🚗', title: '停车费', amtSen: -300 }
+        ]
+      },
+      {
+        id: 'transit',
+        name: '交通卡',
+        type: 'transit_card',
+        typeLabel: '交通卡',
+        last4: '7731',
+        currency: 'MYR',
+        balanceSen: 2310,
+        inflowSen: 3000,
+        outflowSen: 1890,
+        theme: 'theme-transit',
+        recent: [
+          { emoji: '🚗', title: '轻快铁', amtSen: -340 },
+          { emoji: '🚗', title: '过路费', amtSen: -280 },
+          { emoji: '↔', title: '储蓄卡充值', amtSen: 3000 }
+        ]
+      },
+      {
+        id: 'gold',
+        name: '黄金',
+        type: 'investment',
+        typeLabel: '投资账户',
+        last4: '',
+        currency: 'MYR',
+        balanceSen: 110520,
+        inflowSen: 20000,
+        outflowSen: 0,
+        theme: 'theme-gold',
+        recent: [
+          { emoji: '📈', title: '定投转入', amtSen: 20000 },
+          { emoji: '📈', title: '上月定投', amtSen: 20000 },
+          { emoji: '📈', title: '首次购入', amtSen: 70520 }
+        ]
+      },
+      {
+        id: 'sgd_cash',
+        name: '新币现金',
+        type: 'cash',
+        typeLabel: '外币现金 (SGD)',
+        last4: '',
+        currency: 'SGD',
+        balanceSen: 4000,
+        inflowSen: 5000,
+        outflowSen: 1000,
+        theme: 'theme-sgd',
+        recent: [
+          { emoji: '🍜', title: '海南鸡饭', amtSen: -650 },
+          { emoji: '🚗', title: '地铁卡充值', amtSen: -350 },
+          { emoji: '↔', title: '兑换新币', amtSen: 5000 }
+        ]
+      }
+    ],
+
+    transactions: [
+      {
+        id: 't1', day: '今天 12月20日', time: '12:40', type: 'expense',
+        emoji: '🍜', category: '餐饮 · 正餐', note: '鸡饭', account: '电子钱包',
+        amountSen: 950, status: 'confirmed', source: ''
+      },
+      {
+        id: 't2', day: '今天 12月20日', time: '15:10', type: 'expense',
+        emoji: '🍜', category: '餐饮 · 饮料', note: 'Kopi', account: '电子钱包',
+        amountSen: 320, status: 'pending', source: '来自通知'
+      },
+      {
+        id: 't3', day: '今天 12月20日', time: '18:05', type: 'expense',
+        emoji: '🚗', category: '交通 · 油费', note: '', account: '储蓄卡',
+        amountSen: 4500, status: 'pending', source: '来自通知'
+      },
+      {
+        id: 't4', day: '今天 12月20日', time: '19:30', type: 'transfer',
+        emoji: '↔', category: '转账', note: '储蓄卡 → 电子钱包', account: '',
+        amountSen: 5000, status: 'pending', source: '自动配对'
+      },
+      {
+        id: 't5', day: '昨天 12月19日', time: '08:15', type: 'expense',
+        emoji: '🍜', category: '餐饮 · 正餐', note: '早餐', account: '现金',
+        amountSen: 600, status: 'confirmed', source: ''
+      },
+      {
+        id: 't6', day: '昨天 12月19日', time: '13:00', type: 'expense',
+        emoji: '📱', category: '账单订阅 · AI 与软件', note: 'AI 订阅', account: '储蓄卡',
+        amountSen: 2499, status: 'confirmed', source: ''
+      },
+      {
+        id: 't7', day: '昨天 12月19日', time: '20:45', type: 'expense',
+        emoji: '💗', category: '约会 · 吃饭', note: '', account: '电子钱包',
+        amountSen: 6800, status: 'confirmed', source: ''
+      },
+      {
+        id: 't8', day: '昨天 12月19日', time: '21:10', type: 'income',
+        emoji: '💰', category: '回扣奖励', note: '返现', account: '电子钱包',
+        amountSen: 35, status: 'confirmed', source: ''
+      }
+    ],
+
+    statsCategories: [
+      { emoji: '🍜', name: '餐饮', amountSen: 52030, color: '#1F6F5C' },
+      { emoji: '🚗', name: '交通', amountSen: 26000, color: '#4B8E7D' },
+      { emoji: '📱', name: '账单订阅', amountSen: 18049, color: '#7AA79B' },
+      { emoji: '💗', name: '约会', amountSen: 15000, color: '#C97B63' },
+      { emoji: '🛍️', name: '购物', amountSen: 9561, color: '#D4A359' },
+      { emoji: '🎉', name: '娱乐', amountSen: 5000, color: '#7A8EA6' },
+      { emoji: '📦', name: '其他', amountSen: 3000, color: '#B4BEBC' }
+    ],
+
+    statsMonthlyTrend: [
+      { label: '7月', amount: 1420 },
+      { label: '8月', amount: 1310 },
+      { label: '9月', amount: 1455 },
+      { label: '10月', amount: 1380 },
+      { label: '11月', amount: 1760 },
+      { label: '12月', amount: 1286, current: true }
+    ],
+
+    people: [
+      {
+        id: 'aming',
+        name: '阿明',
+        initial: '明',
+        avatarBg: '#E3F1EC',
+        avatarInk: '#1F6F5C',
+        netSen: 1250,
+        subtitle: '2 笔往来 · 最近 12/10',
+        records: [
+          { date: '12/02', dir: 'right', kind: '借出', amountSen: 2000, note: '代付电影票' },
+          { date: '12/10', dir: 'left', kind: '收回', amountSen: 750, note: '' }
+        ]
+      },
+      {
+        id: 'xiaomei',
+        name: '小美',
+        initial: '美',
+        avatarBg: '#F4ECE1',
+        avatarInk: '#7D5427',
+        netSen: 3710,
+        subtitle: '1 笔往来 · 最近 11/24',
+        records: [
+          { date: '11/24', dir: 'right', kind: '借出', amountSen: 3710, note: '分账：水电' }
+        ]
+      },
+      {
+        id: 'daniel',
+        name: 'Daniel',
+        initial: 'D',
+        avatarBg: '#E6EEF4',
+        avatarInk: '#344E63',
+        netSen: -2000,
+        subtitle: '1 笔往来 · 最近 12/05',
+        records: [
+          { date: '12/05', dir: 'left', kind: '借入', amountSen: 2000, note: '忘带钱包' }
+        ]
+      }
+    ]
+  };
+
+  const EXPENSE_CATEGORIES = [
+    { emoji: '🍜', name: '餐饮', subs: ['正餐', '饮料', '零食甜点', '买菜', '外卖'] },
+    { emoji: '🚗', name: '交通', subs: ['油费', '停车', '过路费', '公共交通', '打车', '车辆保养'] },
+    { emoji: '🏠', name: '居家', subs: ['房租', '水电', '网络', '日用品', '维修'] },
+    { emoji: '📱', name: '账单订阅', subs: ['手机月费', '影音订阅', 'AI 与软件', '其他订阅'] },
+    { emoji: '🛍️', name: '购物', subs: ['网购', '服饰', '电子产品', '个人用品'] },
+    { emoji: '🎉', name: '娱乐', subs: ['出游活动', '电影', '游戏', '旅行'] },
+    { emoji: '💗', name: '约会', subs: ['吃饭', '礼物', '花', '活动'] },
+    { emoji: '🤝', name: '人情社交', subs: ['请客', '礼物', '红包', '捐款'] },
+    { emoji: '💆', name: '护理健康', subs: ['理发', '个人护理', '看医生', '药品', '运动'] },
+    { emoji: '📚', name: '学习成长', subs: ['课程', '书籍文具', '学术工具'] },
+    { emoji: '🛡️', name: '保险金融', subs: ['保险', '银行手续费', '税务'] },
+    { emoji: '📦', name: '其他', subs: ['杂项'] }
+  ];
+
+  const INCOME_CATEGORIES = [
+    { emoji: '💼', name: '工资', subs: ['底薪', '加班', '奖金', '津贴'] },
+    { emoji: '🏡', name: '家庭支持', subs: [] },
+    { emoji: '📈', name: '利息收益', subs: ['钱包利息', '银行利息', '投资收益'] },
+    { emoji: '💰', name: '回扣奖励', subs: [] },
+    { emoji: '🧧', name: '红包礼金', subs: [] },
+    { emoji: '🎓', name: '教育资助', subs: [] },
+    { emoji: '🎲', name: '其他收入', subs: ['彩票', '杂项'] }
+  ];
+
+  const addState = {
+    type: 'expense',
+    currency: 'MYR',
+    expr: '',
+    categoryIndex: 0,
+    subcat: '正餐',
+    accountName: '电子钱包',
+    transferFrom: '储蓄卡',
+    transferTo: '电子钱包',
+    swapRotated: false
+  };
+
+  /* =========================================================
+     Formatting Helpers
+     ========================================================= */
+  function formatSen(sen, currency = 'MYR', opts = {}) {
+    if (state.hideAmounts && !opts.ignoreMask) return '****';
+    const abs = Math.abs(sen);
+    const whole = Math.floor(abs / 100).toLocaleString('en-US');
+    const frac = String(abs % 100).padStart(2, '0');
+    const prefix = currency === 'SGD' ? 'S$ ' : 'RM ';
+    const sign = opts.signed ? (sen < 0 ? '−' : (sen > 0 ? '+' : '')) : (sen < 0 ? '−' : '');
+    return `${sign}${prefix}${whole}.${frac}`;
+  }
+
+  function formatPlainAmount(sen, opts = {}) {
+    if (state.hideAmounts && !opts.ignoreMask) return '****';
+    const abs = Math.abs(sen);
+    const whole = Math.floor(abs / 100).toLocaleString('en-US');
+    const frac = String(abs % 100).padStart(2, '0');
+    const sign = opts.sign || '';
+    return `${sign}${whole}.${frac}`;
+  }
+
+  function computeTotalAssetSen() {
+    return state.accounts.reduce((sum, acct) => {
+      if (acct.currency === 'SGD') {
+        return sum + Math.round(acct.balanceSen * FX_SGD_TO_MYR);
+      }
+      return sum + acct.balanceSen;
+    }, 0);
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  /* =========================================================
+     SVG Icons
+     ========================================================= */
+  function getEyeSvg(hidden) {
+    if (hidden) {
+      return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+    }
+    return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  }
+
+  function getAccountIconSvg(type, currency) {
+    if (currency === 'SGD') {
+      return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.8 9a2.5 2.5 0 0 0-2.5-2h-1a2.2 2.2 0 0 0 0 4.4h1.4a2.2 2.2 0 0 1 0 4.4h-1.2a2.5 2.5 0 0 1-2.5-2"/><line x1="12" y1="5.5" x2="12" y2="18.5"/></svg>';
+    }
+    switch (type) {
+      case 'ewallet':
+        return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M16 12h4"/><circle cx="16.5" cy="12" r="0.8" fill="currentColor"/></svg>';
+      case 'bank':
+        return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 3 8 21 8"/><line x1="5" y1="10" x2="5" y2="18"/><line x1="10" y1="10" x2="10" y2="18"/><line x1="14" y1="10" x2="14" y2="18"/><line x1="19" y1="10" x2="19" y2="18"/><line x1="3" y1="20" x2="21" y2="20"/></svg>';
+      case 'transit_card':
+        return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><line x1="4" y1="11" x2="20" y2="11"/><circle cx="8" cy="14.5" r="1" fill="currentColor"/><circle cx="16" cy="14.5" r="1" fill="currentColor"/><line x1="8" y1="21" x2="10" y2="18"/><line x1="16" y1="21" x2="14" y2="18"/></svg>';
+      case 'investment':
+        return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>';
+      default:
+        return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>';
+    }
+  }
+
+  /* =========================================================
+     Render: Home
+     ========================================================= */
+  function renderHome() {
+    document.getElementById('eyeToggleBtn').innerHTML = getEyeSvg(state.hideAmounts);
+    document.getElementById('heroTotalBalance').textContent = formatSen(computeTotalAssetSen(), 'MYR');
+    document.getElementById('heroMonthExpense').textContent = formatSen(state.monthExpenseSen, 'MYR');
+    document.getElementById('heroMonthIncome').textContent = formatSen(state.monthIncomeSen, 'MYR');
+
+    const pendingCount = state.transactions.filter(t => t.status === 'pending').length;
+    if (pendingCount === 0 && state.pendingOnlyFilter) {
+      state.pendingOnlyFilter = false;
+    }
+
+    const banner = document.getElementById('pendingBanner');
+    if (pendingCount > 0) {
+      banner.className = 'pending-banner' + (state.pendingOnlyFilter ? ' filtering' : '');
+      banner.innerHTML = `
+        <span class="pending-banner-left">
+          <span class="pending-dot"></span>
+          <span>还有 <strong class="num">${pendingCount} 笔</strong>待确认</span>
+        </span>
+        <span class="pending-banner-action">${state.pendingOnlyFilter ? '显示全部' : '仅看待确认'}</span>
+      `;
+    } else {
+      banner.className = 'pending-banner all-done';
+      banner.innerHTML = `
+        <span class="pending-banner-left">
+          <span>✓</span>
+          <span>所有自动记录已确认完毕</span>
+        </span>
+      `;
+    }
+
+    const visibleTx = state.pendingOnlyFilter
+      ? state.transactions.filter(t => t.status === 'pending')
+      : state.transactions;
+
+    const groups = [];
+    const groupMap = {};
+    visibleTx.forEach(tx => {
+      if (!groupMap[tx.day]) {
+        groupMap[tx.day] = [];
+        groups.push({ day: tx.day, items: groupMap[tx.day] });
+      }
+      groupMap[tx.day].push(tx);
+    });
+
+    const container = document.getElementById('txGroupsContainer');
+    container.innerHTML = groups.map(g => {
+      const cardsHtml = g.items.map(tx => {
+        const isPending = tx.status === 'pending';
+        let amountText = '';
+        let amtClass = 'tx-amount num';
+        if (tx.type === 'expense') {
+          amountText = state.hideAmounts ? '****' : `−RM ${formatPlainAmount(tx.amountSen, { ignoreMask: true })}`;
+        } else if (tx.type === 'income') {
+          amtClass += ' income';
+          amountText = state.hideAmounts ? '****' : `+RM ${formatPlainAmount(tx.amountSen, { ignoreMask: true })}`;
+        } else {
+          amtClass += ' transfer';
+          amountText = state.hideAmounts ? '****' : `RM ${formatPlainAmount(tx.amountSen, { ignoreMask: true })}`;
+        }
+
+        const metaParts = [tx.time];
+        if (tx.note) metaParts.push(tx.note);
+        if (tx.account) metaParts.push(tx.account);
+
+        return `
+          <div class="tx-card ${isPending ? 'pending' : ''}" data-tx-id="${tx.id}">
+            <div class="tx-main">
+              <div class="tx-icon" aria-hidden="true">${tx.emoji}</div>
+              <div class="tx-info">
+                <div class="tx-title-row">
+                  <span class="tx-title">${tx.category}</span>
+                </div>
+                <div class="tx-meta num">${metaParts.join(' · ')}</div>
+              </div>
+              <div class="${amtClass}">${amountText}</div>
+            </div>
+            ${isPending ? `
+              <div class="pending-footer">
+                <div class="pending-tags">
+                  <span class="pending-badge">待确认</span>
+                  <span class="pending-source">${tx.source}</span>
+                </div>
+                <div class="pending-actions">
+                  <button class="btn-ignore" data-action="ignore" data-id="${tx.id}" type="button">忽略</button>
+                  <button class="btn-confirm" data-action="confirm" data-id="${tx.id}" type="button">确认</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="day-group">
+          <div class="day-header">
+            <span>${g.day}</span>
+            <span class="num">${g.items.length} 笔</span>
+          </div>
+          <div class="tx-list">${cardsHtml}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  /* =========================================================
+     Render: Accounts Wallet
+     ========================================================= */
+  function renderAccounts() {
+    const stack = document.getElementById('walletStack');
+    stack.innerHTML = state.accounts.map(acct => {
+      const isFlipped = state.flippedAccountId === acct.id;
+      const eqHtml = acct.currency === 'SGD'
+        ? `<div class="card-back-eq num">≈ ${formatSen(Math.round(acct.balanceSen * FX_SGD_TO_MYR), 'MYR')}（1 SGD = 3.30 MYR）</div>`
+        : '';
+
+      const curPrefix = acct.currency === 'SGD' ? 'S$ ' : 'RM ';
+      const recentHtml = acct.recent.map(r => {
+        const cls = r.amtSen >= 0 ? 'card-recent-amt pos num' : 'card-recent-amt num';
+        const val = state.hideAmounts
+          ? '****'
+          : (r.amtSen >= 0 ? `+${curPrefix}${formatPlainAmount(r.amtSen, { ignoreMask: true })}` : `−${curPrefix}${formatPlainAmount(r.amtSen, { ignoreMask: true })}`);
+        return `
+          <div class="card-recent-item">
+            <span class="card-recent-left"><span>${r.emoji}</span><span>${r.title}</span></span>
+            <span class="${cls}">${val}</span>
+          </div>
+        `;
+      }).join('');
+
+      const topRightHtml = acct.customArtwork
+        ? `<button class="card-chip-btn" data-card-action="artwork" data-acct="${acct.id}" type="button">更换卡面</button>`
+        : (acct.currency === 'SGD' ? `<span class="card-currency-pill">S$ · SGD</span>` : '');
+
+      const artworkHtml = acct.customArtwork ? `
+        <div class="photo-art" aria-hidden="true">
+          <div class="photo-sun"></div>
+          <div class="photo-hill-back"></div>
+          <div class="photo-hill-front"></div>
+          <div class="photo-mist"></div>
+        </div>
+      ` : '';
+
+      return `
+        <div class="card-slot ${isFlipped ? 'flipped' : ''}" data-acct-id="${acct.id}">
+          <div class="card-flipper">
+            <!-- FRONT (No Balance Shown) -->
+            <div class="card-face card-front ${acct.theme}">
+              ${artworkHtml}
+              <div class="card-front-top">
+                <div class="card-identity">
+                  <div class="card-type-icon">${getAccountIconSvg(acct.type, acct.currency)}</div>
+                  <div>
+                    <div class="card-name">${acct.name}</div>
+                    <div class="card-type-label">${acct.typeLabel}</div>
+                  </div>
+                </div>
+                ${topRightHtml}
+              </div>
+              <div class="card-front-bottom">
+                <div class="card-digits num">${acct.last4 ? `•••• ${acct.last4}` : (acct.currency === 'SGD' ? 'S$ 现金' : 'MYR')}</div>
+                <div class="card-flip-cue">点击翻面 ↻</div>
+              </div>
+            </div>
+
+            <!-- BACK (Balance + Monthly Flow + Recent 3 + 3 Buttons) -->
+            <div class="card-face card-back">
+              <div>
+                <div class="card-back-head">
+                  <div>
+                    <div class="card-back-name">${acct.name}${acct.last4 ? ` · •••• ${acct.last4}` : ''}</div>
+                    <div class="card-back-bal num">${formatSen(acct.balanceSen, acct.currency)}</div>
+                    ${eqHtml}
+                  </div>
+                  <span class="card-back-close" aria-hidden="true">↺</span>
+                </div>
+
+                <div class="card-flow-row">
+                  <div class="card-flow-pill">
+                    <span>本月流入</span>
+                    <span class="inflow num">${formatSen(acct.inflowSen, acct.currency)}</span>
+                  </div>
+                  <div class="card-flow-pill">
+                    <span>本月流出</span>
+                    <span class="outflow num">${formatSen(acct.outflowSen, acct.currency)}</span>
+                  </div>
+                </div>
+
+                <div class="card-recent-title">最近 3 笔记录</div>
+                <div class="card-recent-list">${recentHtml}</div>
+              </div>
+
+              <div class="card-actions">
+                <button class="card-act-btn primary" data-card-action="add" data-acct="${acct.name}" type="button">记一笔</button>
+                <button class="card-act-btn" data-card-action="transfer" data-acct="${acct.name}" type="button">转账</button>
+                <button class="card-act-btn" data-card-action="adjust" data-acct="${acct.name}" type="button">调整余额</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  /* =========================================================
+     Render: Statistics
+     ========================================================= */
+  function renderStats() {
+    document.getElementById('statsMonthLabel').textContent = `${state.statsYear}年${state.statsMonth}月`;
+    const host = document.getElementById('statsContent');
+
+    if (state.statsYear !== 2026 || state.statsMonth !== 12) {
+      host.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">🌿</div>
+          <div class="empty-state-title">暂无数据</div>
+          <div class="empty-state-sub">${state.statsYear}年${state.statsMonth}月还没有支出记录</div>
+          <button id="backToDecBtn" class="btn-pill-soft" type="button">回到 2026年12月</button>
+        </div>
+      `;
+      const btn = document.getElementById('backToDecBtn');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          state.statsYear = 2026;
+          state.statsMonth = 12;
+          renderStats();
+        });
+      }
+      return;
+    }
+
+    const totalSen = state.statsCategories.reduce((s, c) => s + c.amountSen, 0);
+    const radius = 72;
+    const circumference = 2 * Math.PI * radius;
+    let offset = 0;
+
+    const slicesSvg = state.statsCategories.map((cat, idx) => {
+      const frac = cat.amountSen / totalSen;
+      const gap = 3;
+      const segLen = Math.max(0, frac * circumference - gap);
+      const isHl = state.highlightedCatIndex === idx;
+      const strokeW = isHl ? 24 : 20;
+      const el = `<circle cx="94" cy="94" r="${radius}" fill="none" stroke="${cat.color}" stroke-width="${strokeW}" stroke-dasharray="${segLen.toFixed(2)} ${(circumference - segLen).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" stroke-linecap="butt" style="transition:stroke-width 180ms ease"/>`;
+      offset += frac * circumference;
+      return el;
+    }).join('');
+
+    const centerCat = state.highlightedCatIndex !== null ? state.statsCategories[state.highlightedCatIndex] : null;
+    const centerLabel = centerCat ? `${centerCat.emoji} ${centerCat.name}` : '本月支出';
+    const centerVal = formatSen(centerCat ? centerCat.amountSen : totalSen, 'MYR');
+
+    const rankHtml = state.statsCategories.map((cat, idx) => {
+      const pct = ((cat.amountSen / totalSen) * 100).toFixed(1);
+      const isHl = state.highlightedCatIndex === idx;
+      return `
+        <div class="rank-item ${isHl ? 'highlighted' : ''}" data-cat-idx="${idx}">
+          <div class="rank-top">
+            <span class="rank-left">
+              <span class="rank-dot" style="background:${cat.color}"></span>
+              <span>${cat.emoji} ${cat.name}</span>
+            </span>
+            <span class="rank-right num">
+              <span class="rank-amt">${formatSen(cat.amountSen, 'MYR')}</span>
+              <span class="rank-pct">${pct}%</span>
+            </span>
+          </div>
+          <div class="rank-bar-track">
+            <div class="rank-bar-fill" style="width:${pct}%;background:${cat.color}"></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const maxBar = Math.max(...state.statsMonthlyTrend.map(m => m.amount));
+    const barsHtml = state.statsMonthlyTrend.map(m => {
+      const h = Math.round((m.amount / maxBar) * 108);
+      const displayVal = state.hideAmounts ? '****' : m.amount.toLocaleString('en-US');
+      return `
+        <div class="bar-col ${m.current ? 'current' : ''}">
+          <span class="bar-val num">${displayVal}</span>
+          <div class="bar-pill" style="height:${h}px"></div>
+          <span class="bar-month">${m.label}</span>
+        </div>
+      `;
+    }).join('');
+
+    host.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-title-row">
+          <h3 class="panel-title">支出分类分布</h3>
+          <span class="panel-sub num">合计 ${formatSen(totalSen, 'MYR')}</span>
+        </div>
+        <div class="donut-section">
+          <div class="donut-wrap">
+            <svg width="188" height="188" viewBox="0 0 188 188" style="transform:rotate(-90deg)">
+              <circle cx="94" cy="94" r="${radius}" fill="none" stroke="#F0F2F0" stroke-width="20"/>
+              ${slicesSvg}
+            </svg>
+            <div class="donut-center">
+              <div class="donut-center-label">${centerLabel}</div>
+              <div class="donut-center-val num">${centerVal}</div>
+            </div>
+          </div>
+        </div>
+        <div class="rank-list">${rankHtml}</div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-title-row">
+          <h3 class="panel-title">近 6 个月支出趋势</h3>
+          <span class="panel-sub">单位：RM</span>
+        </div>
+        <div class="bar-chart">${barsHtml}</div>
+      </div>
+    `;
+  }
+
+  /* =========================================================
+     Render: People / IOUs
+     ========================================================= */
+  function renderPeople() {
+    const owedToYouSen = state.people.filter(p => p.netSen > 0).reduce((s, p) => s + p.netSen, 0);
+    const youOweSen = state.people.filter(p => p.netSen < 0).reduce((s, p) => s + Math.abs(p.netSen), 0);
+
+    document.getElementById('iouSummary').innerHTML = `
+      别人共欠你 <strong class="pos num">${formatSen(owedToYouSen, 'MYR')}</strong>
+      &nbsp;·&nbsp;
+      你共欠 <strong class="neg num">${formatSen(youOweSen, 'MYR')}</strong>
+    `;
+
+    const listView = document.getElementById('peopleListView');
+    const chatView = document.getElementById('personChatView');
+
+    if (!state.activePersonId) {
+      listView.style.display = 'block';
+      chatView.classList.remove('open');
+
+      document.getElementById('peopleCards').innerHTML = state.people.map(p => {
+        const isPos = p.netSen >= 0;
+        const netLabel = isPos
+          ? `欠你 ${formatSen(p.netSen, 'MYR')}`
+          : `你欠 ${formatSen(Math.abs(p.netSen), 'MYR')}`;
+        return `
+          <button class="person-card" data-person-id="${p.id}" type="button">
+            <div class="avatar" style="background:${p.avatarBg};color:${p.avatarInk}">${p.initial}</div>
+            <div class="person-info">
+              <div class="person-name">${p.name}</div>
+              <div class="person-sub">${p.subtitle}</div>
+            </div>
+            <div class="person-net ${isPos ? 'pos' : 'neg'} num">${netLabel}</div>
+          </button>
+        `;
+      }).join('');
+    } else {
+      const person = state.people.find(p => p.id === state.activePersonId);
+      if (!person) return;
+      listView.style.display = 'none';
+      chatView.classList.add('open');
+
+      const isPos = person.netSen >= 0;
+      const netText = isPos
+        ? `欠你 ${formatSen(person.netSen, 'MYR')}`
+        : `你欠 ${formatSen(Math.abs(person.netSen), 'MYR')}`;
+
+      document.getElementById('chatPersonBar').innerHTML = `
+        <div class="chat-person-left">
+          <div class="avatar" style="background:${person.avatarBg};color:${person.avatarInk}">${person.initial}</div>
+          <strong>${person.name}</strong>
+        </div>
+        <span class="person-net ${isPos ? 'pos' : 'neg'} num" style="font-size:13px">${netText}</span>
+      `;
+
+      const bubblesHtml = person.records.map(r => `
+        <div class="bubble-row ${r.dir}">
+          <span class="bubble-date num">${r.date}</span>
+          <div class="bubble">
+            <div class="bubble-kind">${r.kind}</div>
+            <div class="bubble-amt num">${formatSen(r.amountSen, 'MYR')}</div>
+            ${r.note ? `<div class="bubble-note">${r.note}</div>` : ''}
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('chatStream').innerHTML = `
+        ${bubblesHtml}
+        <div class="chat-status-pill num">当前结余：${person.name} ${netText}</div>
+      `;
+    }
+  }
+
+  /* =========================================================
+     Render: Add Transaction Sheet
+     ========================================================= */
+  function evaluateExprSen(expr) {
+    if (!expr) return 0;
+    const parts = expr.split('+').filter(Boolean);
+    let total = 0;
+    for (const part of parts) {
+      const val = parseFloat(part);
+      if (!Number.isNaN(val)) {
+        total += Math.round(val * 100);
+      }
+    }
+    return total;
+  }
+
+  function renderAddSheet() {
+    document.querySelectorAll('.type-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.type === addState.type);
+    });
+
+    const prefix = addState.currency === 'SGD' ? 'S$ ' : 'RM ';
+    const amountEl = document.getElementById('addAmountText');
+    const fxEl = document.getElementById('fxHintText');
+
+    if (!addState.expr) {
+      amountEl.textContent = `${prefix}0.00`;
+    } else if (addState.expr.includes('+')) {
+      amountEl.textContent = `${prefix}${addState.expr.replace(/\+/g, ' + ')}`;
+    } else {
+      amountEl.textContent = `${prefix}${addState.expr}`;
+    }
+
+    document.getElementById('currencyToggleBtn').textContent =
+      addState.currency === 'MYR' ? 'MYR ⇄ SGD' : 'SGD ⇄ MYR';
+
+    const evaluatedSen = evaluateExprSen(addState.expr);
+    if (addState.currency === 'SGD') {
+      const myrSen = Math.round(evaluatedSen * FX_SGD_TO_MYR);
+      fxEl.textContent = `≈ ${formatSen(myrSen, 'MYR', { ignoreMask: true })}（按演示汇率 1 SGD = 3.30 MYR）`;
+      fxEl.classList.add('visible');
+    } else if (addState.expr.includes('+')) {
+      fxEl.textContent = `合计 = ${formatSen(evaluatedSen, 'MYR', { ignoreMask: true })}`;
+      fxEl.classList.add('visible');
+    } else {
+      fxEl.classList.remove('visible');
+    }
+
+    const catSection = document.getElementById('categorySection');
+    const transferSection = document.getElementById('transferSection');
+    const acctBtn = document.getElementById('addAccountBtn');
+
+    if (addState.type === 'transfer') {
+      catSection.style.display = 'none';
+      transferSection.classList.add('visible');
+      acctBtn.style.display = 'none';
+      document.getElementById('transferFromName').textContent = addState.transferFrom;
+      document.getElementById('transferToName').textContent = addState.transferTo;
+    } else {
+      catSection.style.display = 'block';
+      transferSection.classList.remove('visible');
+      acctBtn.style.display = 'inline-flex';
+      document.getElementById('addAccountLabel').textContent = addState.accountName;
+
+      const list = addState.type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+      if (addState.categoryIndex >= list.length) addState.categoryIndex = 0;
+
+      document.getElementById('categoryGrid').innerHTML = list.map((cat, i) => `
+        <button class="cat-tile ${i === addState.categoryIndex ? 'selected' : ''}" data-cat-pick="${i}" type="button">
+          <span class="cat-emoji">${cat.emoji}</span>
+          <span class="cat-name">${cat.name}</span>
+        </button>
+      `).join('');
+
+      const activeCat = list[addState.categoryIndex];
+      const subRow = document.getElementById('subcatRow');
+      if (activeCat.subs && activeCat.subs.length > 0) {
+        if (!activeCat.subs.includes(addState.subcat)) {
+          addState.subcat = activeCat.subs[0];
+        }
+        subRow.style.display = 'flex';
+        subRow.innerHTML = activeCat.subs.map(sub => `
+          <button class="subcat-chip ${sub === addState.subcat ? 'selected' : ''}" data-sub-pick="${sub}" type="button">${sub}</button>
+        `).join('');
+      } else {
+        addState.subcat = '';
+        subRow.style.display = 'none';
+        subRow.innerHTML = '';
+      }
+    }
+  }
+
+  function openAddSheet(preset = {}) {
+    addState.type = preset.type || 'expense';
+    addState.currency = 'MYR';
+    addState.expr = '';
+    addState.categoryIndex = 0;
+    addState.subcat = '正餐';
+    addState.accountName = preset.accountName || '电子钱包';
+    if (preset.type === 'transfer' && preset.accountName) {
+      addState.transferFrom = preset.accountName;
+      addState.transferTo = preset.accountName === '电子钱包' ? '储蓄卡' : '电子钱包';
+    } else {
+      addState.transferFrom = '储蓄卡';
+      addState.transferTo = '电子钱包';
+    }
+    document.getElementById('addNoteInput').value = '';
+    renderAddSheet();
+    document.getElementById('addSheet').classList.add('open');
+  }
+
+  function closeAddSheet() {
+    document.getElementById('addSheet').classList.remove('open');
+  }
+
+  function switchTab(tab) {
+    state.activeTab = tab;
+    if (tab !== 'people') {
+      state.activePersonId = null;
+    }
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(`screen-${tab}`).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(n => {
+      n.classList.toggle('active', n.dataset.tab === tab);
+    });
+    renderAll();
+  }
+
+  function renderAll() {
+    renderHome();
+    renderAccounts();
+    renderStats();
+    renderPeople();
+  }
+
+  /* =========================================================
+     Event Wiring
+     ========================================================= */
+  // Bottom Nav
+  document.querySelectorAll('.nav-item').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  document.getElementById('openAddBtn').addEventListener('click', () => openAddSheet());
+  document.getElementById('closeAddBtn').addEventListener('click', closeAddSheet);
+
+  // Eye Toggle (Global Amount Mask)
+  document.getElementById('eyeToggleBtn').addEventListener('click', () => {
+    state.hideAmounts = !state.hideAmounts;
+    renderAll();
+    showToast(state.hideAmounts ? '已隐藏全部金额' : '已恢复显示金额');
+  });
+
+  // Pending Filter Banner
+  document.getElementById('pendingBanner').addEventListener('click', () => {
+    const pendingCount = state.transactions.filter(t => t.status === 'pending').length;
+    if (pendingCount === 0) return;
+    state.pendingOnlyFilter = !state.pendingOnlyFilter;
+    renderHome();
+  });
+
+  // Confirm / Ignore Pending Transactions
+  document.getElementById('txGroupsContainer').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const action = btn.dataset.action;
+    const tx = state.transactions.find(t => t.id === id);
+    if (!tx) return;
+
+    if (action === 'confirm') {
+      tx.status = 'confirmed';
+      renderHome();
+      showToast('已确认该笔记录');
+    } else if (action === 'ignore') {
+      const card = btn.closest('.tx-card');
+      if (card) card.classList.add('removing');
+      setTimeout(() => {
+        state.transactions = state.transactions.filter(t => t.id !== id);
+        renderHome();
+        showToast('已忽略并移除该条记录');
+      }, 210);
+    }
+  });
+
+  // Wallet Stack Interactions (Flip & Card Buttons)
+  document.getElementById('walletStack').addEventListener('click', (e) => {
+    const actionBtn = e.target.closest('button[data-card-action]');
+    if (actionBtn) {
+      e.stopPropagation();
+      const act = actionBtn.dataset.cardAction;
+      const acct = actionBtn.dataset.acct;
+      if (act === 'artwork') {
+        showToast('演示模式：可从相册上传自定义卡面');
+      } else if (act === 'add') {
+        openAddSheet({ type: 'expense', accountName: acct });
+      } else if (act === 'transfer') {
+        openAddSheet({ type: 'transfer', accountName: acct });
+      } else if (act === 'adjust') {
+        showToast(`演示模式：调整「${acct}」余额`);
+      }
+      return;
+    }
+
+    const slot = e.target.closest('.card-slot');
+    if (!slot) return;
+    const id = slot.dataset.acctId;
+    state.flippedAccountId = state.flippedAccountId === id ? null : id;
+    document.querySelectorAll('#walletStack .card-slot').forEach(el => {
+      el.classList.toggle('flipped', el.dataset.acctId === state.flippedAccountId);
+    });
+  });
+
+  // Stats Month Switcher & Ranking Highlight
+  document.getElementById('prevMonthBtn').addEventListener('click', () => {
+    state.statsMonth -= 1;
+    if (state.statsMonth < 1) {
+      state.statsMonth = 12;
+      state.statsYear -= 1;
+    }
+    state.highlightedCatIndex = null;
+    renderStats();
+  });
+  document.getElementById('nextMonthBtn').addEventListener('click', () => {
+    state.statsMonth += 1;
+    if (state.statsMonth > 12) {
+      state.statsMonth = 1;
+      state.statsYear += 1;
+    }
+    state.highlightedCatIndex = null;
+    renderStats();
+  });
+  document.getElementById('statsContent').addEventListener('click', (e) => {
+    const item = e.target.closest('.rank-item');
+    if (!item) return;
+    const idx = Number(item.dataset.catIdx);
+    state.highlightedCatIndex = state.highlightedCatIndex === idx ? null : idx;
+    renderStats();
+  });
+
+  // People & Chat Timeline
+  document.getElementById('peopleCards').addEventListener('click', (e) => {
+    const card = e.target.closest('.person-card');
+    if (!card) return;
+    state.activePersonId = card.dataset.personId;
+    renderPeople();
+  });
+  document.getElementById('chatBackBtn').addEventListener('click', () => {
+    state.activePersonId = null;
+    renderPeople();
+  });
+  document.getElementById('btnChatCollect').addEventListener('click', () => {
+    const p = state.people.find(x => x.id === state.activePersonId);
+    showToast(`演示模式：记一笔从${p ? p.name : '对方'}收回`);
+  });
+  document.getElementById('btnChatLend').addEventListener('click', () => {
+    const p = state.people.find(x => x.id === state.activePersonId);
+    showToast(`演示模式：记一笔借出给${p ? p.name : '对方'}`);
+  });
+
+  // Add Sheet: Type Tabs, Currency Toggle, Categories, Transfer, Account Cycle
+  document.querySelectorAll('.type-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      addState.type = btn.dataset.type;
+      addState.categoryIndex = 0;
+      renderAddSheet();
+    });
+  });
+
+  document.getElementById('currencyToggleBtn').addEventListener('click', () => {
+    addState.currency = addState.currency === 'MYR' ? 'SGD' : 'MYR';
+    renderAddSheet();
+  });
+
+  document.getElementById('categoryGrid').addEventListener('click', (e) => {
+    const tile = e.target.closest('.cat-tile');
+    if (!tile) return;
+    addState.categoryIndex = Number(tile.dataset.catPick);
+    const list = addState.type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+    const subs = list[addState.categoryIndex].subs;
+    addState.subcat = subs.length ? subs[0] : '';
+    renderAddSheet();
+  });
+
+  document.getElementById('subcatRow').addEventListener('click', (e) => {
+    const chip = e.target.closest('.subcat-chip');
+    if (!chip) return;
+    addState.subcat = chip.dataset.subPick;
+    renderAddSheet();
+  });
+
+  document.getElementById('addAccountBtn').addEventListener('click', () => {
+    const names = state.accounts.map(a => a.name);
+    const idx = names.indexOf(addState.accountName);
+    addState.accountName = names[(idx + 1) % names.length];
+    renderAddSheet();
+  });
+
+  document.getElementById('transferFromBtn').addEventListener('click', () => {
+    const names = state.accounts.map(a => a.name).filter(n => n !== addState.transferTo);
+    const idx = names.indexOf(addState.transferFrom);
+    addState.transferFrom = names[(idx + 1) % names.length];
+    renderAddSheet();
+  });
+
+  document.getElementById('transferToBtn').addEventListener('click', () => {
+    const names = state.accounts.map(a => a.name).filter(n => n !== addState.transferFrom);
+    const idx = names.indexOf(addState.transferTo);
+    addState.transferTo = names[(idx + 1) % names.length];
+    renderAddSheet();
+  });
+
+  document.getElementById('transferSwapBtn').addEventListener('click', (e) => {
+    const tmp = addState.transferFrom;
+    addState.transferFrom = addState.transferTo;
+    addState.transferTo = tmp;
+    addState.swapRotated = !addState.swapRotated;
+    e.currentTarget.classList.toggle('rotated', addState.swapRotated);
+    renderAddSheet();
+  });
+
+  document.querySelectorAll('.quick-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      addState.transferFrom = chip.dataset.from;
+      addState.transferTo = chip.dataset.to;
+      addState.expr = chip.dataset.amt;
+      renderAddSheet();
+    });
+  });
+
+  // Custom Numeric Keypad
+  document.querySelector('.keypad').addEventListener('click', (e) => {
+    const btn = e.target.closest('.key-btn');
+    if (!btn) return;
+    const key = btn.dataset.key;
+
+    if (key === 'clear') {
+      addState.expr = '';
+      renderAddSheet();
+      return;
+    }
+    if (key === 'back') {
+      addState.expr = addState.expr.slice(0, -1);
+      renderAddSheet();
+      return;
+    }
+    if (key === 'save') {
+      handleSaveTransaction();
+      return;
+    }
+    if (key === '+') {
+      if (!addState.expr || addState.expr.endsWith('+') || addState.expr.endsWith('.')) return;
+      addState.expr += '+';
+      renderAddSheet();
+      return;
+    }
+
+    const currentToken = addState.expr.split('+').pop();
+    if (key === '.') {
+      if (currentToken.includes('.')) return;
+      addState.expr += currentToken === '' ? '0.' : '.';
+      renderAddSheet();
+      return;
+    }
+    if (currentToken.includes('.')) {
+      const decimals = currentToken.split('.')[1];
+      if (decimals.length >= 2) return;
+    }
+    if (currentToken.replace('.', '').length >= 7) return;
+    if (currentToken === '0' && key === '0') return;
+    if (currentToken === '0' && key !== '.') {
+      addState.expr = addState.expr.slice(0, -1) + key;
+    } else {
+      addState.expr += key;
+    }
+    renderAddSheet();
+  });
+
+  function handleSaveTransaction() {
+    const rawSen = evaluateExprSen(addState.expr);
+    if (rawSen <= 0) {
+      showToast('请先输入金额');
+      return;
+    }
+    const myrSen = addState.currency === 'SGD'
+      ? Math.round(rawSen * FX_SGD_TO_MYR)
+      : rawSen;
+
+    const noteVal = document.getElementById('addNoteInput').value.trim();
+    const sgdTag = addState.currency === 'SGD'
+      ? `S$ ${formatPlainAmount(rawSen, { ignoreMask: true })}`
+      : '';
+    const finalNote = [noteVal, sgdTag].filter(Boolean).join(' · ');
+
+    if (addState.type === 'transfer') {
+      state.transactions.unshift({
+        id: 't_' + Date.now(),
+        day: '今天 12月20日',
+        time: '20:15',
+        type: 'transfer',
+        emoji: '↔',
+        category: '转账',
+        note: `${addState.transferFrom} → ${addState.transferTo}${finalNote ? ' · ' + finalNote : ''}`,
+        account: '',
+        amountSen: myrSen,
+        status: 'confirmed',
+        source: ''
+      });
+    } else {
+      const list = addState.type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+      const cat = list[addState.categoryIndex];
+      const catLabel = addState.subcat ? `${cat.name} · ${addState.subcat}` : cat.name;
+      state.transactions.unshift({
+        id: 't_' + Date.now(),
+        day: '今天 12月20日',
+        time: '20:15',
+        type: addState.type,
+        emoji: cat.emoji,
+        category: catLabel,
+        note: finalNote,
+        account: addState.accountName,
+        amountSen: myrSen,
+        status: 'confirmed',
+        source: ''
+      });
+
+      if (addState.type === 'expense') {
+        state.monthExpenseSen += myrSen;
+        const acct = state.accounts.find(a => a.name === addState.accountName);
+        if (acct && acct.currency === 'MYR') acct.balanceSen -= myrSen;
+      } else {
+        state.monthIncomeSen += myrSen;
+        const acct = state.accounts.find(a => a.name === addState.accountName);
+        if (acct && acct.currency === 'MYR') acct.balanceSen += myrSen;
+      }
+    }
+
+    state.pendingOnlyFilter = false;
+    closeAddSheet();
+    switchTab('home');
+    showToast('已保存新记录');
+  }
+
+  // Initial Render
+  renderAll();
+})();
+</script>
+</body>
+</html>
