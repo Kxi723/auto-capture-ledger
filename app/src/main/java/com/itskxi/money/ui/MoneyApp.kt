@@ -77,6 +77,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val addComing = stringResource(R.string.add_coming)
+    val accountLedgerComing = stringResource(R.string.account_ledger_coming)
 
     Scaffold(
         containerColor = MoneyTheme.colors.bgCanvas,
@@ -92,9 +93,8 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
         val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
         when (tab) {
             MainTab.Accounts -> AccountsRoute(
-                // The add sheet arrives with task 009; until then both buttons explain that.
-                onAddEntry = { showMessage(addComing) },
-                onTransfer = { showMessage(addComing) },
+                // The per-account ledger arrives with the Ledger screen (task 010).
+                onOpenAccount = { showMessage(accountLedgerComing) },
                 onMessage = showMessage,
                 modifier = Modifier.padding(padding),
             )

@@ -45,8 +45,11 @@ private val AssetsWrapBottomPadding = 8.dp
 private val EyeButtonTouchSize = 48.dp
 private val EyeIconSize = 20.dp
 
+/** Opacity of the floating Total assets background; cards stay faintly visible beneath it. */
+private const val FloatingAssetsAlpha = 0.78f
+
 /**
- * The Accounts tab: Total assets summary and a full-stage vertical card wheel
+ * The Accounts tab: a floating Total assets summary over a vertical list of account cards
  * (docs/DESIGN.md, section 7). Stateless with respect to persistence; see [AccountsRoute].
  *
  * @param state current accounts, totals and display flags.
@@ -59,35 +62,29 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
     var editingAccountId by remember { mutableStateOf<String?>(null) }
     var adjustingAccountId by remember { mutableStateOf<String?>(null) }
 
-    Column(
+    // Owner's request (2026-12-21): Total assets floats, half see-through, over the card list so
+    // the cards scroll underneath it instead of being cut off by a solid bar.
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bgCanvas),
     ) {
+        if (!state.loading) {
+            AccountCardList(
+                cards = state.cards,
+                hideAmounts = state.hideAmounts,
+                topInset = AssetsWrapTopPadding + MoneySize.AssetsBlock + AssetsWrapBottomPadding + 4.dp,
+                onOpenCreate = { showCreateSheet = true },
+                onOpenAccount = actions.onOpenAccount,
+                onSettings = { card -> editingAccountId = card.id },
+            )
+        }
         TotalAssetsBlock(
             totalAssetsSen = state.totalAssetsSen,
             loading = state.loading,
             hideAmounts = state.hideAmounts,
             onToggleHideAmounts = actions.onToggleHideAmounts,
         )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
-            if (!state.loading) {
-                AccountCardList(
-                    cards = state.cards,
-                    hideAmounts = state.hideAmounts,
-                    onOpenCreate = { showCreateSheet = true },
-                    onEdit = { card -> editingAccountId = card.id },
-                    onAdjust = { card -> adjustingAccountId = card.id },
-                    onAddEntry = actions.onAddEntry,
-                    onTransfer = actions.onTransfer,
-                )
-            }
-        }
     }
 
     val editingCard = editingAccountId?.let { id -> state.cards.firstOrNull { it.id == id } }
@@ -99,6 +96,7 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
             onArchive = actions.onArchive,
             onChangeCover = actions.onChangeCover,
             onRemoveCover = actions.onRemoveCover,
+            onAdjustBalance = {},
             onDismiss = { showCreateSheet = false },
         )
     } else if (editingCard != null) {
@@ -109,6 +107,10 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
             onArchive = actions.onArchive,
             onChangeCover = actions.onChangeCover,
             onRemoveCover = actions.onRemoveCover,
+            onAdjustBalance = {
+                adjustingAccountId = editingCard.id
+                editingAccountId = null
+            },
             onDismiss = { editingAccountId = null },
         )
     }
@@ -158,8 +160,8 @@ private fun TotalAssetsBlock(
                     spotColor = colors.inkPrimary.copy(alpha = 0.08f),
                 )
                 .clip(cardShape)
-                .background(colors.bgSurface)
-                .border(1.dp, colors.borderHairline, cardShape),
+                .background(colors.bgSurface.copy(alpha = FloatingAssetsAlpha))
+                .border(1.dp, colors.borderHairline.copy(alpha = FloatingAssetsAlpha), cardShape),
         ) {
             Column(
                 modifier = Modifier

@@ -1,12 +1,8 @@
 package com.itskxi.money.ui.accounts
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,11 +31,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -53,177 +45,91 @@ import com.itskxi.money.domain.AccountType
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.CardSkin
-import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 
-// Visual constants from docs/DESIGN.md section 7 and design/prototypes/i-blue.html (.card-front/.card-back).
-private const val FLIP_CAMERA_DISTANCE_FACTOR = 12f
-private val CenterCardShadow = 16.dp
-private val SideCardShadow = 6.dp
-private val AddCardCenterShadow = 4.dp
-private val AddCardSideShadow = 2.dp
-private val CardFrontHorizontalPadding = 20.dp
-private val CardFrontVerticalPadding = 18.dp
-private val CardBackHorizontalPadding = 18.dp
-private val CardBackVerticalPadding = 14.dp
-private val CardBackBorderWidth = 1.5.dp
-private val FlowBoxRadius = 13.dp
-private val ActionButtonRadius = 12.dp
-private val ActionButtonHeight = 42.dp
+// Owner's decisions (2026-12-21): every card uses the Bank gradient (deep blue to light blue)
+// unless the owner uploads a photo; the card no longer flips. The front carries the name mark,
+// a settings gear and the balance. Tapping the card opens that account's ledger.
+/** The single preset card face; an uploaded photo replaces it. */
+val DefaultCardSkin = CardSkin.Bank
+
+private val CardShadow = 10.dp
+private val CardHorizontalPadding = 20.dp
+private val CardVerticalPadding = 18.dp
+private val GearTouchSize = 40.dp
 private val DashedBorderStroke = 1.5.dp
 private val DashSegmentLength = 8.dp
 private val DashGapLength = 6.dp
-private const val TabularNumbers = "tnum"
 
 /**
- * Interactive account card that flips bottom-to-top around the horizontal axis to reveal
- * the balance, monthly flows and quick actions.
+ * One account on the Accounts list: card face with the name, the balance and a settings gear.
  *
  * @param card account data to display.
- * @param hideAmounts true to replace all monetary values with "****".
- * @param isCenter true when this card is the active front-most card on the wheel.
- * @param isFlipped true when the back face should be shown (only meaningful for [isCenter]).
- * @param clickEnabled false for invisible far-off cards so they cannot intercept touches.
- * @param onCardClick flips the active card or scrolls a side card to center.
- * @param onChangeCover launches the photo picker for a card that already has a cover photo.
- * @param onEdit opens the edit sheet for this account.
- * @param onAddEntry opens the add-transaction flow preselected to this account.
- * @param onTransfer opens the transfer flow starting from this account.
- * @param onAdjust opens the balance adjustment dialog for this account.
+ * @param hideAmounts true to show the balance as "****".
+ * @param onClick opens this account's ledger.
+ * @param onSettings opens the account settings sheet.
  */
 @Composable
-fun FlippableAccountCard(
+fun AccountCard(
     card: AccountCardUi,
     hideAmounts: Boolean,
-    isCenter: Boolean,
-    isFlipped: Boolean,
-    clickEnabled: Boolean,
-    onCardClick: () -> Unit,
-    onChangeCover: () -> Unit,
-    onEdit: () -> Unit,
-    onAddEntry: () -> Unit,
-    onTransfer: () -> Unit,
-    onAdjust: () -> Unit,
+    onClick: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
-    val cardShape = RoundedCornerShape(MoneyRadius.Hero)
-    val flipRotation by animateFloatAsState(
-        targetValue = if (isCenter && isFlipped) 180f else 0f,
-        animationSpec = tween(
-            durationMillis = MoneyMotion.FLIP_MILLIS,
-            easing = MoneyMotion.Decelerate,
-        ),
-        label = "accountCardFlip",
-    )
-    val clickLabel = when {
-        !isCenter -> stringResource(R.string.accounts_show_card_cd, card.name)
-        isFlipped -> stringResource(R.string.accounts_flip_back_action)
-        else -> stringResource(R.string.accounts_flip_card_action)
-    }
-    val shadowAlpha = if (isCenter) 0.28f else 0.14f
-    val shadowElevation = if (isCenter) CenterCardShadow else SideCardShadow
-
-    Box(
+    val shape = RoundedCornerShape(MoneyRadius.Hero)
+    AccountCardFace(
+        name = card.name,
+        coverImagePath = card.coverImagePath,
+        balanceText = formatMoney(card.balanceSen, card.currency, hide = hideAmounts),
+        onSettings = onSettings,
         modifier = modifier
-            .graphicsLayer {
-                rotationX = flipRotation
-                cameraDistance = FLIP_CAMERA_DISTANCE_FACTOR * density
-            }
             .shadow(
-                elevation = shadowElevation,
-                shape = cardShape,
-                ambientColor = colors.inkPrimary.copy(alpha = shadowAlpha),
-                spotColor = colors.inkPrimary.copy(alpha = shadowAlpha),
+                elevation = CardShadow,
+                shape = shape,
+                ambientColor = colors.inkPrimary.copy(alpha = 0.22f),
+                spotColor = colors.inkPrimary.copy(alpha = 0.22f),
             )
-            .clip(cardShape)
+            .clip(shape)
             .clickable(
-                enabled = clickEnabled,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
                 role = Role.Button,
-                onClickLabel = clickLabel,
-                onClick = onCardClick,
+                onClickLabel = stringResource(R.string.accounts_open_ledger_action),
+                onClick = onClick,
             ),
-    ) {
-        if (flipRotation <= 90f) {
-            AccountCardFront(
-                name = card.name,
-                type = card.type,
-                skin = card.skin,
-                coverImagePath = card.coverImagePath,
-                last4 = card.last4,
-                currency = card.currency,
-                showFlipHint = true,
-                onChangeCover = if (card.coverImagePath != null && isCenter) onChangeCover else null,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            // Counter-rotate by 180° around X so back-face text reads right-side up.
-            AccountCardBack(
-                card = card,
-                hideAmounts = hideAmounts,
-                onFlipBack = onCardClick,
-                onEdit = onEdit,
-                onAddEntry = onAddEntry,
-                onTransfer = onTransfer,
-                onAdjust = onAdjust,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { rotationX = 180f },
-            )
-        }
-    }
+    )
 }
 
 /**
- * Front face of an account card (also reused at compact scale in the account editor preview).
+ * Card face shared by the list and the settings sheet preview.
  *
- * @param name account display name.
- * @param type account type providing the corner icon and subtitle.
- * @param skin preset gradient drawn when no cover photo is loaded.
- * @param coverImagePath app-private photo path, or null for the preset gradient.
- * @param last4 optional last four digits; when null/blank, shows "<currency> account".
- * @param currency currency code such as "MYR" or "SGD".
- * @param showFlipHint true on the wheel, false on the editor preview.
- * @param compact true when rendered at reduced width inside the editor sheet.
- * @param onChangeCover optional click handler for the "Change cover" pill; null hides the pill.
+ * @param name account name, shown upper case in the top-left mark.
+ * @param coverImagePath app-private photo path, or null for [DefaultCardSkin].
+ * @param balanceText formatted balance for the bottom-left, or null to leave it out.
+ * @param onSettings click handler of the top-right gear, or null to hide the gear.
+ * @param compact true for the smaller preview in the settings sheet.
  */
 @Composable
-fun AccountCardFront(
+fun AccountCardFace(
     name: String,
-    type: AccountType,
-    skin: CardSkin,
     coverImagePath: String?,
-    last4: String?,
-    currency: String,
+    balanceText: String?,
     modifier: Modifier = Modifier,
-    showFlipHint: Boolean = true,
+    onSettings: (() -> Unit)? = null,
     compact: Boolean = false,
-    onChangeCover: (() -> Unit)? = null,
 ) {
     val colors = MoneyTheme.colors
     val coverBitmap = rememberCoverBitmap(coverImagePath)
-    val hasPhotoBackground = coverBitmap != null
-    val contentColor = if (hasPhotoBackground) colors.onAccent else skin.content
-    val isLightSkin = !hasPhotoBackground && (skin == CardSkin.Gold || skin == CardSkin.Silver)
-    val cornerPillBg = colors.onAccent.copy(alpha = if (isLightSkin) 0.45f else 0.18f)
-    val flipPillBg = colors.onAccent.copy(alpha = if (isLightSkin) 0.50f else 0.20f)
+    val hasPhoto = coverBitmap != null
+    val contentColor = if (hasPhoto) colors.onAccent else DefaultCardSkin.content
     val shape = RoundedCornerShape(if (compact) MoneyRadius.Tile else MoneyRadius.Hero)
-    val horizontalPad = if (compact) 14.dp else CardFrontHorizontalPadding
-    val verticalPad = if (compact) 12.dp else CardFrontVerticalPadding
-    val displayName = name.ifBlank { stringResource(type.labelRes) }
 
     Box(
         modifier = modifier
             .clip(shape)
-            .drawBehind {
-                if (!hasPhotoBackground) {
-                    drawRect(skin.brush(size.width, size.height))
-                }
-            },
+            .drawBehind { if (!hasPhoto) drawRect(DefaultCardSkin.brush(size.width, size.height)) },
     ) {
         if (coverBitmap != null) {
             Image(
@@ -232,16 +138,16 @@ fun AccountCardFront(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            // Subtle dark scrim keeps white card labels legible over bright photos.
+            // Dark wash keeps the white name and balance readable over bright photos.
             Box(
-                modifier = Modifier
+                Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                colors.inkPrimary.copy(alpha = 0.42f),
-                                colors.inkPrimary.copy(alpha = 0.20f),
-                                colors.inkPrimary.copy(alpha = 0.52f),
+                            listOf(
+                                colors.inkPrimary.copy(alpha = 0.40f),
+                                colors.inkPrimary.copy(alpha = 0.12f),
+                                colors.inkPrimary.copy(alpha = 0.50f),
                             ),
                         ),
                     ),
@@ -251,7 +157,10 @@ fun AccountCardFront(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = horizontalPad, vertical = verticalPad),
+                .padding(
+                    horizontal = if (compact) 14.dp else CardHorizontalPadding,
+                    vertical = if (compact) 12.dp else CardVerticalPadding,
+                ),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
@@ -259,19 +168,15 @@ fun AccountCardFront(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .clip(CircleShape)
-                        .background(cornerPillBg)
-                        .padding(
-                            horizontal = if (compact) 8.dp else 10.dp,
-                            vertical = if (compact) 3.dp else 5.dp,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .background(colors.onAccent.copy(alpha = 0.18f))
+                        .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 3.dp else 5.dp),
                 ) {
                     Text(
-                        text = displayName.uppercase(),
+                        text = name.ifBlank { stringResource(R.string.accounts_editor_name_label) }.uppercase(),
                         fontSize = if (compact) 9.sp else 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.06.em,
@@ -281,23 +186,41 @@ fun AccountCardFront(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-
+                if (onSettings != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(GearTouchSize)
+                            .clip(CircleShape)
+                            .background(colors.onAccent.copy(alpha = 0.18f))
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = stringResource(R.string.accounts_edit_account_cd),
+                                onClick = onSettings,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = MoneyIcons.Settings,
+                            contentDescription = stringResource(R.string.accounts_edit_account_cd),
+                            tint = contentColor,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
             }
 
-            // Owner's request (2026-12-21): the front shows only the name mark and, when set,
-            // the last four digits. No type, currency line, cover button or flip hint.
-            val trimmedLast4 = last4?.trim().orEmpty()
-            if (trimmedLast4.isNotEmpty()) {
+            if (balanceText != null) {
                 Text(
-                    text = stringResource(R.string.accounts_card_last4, trimmedLast4),
-                    style = TextStyle(
-                        fontSize = if (compact) 12.sp else 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.08.em,
-                        fontFeatureSettings = TabularNumbers,
-                        color = contentColor.copy(alpha = 0.92f),
-                    ),
+                    text = balanceText,
+                    style = if (compact) {
+                        MoneyTheme.type.cardBalance.copy(fontSize = 20.sp, lineHeight = 24.sp)
+                    } else {
+                        MoneyTheme.type.cardBalance
+                    },
+                    color = contentColor,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -305,196 +228,21 @@ fun AccountCardFront(
 }
 
 /**
- * Back face of an account card showing the live balance, current-month flows, edit trigger
- * and Add / Transfer / Adjust quick actions.
- */
-@Composable
-fun AccountCardBack(
-    card: AccountCardUi,
-    hideAmounts: Boolean,
-    onFlipBack: () -> Unit,
-    onEdit: () -> Unit,
-    onAddEntry: () -> Unit,
-    onTransfer: () -> Unit,
-    onAdjust: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MoneyTheme.colors
-    val cardShape = RoundedCornerShape(MoneyRadius.Hero)
-
-    Column(
-        modifier = modifier
-            .clip(cardShape)
-            .background(colors.bgSurface)
-            .border(CardBackBorderWidth, colors.borderStrong, cardShape)
-            .padding(horizontal = CardBackHorizontalPadding, vertical = CardBackVerticalPadding),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        // Owner's request (2026-12-21): no title and no Flip back pill; only the settings gear.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(colors.bgSubtle)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.accounts_edit_account_cd),
-                        onClick = onEdit,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = MoneyIcons.Settings,
-                    contentDescription = stringResource(R.string.accounts_edit_account_cd),
-                    tint = colors.inkSecondary,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-
-        Text(
-            text = formatMoney(card.balanceSen, card.currency, hide = hideAmounts),
-            style = MoneyTheme.type.cardBalance,
-            color = colors.inkPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(FlowBoxRadius))
-                .background(colors.bgCanvas)
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.accounts_month_in),
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    color = colors.inkMuted,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = formatMoney(card.monthInSen, card.currency, hide = hideAmounts),
-                    style = TextStyle(
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 17.sp,
-                        fontFeatureSettings = TabularNumbers,
-                        color = colors.accentInk,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.accounts_month_out),
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    color = colors.inkMuted,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = formatMoney(card.monthOutSen, card.currency, hide = hideAmounts),
-                    style = TextStyle(
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 17.sp,
-                        fontFeatureSettings = TabularNumbers,
-                        color = colors.inkPrimary,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CardBackActionButton(
-                label = stringResource(R.string.accounts_action_add),
-                onClick = onAddEntry,
-                modifier = Modifier.weight(1f),
-            )
-            CardBackActionButton(
-                label = stringResource(R.string.accounts_action_transfer),
-                onClick = onTransfer,
-                modifier = Modifier.weight(1f),
-            )
-            CardBackActionButton(
-                label = stringResource(R.string.accounts_action_adjust),
-                onClick = onAdjust,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun CardBackActionButton(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MoneyTheme.colors
-    Box(
-        modifier = modifier
-            .height(ActionButtonHeight)
-            .clip(RoundedCornerShape(ActionButtonRadius))
-            .background(colors.bgAccentSoft)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = colors.accentInk,
-            maxLines = 1,
-        )
-    }
-}
-
-/**
- * Dashed "Add account" card shown at the end of the wheel (or centered alone when there are
- * no accounts yet). Cannot be flipped.
+ * Dashed "Add account" card at the end of the list (alone when there are no accounts yet).
  *
- * @param isCenter true when this card is currently centered.
- * @param clickEnabled false for invisible far-off slots.
- * @param onClick opens the new-account editor when centered, or scrolls to this card otherwise.
+ * @param onClick opens the new-account sheet.
  */
 @Composable
 fun AddAccountCard(
-    isCenter: Boolean,
-    clickEnabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
     val cardShape = RoundedCornerShape(MoneyRadius.Hero)
-    val shadowElevation = if (isCenter) AddCardCenterShadow else AddCardSideShadow
     val title = stringResource(R.string.accounts_add_card_title)
 
     Box(
         modifier = modifier
-            .shadow(
-                elevation = shadowElevation,
-                shape = cardShape,
-                ambientColor = colors.inkPrimary.copy(alpha = 0.12f),
-                spotColor = colors.inkPrimary.copy(alpha = 0.12f),
-            )
             .clip(cardShape)
             .background(colors.bgSurface)
             .drawBehind {
@@ -509,25 +257,15 @@ fun AddAccountCard(
                     style = Stroke(
                         width = strokePx,
                         pathEffect = PathEffect.dashPathEffect(
-                            intervals = floatArrayOf(DashSegmentLength.toPx(), DashGapLength.toPx()),
-                            phase = 0f,
+                            floatArrayOf(DashSegmentLength.toPx(), DashGapLength.toPx()),
                         ),
                     ),
                 )
             }
-            .clickable(
-                enabled = clickEnabled,
-                role = Role.Button,
-                onClickLabel = title,
-                onClick = onClick,
-            ),
+            .clickable(role = Role.Button, onClickLabel = title, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier
                     .size(48.dp)
@@ -535,78 +273,28 @@ fun AddAccountCard(
                     .background(colors.bgAccentSoft),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = MoneyIcons.Plus,
-                    contentDescription = null,
-                    tint = colors.accentInk,
-                    modifier = Modifier.size(22.dp),
-                )
+                Icon(MoneyIcons.Plus, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.inkPrimary,
-                maxLines = 1,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.accounts_add_card_subtitle),
-                fontSize = 12.5.sp,
-                color = colors.inkMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-private val PreviewSavingsCard = AccountCardUi(
-    id = "preview-savings",
-    name = "Savings",
-    type = AccountType.BANK,
-    skin = CardSkin.Bank,
-    coverImagePath = null,
-    last4 = "2048",
-    currency = "MYR",
-    includeInTotal = true,
-    balanceSen = 481_255L,
-    monthInSen = 250_000L,
-    monthOutSen = 118_730L,
-)
-
-@Preview(widthDp = 360, showBackground = true)
-@Composable
-private fun AccountCardFrontPreview() {
-    MoneyTheme {
-        Box(Modifier.background(MoneyTheme.colors.bgCanvas).padding(16.dp)) {
-            AccountCardFront(
-                name = PreviewSavingsCard.name,
-                type = PreviewSavingsCard.type,
-                skin = PreviewSavingsCard.skin,
-                coverImagePath = null,
-                last4 = PreviewSavingsCard.last4,
-                currency = PreviewSavingsCard.currency,
-                modifier = Modifier.fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO),
-            )
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary, maxLines = 1)
         }
     }
 }
 
 @Preview(widthDp = 360, showBackground = true)
 @Composable
-private fun AccountCardBackPreview() {
+private fun AccountCardPreview() {
     MoneyTheme {
         Box(Modifier.background(MoneyTheme.colors.bgCanvas).padding(16.dp)) {
-            AccountCardBack(
-                card = PreviewSavingsCard,
+            AccountCard(
+                card = AccountCardUi(
+                    id = "preview", name = "Savings", type = AccountType.BANK, skin = CardSkin.Bank,
+                    coverImagePath = null, last4 = null, currency = "MYR", includeInTotal = true,
+                    balanceSen = 481_255L, monthInSen = 0L, monthOutSen = 0L,
+                ),
                 hideAmounts = false,
-                onFlipBack = {},
-                onEdit = {},
-                onAddEntry = {},
-                onTransfer = {},
-                onAdjust = {},
+                onClick = {},
+                onSettings = {},
                 modifier = Modifier.fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO),
             )
         }
@@ -618,12 +306,7 @@ private fun AccountCardBackPreview() {
 private fun AddAccountCardPreview() {
     MoneyTheme {
         Box(Modifier.background(MoneyTheme.colors.bgCanvas).padding(16.dp)) {
-            AddAccountCard(
-                isCenter = true,
-                clickEnabled = true,
-                onClick = {},
-                modifier = Modifier.fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO),
-            )
+            AddAccountCard(onClick = {}, modifier = Modifier.width(328.dp).aspectRatio(MoneySize.CARD_ASPECT_RATIO))
         }
     }
 }

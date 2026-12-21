@@ -31,10 +31,8 @@ data class AccountsActions(
     val onAdjust: (accountId: String, actualSen: Long) -> Unit = { _, _ -> },
     val onChangeCover: (accountId: String, source: Uri) -> Unit = { _, _ -> },
     val onRemoveCover: (accountId: String) -> Unit = {},
-    /** "Add" on the card back: open the add sheet with this account preselected. */
-    val onAddEntry: (accountId: String) -> Unit = {},
-    /** "Transfer" on the card back: open the add sheet in Transfer mode from this account. */
-    val onTransfer: (accountId: String) -> Unit = {},
+    /** Tapping a card: open the ledger filtered to this account. */
+    val onOpenAccount: (accountId: String) -> Unit = {},
 )
 
 /**
@@ -44,8 +42,7 @@ data class AccountsActions(
  */
 @Composable
 fun AccountsRoute(
-    onAddEntry: (accountId: String) -> Unit,
-    onTransfer: (accountId: String) -> Unit,
+    onOpenAccount: (accountId: String) -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AccountsViewModel = viewModel(factory = AccountsViewModel.Factory),
@@ -57,7 +54,7 @@ fun AccountsRoute(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { showMessage(it.text(resources, hide)) }
     }
-    val actions = remember(viewModel, onAddEntry, onTransfer) {
+    val actions = remember(viewModel, onOpenAccount) {
         AccountsActions(
             onToggleHideAmounts = viewModel::toggleHideAmounts,
             onCreate = viewModel::create,
@@ -66,8 +63,7 @@ fun AccountsRoute(
             onAdjust = viewModel::adjustBalance,
             onChangeCover = viewModel::changeCover,
             onRemoveCover = viewModel::removeCover,
-            onAddEntry = onAddEntry,
-            onTransfer = onTransfer,
+            onOpenAccount = onOpenAccount,
         )
     }
     AccountsScreen(state = state, actions = actions, modifier = modifier)

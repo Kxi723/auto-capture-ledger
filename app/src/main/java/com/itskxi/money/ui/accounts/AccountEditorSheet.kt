@@ -33,6 +33,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -108,6 +109,7 @@ internal fun rememberImagePickerLauncher(onPicked: (Uri) -> Unit): () -> Unit {
  * @param onArchive archives the edited account after user confirmation.
  * @param onChangeCover immediately replaces the edited account's cover photo.
  * @param onRemoveCover removes the edited account's cover photo and returns to its preset skin.
+ * @param onAdjustBalance opens the adjust balance dialog for the edited account.
  * @param onDismiss closes the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,6 +121,7 @@ fun AccountEditorSheet(
     onArchive: (accountId: String) -> Unit,
     onChangeCover: (accountId: String, source: Uri) -> Unit,
     onRemoveCover: (accountId: String) -> Unit,
+    onAdjustBalance: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -143,6 +146,7 @@ fun AccountEditorSheet(
             },
             onChangeCover = onChangeCover,
             onRemoveCover = onRemoveCover,
+            onAdjustBalance = onAdjustBalance,
         )
     }
 }
@@ -167,18 +171,14 @@ fun AccountEditorContent(
     onChangeCover: (accountId: String, source: Uri) -> Unit,
     onRemoveCover: (accountId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onAdjustBalance: () -> Unit = {},
 ) {
     val colors = MoneyTheme.colors
     val isEdit = existing != null
-    val initialType = existing?.type ?: AccountType.BANK
 
     var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
     var nameTouched by remember(existing?.id) { mutableStateOf(false) }
-    var type by remember(existing?.id) { mutableStateOf(initialType) }
-    var skin by remember(existing?.id) { mutableStateOf(existing?.skin ?: initialType.defaultSkin) }
-    var skinPickedManually by remember(existing?.id) { mutableStateOf(isEdit) }
     var pickedCoverUri by remember(existing?.id) { mutableStateOf<Uri?>(null) }
-    var last4 by remember(existing?.id) { mutableStateOf(existing?.last4.orEmpty()) }
     var openingText by remember(existing?.id) { mutableStateOf("") }
     var includeInTotal by remember(existing?.id) { mutableStateOf(existing?.includeInTotal ?: true) }
     var showArchiveConfirm by remember(existing?.id) { mutableStateOf(false) }
@@ -191,11 +191,14 @@ fun AccountEditorContent(
         }
     }
 
+    // Owner's decision (2026-12-21): no type, card face or last-digit choices in the form. The
+    // type stays in the database (new accounts are BANK), every card uses DefaultCardSkin, and
+    // only an uploaded photo changes the face.
     val draft = AccountDraft(
         name = name,
-        type = type,
-        skinKey = skin.key,
-        last4 = last4.ifBlank { null },
+        type = existing?.type ?: AccountType.BANK,
+        skinKey = DefaultCardSkin.key,
+        last4 = null,
         includeInTotal = includeInTotal,
     )
     val draftProblems = draft.problems()
@@ -206,7 +209,6 @@ fun AccountEditorContent(
     }
     val canSave = draftProblems.isEmpty() && openingSen != null
     val showNameError = nameTouched && AccountProblem.NameEmpty in draftProblems
-    val showLast4Error = AccountProblem.Last4Invalid in draftProblems
     val showOpeningError = !isEdit && openingText.isNotBlank() && openingSen == null
     val hasPhotoSelected = if (existing != null) {
         existing.coverImagePath != null
@@ -236,14 +238,10 @@ fun AccountEditorContent(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            AccountCardFront(
+            AccountCardFace(
                 name = name,
-                type = type,
-                skin = skin,
                 coverImagePath = existing?.coverImagePath,
-                last4 = last4.ifBlank { null },
-                currency = existing?.currency ?: "MYR",
-                showFlipHint = false,
+                balanceText = null,
                 compact = true,
                 modifier = Modifier
                     .fillMaxWidth(PreviewCardWidthFraction)
@@ -272,84 +270,25 @@ fun AccountEditorContent(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            EditorSectionLabel(stringResource(R.string.accounts_editor_type_label))
-            FlowRow(
+            EditorSectionLabel(stringResource(R.string.accounts_editor_photo_label))
+            Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                AccountType.entries.forEach { option ->
-                    val isSelected = option == type
-                    TypeChip(
-                        type = option,
-                        selected = isSelected,
-                        onClick = {
-                            type = option
-                            if (!isEdit && !skinPickedManually) {
-                                skin = option.defaultSkin
-                            }
-                        },
-                    )
-                }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            EditorSectionLabel(stringResource(R.string.accounts_editor_face_label))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                CardSkin.entries.forEach { option ->
-                    val isSelected = !hasPhotoSelected && option == skin
-                    SkinSwatch(
-                        skin = option,
-                        selected = isSelected,
-                        onClick = {
-                            skin = option
-                            skinPickedManually = true
-                            if (!isEdit) {
-                                pickedCoverUri = null
-                            }
-                        },
-                    )
-                }
                 PhotoSwatch(
                     selected = hasPhotoSelected,
                     onClick = launchPhotoPicker,
                 )
-            }
-            if (existing != null && existing.coverImagePath != null) {
-                TextButton(
-                    onClick = { onRemoveCover(existing.id) },
-                ) {
-                    Text(
-                        text = stringResource(R.string.accounts_editor_remove_photo),
-                        color = colors.accentInk,
-                    )
+                if (existing != null && existing.coverImagePath != null) {
+                    TextButton(onClick = { onRemoveCover(existing.id) }) {
+                        Text(
+                            text = stringResource(R.string.accounts_editor_remove_photo),
+                            color = colors.accentInk,
+                        )
+                    }
                 }
             }
         }
-
-        OutlinedTextField(
-            value = last4,
-            onValueChange = { updated ->
-                if (updated.length <= 4) {
-                    last4 = updated
-                }
-            },
-            label = { Text(stringResource(R.string.accounts_editor_last4_label)) },
-            singleLine = true,
-            isError = showLast4Error,
-            supportingText = if (showLast4Error) {
-                { Text(stringResource(R.string.accounts_editor_last4_error)) }
-            } else {
-                null
-            },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
-        )
 
         if (!isEdit) {
             OutlinedTextField(
@@ -424,6 +363,18 @@ fun AccountEditorContent(
         }
 
         if (existing != null) {
+            OutlinedButton(
+                onClick = onAdjustBalance,
+                shape = RoundedCornerShape(MoneyRadius.Tile),
+                border = BorderStroke(1.dp, colors.borderStrong),
+                modifier = Modifier.fillMaxWidth().height(SaveButtonHeight),
+            ) {
+                Text(
+                    text = stringResource(R.string.accounts_adjust_title),
+                    color = colors.accentInk,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
@@ -489,89 +440,6 @@ private fun EditorSectionLabel(text: String) {
         fontWeight = FontWeight.SemiBold,
         color = MoneyTheme.colors.inkSecondary,
     )
-}
-
-@Composable
-private fun TypeChip(
-    type: AccountType,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = MoneyTheme.colors
-    val container = if (selected) colors.accent else colors.bgSubtle
-    val content = if (selected) colors.onAccent else colors.inkSecondary
-    val border = if (selected) null else BorderStroke(1.dp, colors.borderHairline)
-
-    Surface(
-        shape = CircleShape,
-        color = container,
-        border = border,
-        modifier = Modifier
-            .clip(CircleShape)
-            .semantics { this.selected = selected }
-            .clickable(role = Role.RadioButton, onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = type.icon,
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = stringResource(type.labelRes),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = content,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SkinSwatch(
-    skin: CardSkin,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = MoneyTheme.colors
-    val description = stringResource(R.string.accounts_editor_face_skin_cd, skin.key)
-    val outerShape = RoundedCornerShape(SwatchRingCornerRadius)
-    val innerShape = RoundedCornerShape(SwatchCornerRadius)
-
-    Box(
-        modifier = Modifier
-            .then(
-                if (selected) {
-                    Modifier.border(2.dp, colors.accent, outerShape)
-                } else {
-                    Modifier.border(1.dp, colors.borderHairline, outerShape)
-                },
-            )
-            .padding(3.dp)
-            .size(width = SwatchWidth, height = SwatchHeight)
-            .clip(innerShape)
-            .drawBehind { drawRect(skin.brush(size.width, size.height)) }
-            .semantics {
-                contentDescription = description
-                this.selected = selected
-            }
-            .clickable(role = Role.RadioButton, onClickLabel = description, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) {
-            Icon(
-                imageVector = MoneyIcons.Check,
-                contentDescription = null,
-                tint = skin.content,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    }
 }
 
 @Composable
