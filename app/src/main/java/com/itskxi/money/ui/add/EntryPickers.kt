@@ -1,0 +1,407 @@
+package com.itskxi.money.ui.add
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.itskxi.money.R
+import com.itskxi.money.domain.amountInputText
+import com.itskxi.money.domain.parseAmountSen
+import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.theme.MoneyTheme
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+private const val MILLIS_PER_DAY = 86_400_000L
+private val AccountRowMinHeight = 48.dp
+private val CheckIconSize = 18.dp
+private val TimeOnlyFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+private val DateTimeFullFormatter = DateTimeFormatter.ofPattern("EEE, d MMM HH:mm", Locale.ENGLISH)
+
+/**
+ * Formats an entry's local date and time for the time pill: "Today 13:07", "Yesterday 13:07",
+ * or "Sat, 19 Dec 13:07" in English 24-hour format.
+ *
+ * @param occurredAt local date and time of the entry.
+ * @param today reference local date used to distinguish Today and Yesterday.
+ */
+@Composable
+fun entryDateTimeLabel(
+    occurredAt: LocalDateTime,
+    today: LocalDate = LocalDate.now(),
+): String {
+    val effective = if (occurredAt == LocalDateTime.MIN) {
+        LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
+    } else {
+        occurredAt
+    }
+    val date = effective.toLocalDate()
+    val timeText = effective.format(TimeOnlyFormatter)
+    return when (date) {
+        today -> stringResource(R.string.add_date_today, timeText)
+        today.minusDays(1) -> stringResource(R.string.add_date_yesterday, timeText)
+        else -> effective.format(DateTimeFullFormatter)
+    }
+}
+
+/**
+ * Bottom sheet for picking one account from [accounts]. Tapping any row selects it and closes
+ * the sheet immediately.
+ *
+ * @param title sheet header shown above the list.
+ * @param accounts options to display (already filtered for transfer From/To exclusion).
+ * @param selectedAccountId currently selected account id; gets a trailing check icon.
+ * @param onSelect called with the tapped account's id.
+ * @param onDismiss closes the sheet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountPickerSheet(
+    title: String,
+    accounts: List<AccountOption>,
+    selectedAccountId: String?,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = MoneyTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.bgSurface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        ) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.inkPrimary,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            )
+            if (accounts.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.add_account_picker_empty),
+                    fontSize = 13.5.sp,
+                    color = colors.inkMuted,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                )
+            } else {
+                accounts.forEach { account ->
+                    val isSelected = account.id == selectedAccountId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = AccountRowMinHeight)
+                            .semantics { selected = isSelected }
+                            .clickable(role = Role.RadioButton) {
+                                onSelect(account.id)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = account.name,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelected) colors.accentInk else colors.inkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = MoneyIcons.Check,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(CheckIconSize),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Two-step date and time picker: opens a Material 3 [DatePickerDialog] first (blocking dates
+ * after today), then a 24-hour [TimePicker] dialog. Calls [onConfirm] only after both steps are
+ * confirmed.
+ *
+ * @param initialDateTime starting date and time to preselect.
+ * @param onConfirm called with the chosen local date and time.
+ * @param onDismiss called when either step is cancelled.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EntryDateTimePicker(
+    initialDateTime: LocalDateTime,
+    onConfirm: (LocalDateTime) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = MoneyTheme.colors
+    val today = remember { LocalDate.now() }
+    val effectiveInitial = remember(initialDateTime) {
+        if (initialDateTime == LocalDateTime.MIN) {
+            LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
+        } else {
+            initialDateTime
+        }
+    }
+    var pickedDate by remember { mutableStateOf<LocalDate?>(null) }
+
+    val dateStep = pickedDate
+    if (dateStep == null) {
+        val todayEpochDay = remember(today) { today.toEpochDay() }
+        val initialDateMillis = remember(effectiveInitial, today) {
+            val clamped = if (effectiveInitial.toLocalDate().isAfter(today)) {
+                today
+            } else {
+                effectiveInitial.toLocalDate()
+            }
+            clamped.toEpochDay() * MILLIS_PER_DAY
+        }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialDateMillis,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    Math.floorDiv(utcTimeMillis, MILLIS_PER_DAY) <= todayEpochDay
+
+                override fun isSelectableYear(year: Int): Boolean =
+                    year <= today.year
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = onDismiss,
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val selectedMillis = datePickerState.selectedDateMillis
+                        if (selectedMillis != null) {
+                            pickedDate = LocalDate.ofEpochDay(
+                                Math.floorDiv(selectedMillis, MILLIS_PER_DAY),
+                            )
+                        }
+                    },
+                    enabled = datePickerState.selectedDateMillis != null,
+                ) {
+                    Text(
+                        text = stringResource(R.string.add_picker_next),
+                        color = if (datePickerState.selectedDateMillis != null) {
+                            colors.accent
+                        } else {
+                            colors.inkMuted
+                        },
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.add_dialog_cancel),
+                        color = colors.inkSecondary,
+                    )
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    } else {
+        val timePickerState = rememberTimePickerState(
+            initialHour = effectiveInitial.hour,
+            initialMinute = effectiveInitial.minute,
+            is24Hour = true,
+        )
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = colors.bgSurface,
+            title = {
+                Text(
+                    text = stringResource(R.string.add_time_picker_title),
+                    color = colors.inkPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.add_dialog_cancel),
+                        color = colors.inkSecondary,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val chosenTime = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                        onConfirm(LocalDateTime.of(dateStep, chosenTime))
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.add_dialog_ok),
+                        color = colors.accent,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Dialog for entering a transfer fee in RM. Blank input is accepted as zero sen; invalid or
+ * negative values show an inline error and disable saving.
+ *
+ * @param currentFeeSen current fee in sen (0 opens with an empty field).
+ * @param onConfirm called with the validated non-negative fee in sen.
+ * @param onDismiss closes the dialog without changing the fee.
+ */
+@Composable
+fun TransferFeeDialog(
+    currentFeeSen: Long,
+    onConfirm: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = MoneyTheme.colors
+    var inputText by remember(currentFeeSen) {
+        mutableStateOf(if (currentFeeSen > 0L) amountInputText(currentFeeSen) else "")
+    }
+    val parsedSen: Long? = if (inputText.isBlank()) {
+        0L
+    } else {
+        parseAmountSen(inputText)?.takeIf { it >= 0L }
+    }
+    val isValid = parsedSen != null
+    val isError = inputText.isNotBlank() && !isValid
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.bgSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.add_fee_dialog_title),
+                color = colors.inkPrimary,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = inputText,
+                onValueChange = { inputText = it },
+                prefix = { Text(stringResource(R.string.add_currency_rm)) },
+                singleLine = true,
+                isError = isError,
+                supportingText = if (isError) {
+                    {
+                        Text(
+                            text = stringResource(R.string.add_fee_amount_error),
+                            color = colors.swipeDelete,
+                        )
+                    }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.add_dialog_cancel),
+                    color = colors.inkSecondary,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (parsedSen != null) {
+                        onConfirm(parsedSen)
+                    }
+                },
+                enabled = isValid,
+            ) {
+                Text(
+                    text = stringResource(R.string.add_dialog_save),
+                    color = if (isValid) colors.accent else colors.inkMuted,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        },
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun TransferFeeDialogPreview() {
+    MoneyTheme {
+        TransferFeeDialog(
+            currentFeeSen = 50L,
+            onConfirm = {},
+            onDismiss = {},
+        )
+    }
+}
