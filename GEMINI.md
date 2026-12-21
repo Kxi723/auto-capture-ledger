@@ -28,6 +28,8 @@
 - **金额一律用 `Long` 存整数“分”**，永远不要用 `Double` / `Float` 表示钱。格式化用 `domain/Money.kt` 里的 `formatSen`。
 - 不要写时区相关代码，时间用本地时间（`LocalDateTime`）。
 - 界面上的文字放进 `res/values/strings.xml`，不要硬编码在 Composable 里。
+- **App 界面语言是英文**（项目主人在练英语）：所有界面文字和示例数据都用英文。
+- **不用 emoji**：图标一律用 App 自带的单色矢量图标。
 - 每个公开函数和类写简短的 KDoc，说明用途、参数和返回值。
 - 每个画面级 Composable 附一个 `@Preview`。
 - 遵守 Kotlin 官方代码风格，4 空格缩进，多行参数保留结尾逗号。
