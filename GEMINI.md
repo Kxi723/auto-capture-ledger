@@ -29,7 +29,8 @@
 - 数据：Room 数据库在 `data/db/`，仓库在 `data/Repositories.kt`，依赖由手写的 `AppContainer` 提供（不用 Hilt）。改数据表结构必须由任务明确要求，并附数据库迁移。
 
 ## 代码约定
-- **金额一律用 `Long` 存整数“分”**，永远不要用 `Double` / `Float` 表示钱。格式化用 `domain/Money.kt` 里的 `formatSen`。
+- **金额一律用 `Long` 存整数“分”**，永远不要用 `Double` / `Float` 表示钱。界面上显示金额用 `ui/Format.kt` 的 `formatMoney`（带 `RM`、正负号，支持隐藏为 `****`）；输入框文字转成分用 `domain/AmountInput.kt` 的 `parseAmountSen`。
+- 画面分两层：`XxxRoute`（接 ViewModel，由 Claude 写）和 `XxxScreen`（只收 `UiState` 和回调，不碰数据库）。截图测试直接用假的 `UiState` 调用 `XxxScreen`。
 - 不要写时区相关代码，时间用本地时间（`LocalDateTime`）。
 - 界面上的文字放进 `res/values/strings.xml`，不要硬编码在 Composable 里。
 - **App 界面语言是英文**（项目主人在练英语）：所有界面文字和示例数据都用英文。
