@@ -3,7 +3,7 @@
 > 状态：**已定案（2026-12-20）**。下一步是阶段 0，开工前先征求同意安装开发环境。
 > 分工：Claude 负责规划、架构、写任务和审查；Gemini 负责执行（设计稿、写代码）；项目主人最终拍板。
 > 本文件不包含任何真实账本数据。真实数据只在项目主人的手机和备份里，永远不进 git。
-> 分类设计见 [CATEGORIES.md](CATEGORIES.md)。
+> 分类设计见 [CATEGORIES.md](CATEGORIES.md)；界面设计见 [DESIGN.md](DESIGN.md)。
 
 ## 变更记录
 
@@ -75,7 +75,7 @@
 - ✅ 建立工程骨架：Kotlin、Compose、Material 3、Gradle Wrapper、单元测试，能编译出测试版 APK（2026-12-20）
 - 待办：Room 数据库、依赖注入、界面截图测试（Roborazzi）、正式版签名密钥（密钥不进 git）
 - ✅ 改写 `GEMINI.md`，让 Gemini 按 Kotlin 规范写代码（2026-12-20）
-- **UI 风格定稿**：Gemini 先做 2～3 套可点击的网页原型（改得快），项目主人选一套，再用 Compose 实现
+- ✅ **UI 风格定稿**（2026-12-21，经过 7 轮原型）：Dusty Blue、英文界面、无 emoji，规格见 [DESIGN.md](DESIGN.md)，定稿原型 `design/prototypes/i-blue.html`
 - 收集通知样本：HLB / Samsung Wallet、TnG 的通知原文（金额可打码），用来写解析器和测试
 
 ### 阶段 1：能替代 Money Manager 日常使用

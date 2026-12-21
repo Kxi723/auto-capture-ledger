@@ -2,7 +2,7 @@
 
 一个替代 Money Manager 的个人原生 Android 记账 App：卡片式账户、通知自动记账、拍收据和语音记账、马币 / 新币切换。
 
-**状态**：阶段 0（地基）进行中。工程骨架已建立，可以编译出空白的测试版 App。
+**状态**：阶段 0（地基）进行中。工程骨架已建立，可以编译出空白的测试版 App；UI 设计已定案（2026-12-21）。
 
 ## 文档
 
@@ -10,6 +10,8 @@
 |---|---|
 | [docs/PLAN.md](docs/PLAN.md) | 总体规划：范围、架构、数据模型、自动记账设计、分阶段计划 |
 | [docs/CATEGORIES.md](docs/CATEGORIES.md) | 分类体系设计 |
+| [docs/DESIGN.md](docs/DESIGN.md) | 界面设计规格（配色、尺寸、交互、Compose 对应做法） |
+| [design/prototypes/](design/prototypes/) | 可交互的网页原型（`i-blue.html` 为定稿，其余为迭代历史） |
 | [GEMINI.md](GEMINI.md) | 给执行者 Gemini 的规则 |
 | `tasks/` | Claude 写的任务说明 |
 | `reports/` | Gemini 交回的工作报告 |

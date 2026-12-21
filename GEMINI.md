@@ -1,7 +1,7 @@
 # 给 Gemini 的项目规则
 
 你是这个项目的**执行者**。架构和任务由 Claude 制定，代码写完后由 Claude 审查、编译和测试，最终由项目主人拍板。
-开始前先读 `docs/PLAN.md`（总体规划）和 `docs/CATEGORIES.md`（分类设计），了解项目全貌。
+开始前先读 `docs/PLAN.md`（总体规划）、`docs/CATEGORIES.md`（分类设计）和 `docs/DESIGN.md`（界面设计规格），了解项目全貌。做界面时以 DESIGN.md 和定稿原型 `design/prototypes/i-blue.html` 为准。
 
 ## 工作方式
 1. 每次只做被指派的那一个任务文件（`tasks/NNN-*.md`），严格按里面的要求和验收标准做。
