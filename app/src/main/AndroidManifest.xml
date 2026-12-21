@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Google Drive backup (task 011) talks to the Drive REST API. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".MoneyApplication"
         android:allowBackup="true"
