@@ -9,7 +9,12 @@ import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountFlow
 import com.itskxi.money.domain.BalanceEntry
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.ADD_SHEET_TYPES
 import com.itskxi.money.domain.DefaultCategories
+import com.itskxi.money.domain.EntryDraft
+import com.itskxi.money.domain.MealTag
+import com.itskxi.money.domain.TransferShortcut
+import com.itskxi.money.domain.frequentTransfers
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.accountBalances
 import com.itskxi.money.domain.accountFlows
@@ -210,6 +215,91 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
 
     suspend fun save(transaction: TransactionEntity) =
         dao.upsert(transaction.copy(updatedAt = LocalDateTime.now(clock)))
+
+    suspend fun byId(id: String): TransactionEntity? = dao.byId(id)
+
+    /**
+     * Records a new confirmed, manual entry from the add sheet. Food expenses get a meal tag
+     * from their time (docs/CATEGORIES.md).
+     *
+     * @param draft must have no [problems].
+     * @return the new entry's id.
+     */
+    suspend fun add(draft: EntryDraft): String {
+        require(draft.problems().isEmpty()) { "Invalid entry: ${draft.problems()}" }
+        val clean = draft.normalized()
+        val now = LocalDateTime.now(clock)
+        val id = UUID.randomUUID().toString()
+        dao.upsert(
+            TransactionEntity(
+                id = id,
+                type = clean.type,
+                occurredAt = clean.occurredAt,
+                accountId = requireNotNull(clean.accountId),
+                toAccountId = clean.toAccountId,
+                categoryId = clean.categoryId,
+                amountSen = clean.amountSen,
+                feeSen = clean.feeSen,
+                note = clean.note,
+                mealTag = mealTagFor(clean),
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+        return id
+    }
+
+    /**
+     * Saves edits to an entry made in the add sheet. Status, source and capture links are kept.
+     *
+     * @return false when the entry does not exist, was deleted, or is not an expense, income or
+     *   transfer.
+     */
+    suspend fun update(id: String, draft: EntryDraft): Boolean {
+        require(draft.problems().isEmpty()) { "Invalid entry: ${draft.problems()}" }
+        val current = dao.byId(id)?.takeIf { it.type in ADD_SHEET_TYPES } ?: return false
+        val clean = draft.normalized()
+        dao.upsert(
+            current.copy(
+                type = clean.type,
+                occurredAt = clean.occurredAt,
+                accountId = requireNotNull(clean.accountId),
+                toAccountId = clean.toAccountId,
+                categoryId = clean.categoryId,
+                amountSen = clean.amountSen,
+                toAmountSen = null,
+                feeSen = clean.feeSen,
+                note = clean.note,
+                mealTag = mealTagFor(clean),
+                updatedAt = LocalDateTime.now(clock),
+            ),
+        )
+        return true
+    }
+
+    /** Account of the newest entry of [type], to preselect in the add sheet; null if none. */
+    suspend fun lastAccountId(type: TransactionType): String? = dao.lastAccountId(type)
+
+    /** Up to [limit] transfer routes the owner uses most, for one-tap chips. */
+    suspend fun frequentTransfers(limit: Int = 3): List<TransferShortcut> =
+        frequentTransfers(
+            dao.recentOfType(TransactionType.TRANSFER, RECENT_TRANSFERS)
+                .mapNotNull { tx -> tx.toAccountId?.let { Triple(tx.accountId, it, tx.amountSen) } },
+            limit,
+        )
+
+    private suspend fun mealTagFor(draft: EntryDraft): MealTag? {
+        if (draft.type != TransactionType.EXPENSE) return null
+        val code = draft.categoryId?.let { database.categoryDao().byId(it)?.code } ?: return null
+        return if (code == FOOD_CODE || code.startsWith("$FOOD_CODE.")) MealTag.forTime(draft.occurredAt.toLocalTime()) else null
+    }
+
+    private companion object {
+        const val FOOD_CODE = "expense.food"
+
+        /** How many recent transfers [frequentTransfers] looks at. */
+        const val RECENT_TRANSFERS = 60
+    }
 
     /** @return true when a pending entry was confirmed. */
     suspend fun confirm(id: String): Boolean = dao.confirm(id, LocalDateTime.now(clock)) > 0

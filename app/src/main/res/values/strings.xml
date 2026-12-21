@@ -6,7 +6,6 @@
     <string name="tab_accounts">Accounts</string>
     <string name="tab_me">Me</string>
     <string name="action_add">Add transaction</string>
-    <string name="add_coming">Adding entries arrives in phase 1.</string>
     <string name="placeholder_ledger">Your ledger arrives in phase 1.</string>
     <string name="placeholder_stats">Monthly stats arrive in phase 1.</string>
     <string name="placeholder_accounts">Your account cards arrive in phase 1.</string>
@@ -56,4 +55,8 @@
     <string name="accounts_adjust_no_change">No change</string>
     <string name="accounts_currency_rm">RM</string>
     <string name="accounts_currency_sgd">S$</string>
+
+    <!-- Add entry (task 009). -->
+    <string name="add_msg_saved">Saved</string>
+    <string name="add_msg_updated">Entry updated</string>
 </resources>

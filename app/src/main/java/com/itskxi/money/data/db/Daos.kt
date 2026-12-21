@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.TransactionType
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDateTime
 
@@ -72,6 +73,23 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE deletedAt IS NULL")
     suspend fun allActive(): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE id = :id AND deletedAt IS NULL")
+    suspend fun byId(id: String): TransactionEntity?
+
+    /** Account of the newest entry of [type]; null when there is none. */
+    @Query(
+        "SELECT accountId FROM transactions WHERE deletedAt IS NULL AND type = :type " +
+            "ORDER BY occurredAt DESC, createdAt DESC LIMIT 1",
+    )
+    suspend fun lastAccountId(type: TransactionType): String?
+
+    /** Newest entries of [type], newest first. */
+    @Query(
+        "SELECT * FROM transactions WHERE deletedAt IS NULL AND type = :type " +
+            "ORDER BY occurredAt DESC, createdAt DESC LIMIT :limit",
+    )
+    suspend fun recentOfType(type: TransactionType, limit: Int): List<TransactionEntity>
 
     /** Every active entry, re-emitted whenever the table changes; for live balances. */
     @Query("SELECT * FROM transactions WHERE deletedAt IS NULL")

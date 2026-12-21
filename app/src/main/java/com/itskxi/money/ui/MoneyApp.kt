@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +44,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.itskxi.money.R
 import com.itskxi.money.ui.accounts.AccountsRoute
+import com.itskxi.money.ui.add.AddEntryRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -76,9 +78,13 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val addComing = stringResource(R.string.add_coming)
     val accountLedgerComing = stringResource(R.string.account_ledger_coming)
+    val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
+    // Non-null while the add sheet is open; a new number each time so the form starts clean.
+    var addSession by rememberSaveable { mutableStateOf<Int?>(null) }
+    var addCount by rememberSaveable { mutableIntStateOf(0) }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MoneyTheme.colors.bgCanvas,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -86,11 +92,13 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
             MoneyBottomBar(
                 selected = tab,
                 onSelect = { tab = it },
-                onAdd = { scope.launch { snackbar.showSnackbar(addComing) } },
+                onAdd = {
+                    addCount += 1
+                    addSession = addCount
+                },
             )
         },
     ) { padding ->
-        val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
         when (tab) {
             MainTab.Accounts -> AccountsRoute(
                 // The per-account ledger arrives with the Ledger screen (task 010).
@@ -104,6 +112,15 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                 modifier = Modifier.padding(padding),
             )
         }
+    }
+    addSession?.let { session ->
+        AddEntryRoute(
+            session = session,
+            entryId = null,
+            onClose = { addSession = null },
+            onMessage = showMessage,
+        )
+    }
     }
 }
 
