@@ -2,7 +2,7 @@ package com.itskxi.money.data.backup
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDateTime
@@ -61,7 +61,14 @@ class DriveBackup(
         if (!settings.driveConnected.value || !settings.autoBackup.value) return ScheduledBackupResult.Skipped
         val last = settings.lastBackupAt.value
         if (last != null && Duration.between(last, LocalDateTime.now(clock)) < MIN_GAP) return ScheduledBackupResult.Skipped
-        return when (val access = auth.authorize()) {
+        val access = try {
+            auth.authorize()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DriveAccess.Failed(e.message ?: e.javaClass.simpleName)
+        }
+        return when (access) {
             is DriveAccess.NeedsConsent -> {
                 settings.recordError(RECONNECT_MESSAGE)
                 ScheduledBackupResult.NeedsReconnect
@@ -73,8 +80,10 @@ class DriveBackup(
             is DriveAccess.Granted -> try {
                 backUp(access.token)
                 ScheduledBackupResult.Done
-            } catch (e: IOException) {
-                settings.recordError(e.message ?: "Backup failed")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                settings.recordError(e.message ?: e.javaClass.simpleName)
                 ScheduledBackupResult.RetryLater
             }
         }

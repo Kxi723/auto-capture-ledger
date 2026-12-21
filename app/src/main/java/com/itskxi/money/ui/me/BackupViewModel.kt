@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDateTime
@@ -179,7 +180,14 @@ class BackupViewModel(
         if (transient.value.busy != null) return
         setBusy(busy)
         viewModelScope.launch {
-            when (val access = auth.authorize()) {
+            val access = try {
+                auth.authorize()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DriveAccess.Failed(e.message ?: e.javaClass.simpleName)
+            }
+            when (access) {
                 is DriveAccess.Granted -> runWithToken(access.token, action)
                 is DriveAccess.NeedsConsent -> {
                     waitingForConsent = action
@@ -207,8 +215,11 @@ class BackupViewModel(
                 settings.recordError(null)
             } catch (e: InvalidBackupException) {
                 send(BackupMessage.NotABackup, e.message)
-            } catch (e: IOException) {
-                send(BackupMessage.Failed, e.message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Any other failure (bad Drive reply, Play services trouble) is reported, never a crash.
+                send(BackupMessage.Failed, e.message ?: e.javaClass.simpleName)
             } finally {
                 setBusy(null)
             }
@@ -223,8 +234,11 @@ class BackupViewModel(
                 action()
             } catch (e: InvalidBackupException) {
                 send(BackupMessage.NotABackup, e.message)
-            } catch (e: IOException) {
-                send(BackupMessage.Failed, e.message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Any other failure (bad Drive reply, Play services trouble) is reported, never a crash.
+                send(BackupMessage.Failed, e.message ?: e.javaClass.simpleName)
             } finally {
                 setBusy(null)
             }
