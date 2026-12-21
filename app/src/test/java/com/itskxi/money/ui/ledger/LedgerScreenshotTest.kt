@@ -1,0 +1,289 @@
+package com.itskxi.money.ui.ledger
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.itskxi.money.domain.EntrySource
+import com.itskxi.money.domain.TransactionStatus
+import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.ui.theme.MoneyTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDateTime
+import java.time.YearMonth
+
+/**
+ * Screenshot tests for the Ledger screen states (task 010).
+ * Record with: gradlew recordRoborazziDebug (images go to app/build/outputs/roborazzi).
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w384dp-h832dp-xxhdpi")
+class LedgerScreenshotTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun ledgerMonth() {
+        compose.setContent {
+            MoneyTheme {
+                LedgerScreen(
+                    state = sampleLedgerState(),
+                    actions = LedgerActions(),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-month.png")
+    }
+
+    @Test
+    fun ledgerPending() {
+        compose.setContent {
+            MoneyTheme {
+                LedgerScreen(
+                    state = sampleLedgerState(filter = LedgerFilter.Pending),
+                    actions = LedgerActions(),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-pending.png")
+    }
+
+    @Test
+    fun ledgerAccount() {
+        compose.setContent {
+            MoneyTheme {
+                LedgerScreen(
+                    state = sampleLedgerState(accountFilter = SampleEWallet),
+                    actions = LedgerActions(),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-account.png")
+    }
+
+    @Test
+    fun ledgerEmpty() {
+        compose.setContent {
+            MoneyTheme {
+                LedgerScreen(
+                    state = LedgerUiState(
+                        loading = false,
+                        month = YearMonth.of(2026, 11),
+                        isCurrentMonth = false,
+                        filter = LedgerFilter.All,
+                        accountFilter = null,
+                        summary = LedgerSummary(),
+                        pendingCount = 0,
+                        days = emptyList(),
+                        hideAmounts = false,
+                    ),
+                    actions = LedgerActions(),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-empty.png")
+    }
+
+    @Test
+    fun ledgerHidden() {
+        compose.setContent {
+            MoneyTheme {
+                LedgerScreen(
+                    state = sampleLedgerState(hideAmounts = true),
+                    actions = LedgerActions(),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-hidden.png")
+    }
+
+    @Test
+    fun ledgerDetail() {
+        // ModalBottomSheet renders in a separate Dialog window that onRoot() does not capture
+        // reliably in Robolectric, so we render EntryDetailContent directly on a surface.
+        compose.setContent {
+            MoneyTheme {
+                Surface(
+                    color = MoneyTheme.colors.bgSurface,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    EntryDetailContent(
+                        row = sampleRows().first { it.isPending },
+                        hideAmounts = false,
+                        onConfirm = {},
+                        onEdit = {},
+                        onDelete = {},
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-detail.png")
+    }
+}
+
+private val SampleSavings = LedgerAccountUi("acc-savings", "Savings", null, "MYR")
+private val SampleEWallet = LedgerAccountUi("acc-ewallet", "E-wallet", null, "MYR")
+private val SampleCash = LedgerAccountUi("acc-cash", "Cash", null, "MYR")
+
+private fun sampleLedgerState(
+    filter: LedgerFilter = LedgerFilter.All,
+    accountFilter: LedgerAccountUi? = null,
+    hideAmounts: Boolean = false,
+): LedgerUiState {
+    val scoped = sampleRows().filter { row ->
+        accountFilter == null || row.account.id == accountFilter.id || row.toAccount?.id == accountFilter.id
+    }
+    val shown = scoped.filter { filter.matches(it) }
+    return LedgerUiState(
+        loading = false,
+        month = YearMonth.of(2026, 12),
+        isCurrentMonth = true,
+        filter = filter,
+        accountFilter = accountFilter,
+        summary = summarize(scoped),
+        pendingCount = scoped.count { it.isPending },
+        days = groupByDay(shown, scoped),
+        hideAmounts = hideAmounts,
+    )
+}
+
+private fun sampleRows(): List<LedgerRowUi> = listOf(
+    LedgerRowUi(
+        id = "tx-pending-1",
+        type = TransactionType.EXPENSE,
+        status = TransactionStatus.PENDING,
+        source = EntrySource.NOTIFICATION,
+        occurredAt = LocalDateTime.of(2026, 12, 20, 15, 20),
+        amountSen = 950L,
+        feeSen = 0L,
+        categoryName = "Drinks",
+        parentCategoryName = "Food & Drinks",
+        categoryIconKey = "food",
+        note = "Iced latte",
+        account = SampleEWallet,
+        toAccount = null,
+    ),
+    LedgerRowUi(
+        id = "tx-exp-1",
+        type = TransactionType.EXPENSE,
+        status = TransactionStatus.CONFIRMED,
+        source = EntrySource.MANUAL,
+        occurredAt = LocalDateTime.of(2026, 12, 20, 13, 7),
+        amountSen = 1_320L,
+        feeSen = 0L,
+        categoryName = "Meals",
+        parentCategoryName = "Food & Drinks",
+        categoryIconKey = "food",
+        note = "Chicken rice",
+        account = SampleEWallet,
+        toAccount = null,
+    ),
+    LedgerRowUi(
+        id = "tx-exp-2",
+        type = TransactionType.EXPENSE,
+        status = TransactionStatus.CONFIRMED,
+        source = EntrySource.MANUAL,
+        occurredAt = LocalDateTime.of(2026, 12, 20, 11, 40),
+        amountSen = 400L,
+        feeSen = 0L,
+        categoryName = "Parking",
+        parentCategoryName = "Transport",
+        categoryIconKey = "transport",
+        note = "Mall basement",
+        account = SampleEWallet,
+        toAccount = null,
+    ),
+    LedgerRowUi(
+        id = "tx-exp-3",
+        type = TransactionType.EXPENSE,
+        status = TransactionStatus.CONFIRMED,
+        source = EntrySource.MANUAL,
+        occurredAt = LocalDateTime.of(2026, 12, 20, 9, 15),
+        amountSen = 650L,
+        feeSen = 0L,
+        categoryName = "Snacks & Desserts",
+        parentCategoryName = "Food & Drinks",
+        categoryIconKey = "food",
+        note = null,
+        account = SampleEWallet,
+        toAccount = null,
+    ),
+    LedgerRowUi(
+        id = "tx-transfer-1",
+        type = TransactionType.TRANSFER,
+        status = TransactionStatus.CONFIRMED,
+        source = EntrySource.MANUAL,
+        occurredAt = LocalDateTime.of(2026, 12, 19, 18, 30),
+        amountSen = 5_000L,
+        feeSen = 0L,
+        categoryName = null,
+        parentCategoryName = null,
+        categoryIconKey = null,
+        note = null,
+        account = SampleSavings,
+        toAccount = SampleEWallet,
+    ),
+    LedgerRowUi(
+        id = "tx-income-1",
+        type = TransactionType.INCOME,
+        status = TransactionStatus.CONFIRMED,
+        source = EntrySource.MANUAL,
+        occurredAt = LocalDateTime.of(2026, 12, 19, 10, 0),
+        amountSen = 500_000L,
+        feeSen = 0L,
+        categoryName = "Salary",
+        parentCategoryName = null,
+        categoryIconKey = "salary",
+        note = "December payroll",
+        account = SampleSavings,
+        toAccount = null,
+    ),
+    LedgerRowUi(
+        id = "tx-exp-4",
+        type = TransactionType.EXPENSE,
+        status = TransactionStatus.CONFIRMED,
+        source = EntrySource.MANUAL,
+        occurredAt = LocalDateTime.of(2026, 12, 18, 19, 25),
+        amountSen = 2_450L,
+        feeSen = 0L,
+        categoryName = "Groceries",
+        parentCategoryName = "Food & Drinks",
+        categoryIconKey = "food",
+        note = "Fresh fruit and milk",
+        account = SampleCash,
+        toAccount = null,
+    ),
+    LedgerRowUi(
+        id = "tx-adjust-1",
+        type = TransactionType.ADJUST_UP,
+        status = TransactionStatus.CONFIRMED,
+        source = EntrySource.MANUAL,
+        occurredAt = LocalDateTime.of(2026, 12, 18, 12, 10),
+        amountSen = 1_200L,
+        feeSen = 0L,
+        categoryName = null,
+        parentCategoryName = null,
+        categoryIconKey = null,
+        note = "Cash recount",
+        account = SampleCash,
+        toAccount = null,
+    ),
+)
