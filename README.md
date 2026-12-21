@@ -30,7 +30,7 @@ Kotlin、Jetpack Compose、Material 3；Android Gradle Plugin 9.5、Gradle 9.6.1
 
 ## 编译
 
-需要 Android Studio 2026.2.3 或更新版本（自带 JDK）。用 Android Studio 打开本文件夹即可；命令行编译：
+需要 Android Studio 2026.2.3 或更新版本（自带 JDK）。Android SDK 放在 `C:\Tool\android-sdk`，由 `local.properties`（不进 git）里的 `sdk.dir` 指定。用 Android Studio 打开本文件夹即可；命令行编译：
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
@@ -38,6 +38,15 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 ```
 
 测试版 APK 输出在 `app/build/outputs/apk/debug/`。测试版的包名带 `.dev` 后缀、名称是「Money Dev」（正式名称未定），可以和正式版同时装在手机上，互不影响数据。
+
+装到手机（S24 已配对过，只要在开发者选项里打开「无线调试」，手机和电脑连同一个 Wi‑Fi）：
+
+```powershell
+$adb = 'C:\Tool\android-sdk\platform-tools\adb.exe'
+& $adb devices
+& $adb install -r app\build\outputs\apk\debug\app-debug.apk
+& $adb shell am start -n com.itskxi.money.dev/com.itskxi.money.MainActivity
+```
 
 界面截图测试（不需要手机，图片输出到 `app/build/outputs/roborazzi/`）：
 
