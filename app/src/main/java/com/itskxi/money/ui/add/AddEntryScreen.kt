@@ -3,6 +3,10 @@ package com.itskxi.money.ui.add
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -32,6 +36,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -54,6 +59,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -70,23 +76,35 @@ import com.itskxi.money.R
 import com.itskxi.money.domain.ADD_SHEET_TYPES
 import com.itskxi.money.domain.AmountKeypad
 import com.itskxi.money.domain.EntryProblem
+import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.domain.rateText
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneyTheme
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val ScreenHorizontalPadding = 14.dp
 private val HeaderButtonSize = 48.dp
 private val CloseIconSize = 20.dp
 private val TypeTabMinHeight = 34.dp
 private val AmountCardCornerRadius = 16.dp
+private val CurrencyPillHeight = 34.dp
+private val CurrencyTouchMinSize = 44.dp
+private val CurrencyIconSize = 13.dp
+private val RateEditIconSize = 12.dp
+private val RateRowMinHeight = 32.dp
 private val MetaPillMinHeight = 32.dp
 private val MetaIconSize = 14.dp
 private val NoteInputHeight = 40.dp
 private val NoteInputCornerRadius = 12.dp
 private const val TabularNumbers = "tnum"
+private val RateDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
 private enum class AccountPickerMode {
     Primary,
@@ -120,6 +138,7 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
     var accountPickerMode by remember { mutableStateOf<AccountPickerMode?>(null) }
     var showDateTimePicker by remember { mutableStateOf(false) }
     var showFeeDialog by remember { mutableStateOf(false) }
+    var showRateDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(closing, visibleState.isIdle, visibleState.currentState) {
         if (closing && visibleState.isIdle && !visibleState.currentState) {
@@ -186,8 +205,21 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                 } else {
                     AmountPanel(
                         amountSen = state.amountSen,
+                        currency = state.currency,
                         keypadText = state.keypadText,
                         showSum = state.showSum,
+                        usesRate = state.usesRate,
+                        converted = state.converted,
+                        rateMicros = state.rateMicros,
+                        rateDate = state.rateDate,
+                        onToggleCurrency = {
+                            focusManager.clearFocus()
+                            actions.onToggleCurrency()
+                        },
+                        onEditRate = {
+                            focusManager.clearFocus()
+                            showRateDialog = true
+                        },
                     )
 
                     if (showProblemHint && problemText != null) {
@@ -267,6 +299,7 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                             MetaRow(
                                 type = state.type,
                                 accountName = state.accountId?.let { accountNames[it] },
+                                accountCurrency = state.accountCurrency,
                                 occurredAt = state.occurredAt,
                                 feeSen = state.feeSen,
                                 onPickAccount = {
@@ -349,11 +382,28 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
     if (showFeeDialog) {
         TransferFeeDialog(
             currentFeeSen = state.feeSen,
+            currency = state.accountCurrency,
             onConfirm = { feeSen ->
                 actions.onSetFee(feeSen)
                 showFeeDialog = false
             },
             onDismiss = { showFeeDialog = false },
+        )
+    }
+
+    if (showRateDialog) {
+        ExchangeRateDialog(
+            currentRateMicros = state.rateMicros,
+            rateDate = state.rateDate,
+            onConfirm = { rateMicros ->
+                actions.onSetRate(rateMicros)
+                showRateDialog = false
+            },
+            onUseToday = {
+                actions.onSetRate(null)
+                showRateDialog = false
+            },
+            onDismiss = { showRateDialog = false },
         )
     }
 }
@@ -450,8 +500,15 @@ private fun AddHeader(
 @Composable
 private fun AmountPanel(
     amountSen: Long,
+    currency: String,
     keypadText: String,
     showSum: Boolean,
+    usesRate: Boolean,
+    converted: ConvertedAmountUi?,
+    rateMicros: Long?,
+    rateDate: LocalDate?,
+    onToggleCurrency: () -> Unit,
+    onEditRate: () -> Unit,
 ) {
     val colors = MoneyTheme.colors
     val cardShape = RoundedCornerShape(AmountCardCornerRadius)
@@ -464,28 +521,246 @@ private fun AmountPanel(
             .clip(cardShape)
             .background(colors.bgSurface)
             .border(1.dp, colors.borderHairline, cardShape)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 14.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
     ) {
-        Text(
-            text = formatMoney(amountSen),
-            style = MoneyTheme.type.assetsAmount.copy(
-                fontSize = 26.sp,
-                letterSpacing = (-0.02).em,
-                lineHeight = 30.sp,
-            ),
-            color = amountColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (showSum) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = AmountKeypad.display(keypadText),
-                style = MoneyTheme.type.rowMeta.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                color = colors.inkMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 5.dp),
+            ) {
+                Text(
+                    text = formatMoney(amountSen, currency),
+                    style = MoneyTheme.type.assetsAmount.copy(
+                        fontSize = 26.sp,
+                        letterSpacing = (-0.02).em,
+                        lineHeight = 30.sp,
+                    ),
+                    color = amountColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (showSum) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = AmountKeypad.display(keypadText),
+                        style = MoneyTheme.type.rowMeta.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                        color = colors.inkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            CurrencyTogglePill(
+                currency = currency,
+                onClick = onToggleCurrency,
             )
+        }
+
+        AnimatedVisibility(
+            visible = usesRate,
+            enter = expandVertically(
+                animationSpec = tween(
+                    durationMillis = MoneyMotion.FAST_MILLIS,
+                    easing = MoneyMotion.Standard,
+                ),
+            ) + fadeIn(animationSpec = tween(durationMillis = MoneyMotion.FAST_MILLIS)),
+            exit = shrinkVertically(
+                animationSpec = tween(
+                    durationMillis = MoneyMotion.FAST_MILLIS,
+                    easing = MoneyMotion.Standard,
+                ),
+            ) + fadeOut(animationSpec = tween(durationMillis = MoneyMotion.FAST_MILLIS)),
+        ) {
+            RateInfoRow(
+                converted = converted,
+                rateMicros = rateMicros,
+                rateDate = rateDate,
+                onEditRate = onEditRate,
+                modifier = Modifier.padding(end = 5.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Pill button on the right of the amount card that toggles between MYR and SGD while preserving
+ * a minimum 44dp touch target around the 34dp visual pill.
+ *
+ * @param currency currently active currency code ("MYR" or "SGD").
+ * @param onClick toggles the active input currency.
+ */
+@Composable
+private fun CurrencyTogglePill(
+    currency: String,
+    onClick: () -> Unit,
+) {
+    val colors = MoneyTheme.colors
+    val isSgd = currency == SGD
+    val currentCode = stringResource(
+        if (isSgd) R.string.add_currency_code_sgd else R.string.add_currency_code_myr,
+    )
+    val otherCode = stringResource(
+        if (isSgd) R.string.add_currency_code_myr else R.string.add_currency_code_sgd,
+    )
+    val description = stringResource(R.string.add_currency_toggle_cd, currentCode, otherCode)
+    val background = if (isSgd) colors.bgAccentSoft else colors.bgSubtle
+    val contentColor = if (isSgd) colors.accentInk else colors.inkSecondary
+
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = CurrencyTouchMinSize, minHeight = CurrencyTouchMinSize)
+            .clip(CircleShape)
+            .semantics { contentDescription = description }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(CurrencyPillHeight)
+                .clip(CircleShape)
+                .background(background)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = currentCode,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Icon(
+                imageVector = MoneyIcons.Transfer,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(CurrencyIconSize),
+            )
+        }
+    }
+}
+
+/**
+ * Conversion and exchange-rate footer row inside [AmountPanel], shown whenever Singapore dollars
+ * are involved in the current entry.
+ *
+ * @param converted converted amount in the opposite currency, or null when zero or rate is missing.
+ * @param rateMicros active exchange rate in micros, or null when no rate is available yet.
+ * @param rateDate date of the downloaded rate, or null when the rate was entered manually.
+ * @param onEditRate opens the exchange-rate dialog.
+ */
+@Composable
+private fun RateInfoRow(
+    converted: ConvertedAmountUi?,
+    rateMicros: Long?,
+    rateDate: LocalDate?,
+    onEditRate: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MoneyTheme.colors
+    val editRateLabel = stringResource(R.string.add_rate_edit_cd)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        HorizontalDivider(
+            modifier = Modifier.padding(top = 3.dp, bottom = 2.dp),
+            thickness = 1.dp,
+            color = colors.borderHairline,
+        )
+        if (rateMicros != null) {
+            val formattedRate = rateText(rateMicros)
+            val rateLabel = if (rateDate != null) {
+                stringResource(
+                    R.string.add_rate_value_with_date,
+                    formattedRate,
+                    rateDate.format(RateDateFormatter),
+                )
+            } else {
+                stringResource(R.string.add_rate_value, formattedRate)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = RateRowMinHeight),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (converted != null) {
+                        Text(
+                            text = stringResource(
+                                R.string.add_rate_approx,
+                                formatMoney(converted.sen, converted.currency),
+                            ),
+                            style = MoneyTheme.type.rowMeta.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = colors.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = RateRowMinHeight)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = editRateLabel,
+                            onClick = onEditRate,
+                        )
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = rateLabel,
+                        style = MoneyTheme.type.rowMeta.copy(
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = colors.accentInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        imageVector = MoneyIcons.Edit,
+                        contentDescription = null,
+                        tint = colors.accentInk,
+                        modifier = Modifier.size(RateEditIconSize),
+                    )
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = RateRowMinHeight)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClick = onEditRate)
+                    .padding(vertical = 4.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = stringResource(R.string.add_rate_set),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.accentInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -495,6 +770,7 @@ private fun AmountPanel(
 private fun MetaRow(
     type: TransactionType,
     accountName: String?,
+    accountCurrency: String,
     occurredAt: LocalDateTime,
     feeSen: Long,
     onPickAccount: () -> Unit,
@@ -525,7 +801,7 @@ private fun MetaRow(
 
         if (type == TransactionType.TRANSFER) {
             val feeText = if (feeSen > 0L) {
-                stringResource(R.string.add_fee_value, formatMoney(feeSen))
+                stringResource(R.string.add_fee_value, formatMoney(feeSen, accountCurrency))
             } else {
                 stringResource(R.string.add_fee_add)
             }
@@ -650,6 +926,7 @@ private fun firstProblemMessage(problems: Set<EntryProblem>): String? = when {
     EntryProblem.AccountMissing in problems -> stringResource(R.string.add_problem_account)
     EntryProblem.ToAccountMissing in problems -> stringResource(R.string.add_problem_to_account)
     EntryProblem.SameAccount in problems -> stringResource(R.string.add_problem_same_account)
+    EntryProblem.RateMissing in problems -> stringResource(R.string.add_problem_rate)
     else -> null
 }
 
@@ -725,6 +1002,45 @@ private fun AddEntryTransferPreview() {
                     TransferShortcutUi("acc-1", "Savings", "acc-2", "E-wallet", 5_000L),
                     TransferShortcutUi("acc-2", "E-wallet", "acc-3", "Cash", 2_000L),
                 ),
+                problems = emptySet(),
+            ),
+            actions = AddEntryActions(),
+        )
+    }
+}
+
+@Preview(widthDp = 384, heightDp = 832, showBackground = true)
+@Composable
+private fun AddEntrySgdPreview() {
+    MoneyTheme {
+        AddEntryScreen(
+            state = AddEntryUiState(
+                loading = false,
+                type = TransactionType.EXPENSE,
+                keypadText = "12",
+                amountSen = 1_200L,
+                showSum = false,
+                categories = listOf(
+                    CategoryOption("expense.food", "Food & Drinks", "food"),
+                    CategoryOption("expense.transport", "Transport", "transport"),
+                    CategoryOption("expense.shopping", "Shopping", "shopping"),
+                    CategoryOption("expense.other", "Other", "other"),
+                ),
+                selectedTopCategoryId = "expense.food",
+                selectedCategoryId = "expense.food",
+                accounts = listOf(
+                    AccountOption("acc-1", "Savings", MYR),
+                    AccountOption("acc-2", "E-wallet", MYR),
+                    AccountOption("acc-3", "SGD Cash", SGD),
+                ),
+                accountId = "acc-2",
+                occurredAt = LocalDateTime.of(2026, 12, 19, 13, 7),
+                currency = SGD,
+                converted = ConvertedAmountUi(sen = 3_851L, currency = MYR),
+                usesRate = true,
+                rateMicros = 3_209_100L,
+                rateDate = LocalDate.of(2026, 12, 18),
+                accountCurrency = MYR,
                 problems = emptySet(),
             ),
             actions = AddEntryActions(),

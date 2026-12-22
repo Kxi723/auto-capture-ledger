@@ -1,12 +1,21 @@
 package com.itskxi.money.ui.add
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.DefaultCategories
 import com.itskxi.money.domain.EntryProblem
+import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.theme.MoneyTheme
 import org.junit.Rule
@@ -179,6 +188,100 @@ class AddEntryScreenshotTest {
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/add-no-accounts.png")
+    }
+
+    @Test
+    fun addSgd() {
+        compose.setContent {
+            MoneyTheme {
+                AddEntryScreen(
+                    state = AddEntryUiState(
+                        loading = false,
+                        type = TransactionType.EXPENSE,
+                        keypadText = "12",
+                        amountSen = 1_200L,
+                        showSum = false,
+                        categories = sampleCategories(CategoryKind.EXPENSE),
+                        selectedTopCategoryId = "expense.food",
+                        selectedCategoryId = "expense.food.meals",
+                        accounts = sampleAccounts(),
+                        accountId = "acc-ewallet",
+                        occurredAt = LocalDateTime.of(LocalDate.now(), LocalTime.of(13, 7)),
+                        note = "Laksa at Maxwell",
+                        currency = SGD,
+                        converted = ConvertedAmountUi(sen = 3_851L, currency = MYR),
+                        usesRate = true,
+                        rateMicros = 3_209_100L,
+                        rateDate = LocalDate.of(2026, 12, 18),
+                        accountCurrency = MYR,
+                        problems = emptySet(),
+                    ),
+                    actions = AddEntryActions(),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/add-sgd.png")
+    }
+
+    @Test
+    fun addSgdNoRate() {
+        compose.setContent {
+            MoneyTheme {
+                AddEntryScreen(
+                    state = AddEntryUiState(
+                        loading = false,
+                        type = TransactionType.EXPENSE,
+                        keypadText = "12",
+                        amountSen = 1_200L,
+                        showSum = false,
+                        categories = sampleCategories(CategoryKind.EXPENSE),
+                        selectedTopCategoryId = "expense.food",
+                        selectedCategoryId = "expense.food.meals",
+                        accounts = sampleAccounts(),
+                        accountId = "acc-ewallet",
+                        occurredAt = LocalDateTime.of(LocalDate.now(), LocalTime.of(13, 7)),
+                        currency = SGD,
+                        converted = null,
+                        usesRate = true,
+                        rateMicros = null,
+                        rateDate = null,
+                        accountCurrency = MYR,
+                        problems = setOf(EntryProblem.RateMissing),
+                    ),
+                    actions = AddEntryActions(),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/add-sgd-no-rate.png")
+    }
+
+    @Test
+    fun addRateDialog() {
+        // Dialog renders in a separate window that onRoot() does not capture reliably in
+        // Robolectric, so we render ExchangeRateDialogContent directly on a stage surface.
+        compose.setContent {
+            MoneyTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MoneyTheme.colors.bgStage)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExchangeRateDialogContent(
+                        currentRateMicros = 3_209_100L,
+                        rateDate = null,
+                        onConfirm = {},
+                        onUseToday = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/add-rate-dialog.png")
     }
 }
 

@@ -205,7 +205,7 @@ private fun TransferShortcutChip(
         R.string.add_transfer_shortcut,
         shortcut.fromName,
         shortcut.toName,
-        formatMoney(shortcut.amountSen),
+        formatMoney(shortcut.amountSen, shortcut.currency),
     )
 
     Box(

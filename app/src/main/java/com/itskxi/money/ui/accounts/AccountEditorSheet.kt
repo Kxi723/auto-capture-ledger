@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -58,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +69,8 @@ import com.itskxi.money.domain.ACCOUNT_NAME_MAX
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountProblem
 import com.itskxi.money.domain.AccountType
+import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.parseAmountSen
 import com.itskxi.money.domain.problems
 import com.itskxi.money.ui.icons.MoneyIcons
@@ -78,6 +83,7 @@ private val SwatchWidth = 48.dp
 private val SwatchHeight = 34.dp
 private val SwatchCornerRadius = 9.dp
 private val SwatchRingCornerRadius = 11.dp
+private val CurrencySegmentMinHeight = 40.dp
 private val SaveButtonHeight = 48.dp
 private const val PreviewCardWidthFraction = 0.60f
 
@@ -178,6 +184,7 @@ fun AccountEditorContent(
 
     var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
     var nameTouched by remember(existing?.id) { mutableStateOf(false) }
+    var currency by remember(existing?.id) { mutableStateOf(existing?.currency ?: MYR) }
     var pickedCoverUri by remember(existing?.id) { mutableStateOf<Uri?>(null) }
     var openingText by remember(existing?.id) { mutableStateOf("") }
     var includeInTotal by remember(existing?.id) { mutableStateOf(existing?.includeInTotal ?: true) }
@@ -200,6 +207,7 @@ fun AccountEditorContent(
         skinKey = DefaultCardSkin.key,
         last4 = null,
         includeInTotal = includeInTotal,
+        currency = existing?.currency ?: currency,
     )
     val draftProblems = draft.problems()
     val openingSen: Long? = when {
@@ -269,6 +277,13 @@ fun AccountEditorContent(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        if (!isEdit) {
+            AccountCurrencyToggle(
+                selectedCurrency = currency,
+                onSelect = { currency = it },
+            )
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             EditorSectionLabel(stringResource(R.string.accounts_editor_photo_label))
             Row(
@@ -291,11 +306,14 @@ fun AccountEditorContent(
         }
 
         if (!isEdit) {
+            val currencyPrefix = stringResource(
+                if (currency == SGD) R.string.accounts_currency_sgd else R.string.accounts_currency_rm,
+            )
             OutlinedTextField(
                 value = openingText,
                 onValueChange = { openingText = it },
                 label = { Text(stringResource(R.string.accounts_editor_opening_label)) },
-                prefix = { Text(stringResource(R.string.accounts_currency_rm)) },
+                prefix = { Text(currencyPrefix) },
                 singleLine = true,
                 isError = showOpeningError,
                 supportingText = {
@@ -429,6 +447,72 @@ fun AccountEditorContent(
                 }
             },
         )
+    }
+}
+
+/**
+ * Two-segment toggle for picking a new account's currency (MYR or SGD), matching the segmented
+ * controls used in the app's bottom-sheet forms.
+ *
+ * @param selectedCurrency currently selected currency code ("MYR" or "SGD").
+ * @param onSelect called with the tapped currency code.
+ */
+@Composable
+private fun AccountCurrencyToggle(
+    selectedCurrency: String,
+    onSelect: (String) -> Unit,
+) {
+    val colors = MoneyTheme.colors
+    val containerShape = RoundedCornerShape(MoneyRadius.Tile)
+    val options = listOf(
+        MYR to stringResource(R.string.accounts_editor_currency_myr),
+        SGD to stringResource(R.string.accounts_editor_currency_sgd),
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(containerShape)
+            .background(colors.bgSubtle)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEach { (code, label) ->
+            val active = code == selectedCurrency
+            val pillShape = RoundedCornerShape(10.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = CurrencySegmentMinHeight)
+                    .then(
+                        if (active) {
+                            Modifier.shadow(
+                                elevation = 1.dp,
+                                shape = pillShape,
+                                ambientColor = colors.inkPrimary.copy(alpha = 0.08f),
+                                spotColor = colors.inkPrimary.copy(alpha = 0.08f),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(pillShape)
+                    .background(if (active) colors.bgSurface else colors.bgSubtle)
+                    .semantics { selected = active }
+                    .clickable(role = Role.Tab) { onSelect(code) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 13.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (active) colors.accentInk else colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

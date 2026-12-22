@@ -4,13 +4,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -21,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -44,10 +50,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.itskxi.money.R
+import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.amountInputText
 import com.itskxi.money.domain.parseAmountSen
+import com.itskxi.money.domain.parseRateMicros
+import com.itskxi.money.domain.rateText
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -152,15 +164,30 @@ fun AccountPickerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = account.name,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isSelected) colors.accentInk else colors.inkPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Row(
                             modifier = Modifier.weight(1f),
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = account.name,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSelected) colors.accentInk else colors.inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (account.currency == SGD) {
+                                Text(
+                                    text = stringResource(R.string.add_currency_code_sgd),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.inkMuted,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                         if (isSelected) {
                             Icon(
                                 imageVector = MoneyIcons.Check,
@@ -311,18 +338,20 @@ fun EntryDateTimePicker(
 }
 
 /**
- * Dialog for entering a transfer fee in RM. Blank input is accepted as zero sen; invalid or
- * negative values show an inline error and disable saving.
+ * Dialog for entering a transfer fee in the paying account's currency. Blank input is accepted as
+ * zero sen; invalid or negative values show an inline error and disable saving.
  *
- * @param currentFeeSen current fee in sen (0 opens with an empty field).
- * @param onConfirm called with the validated non-negative fee in sen.
+ * @param currentFeeSen current fee in minor units (0 opens with an empty field).
+ * @param onConfirm called with the validated non-negative fee in minor units.
  * @param onDismiss closes the dialog without changing the fee.
+ * @param currency currency code of the paying account ("MYR" or "SGD"); controls the prefix.
  */
 @Composable
 fun TransferFeeDialog(
     currentFeeSen: Long,
     onConfirm: (Long) -> Unit,
     onDismiss: () -> Unit,
+    currency: String = MYR,
 ) {
     val colors = MoneyTheme.colors
     var inputText by remember(currentFeeSen) {
@@ -335,6 +364,9 @@ fun TransferFeeDialog(
     }
     val isValid = parsedSen != null
     val isError = inputText.isNotBlank() && !isValid
+    val currencyPrefix = stringResource(
+        if (currency == SGD) R.string.add_currency_sgd else R.string.add_currency_rm,
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -350,7 +382,7 @@ fun TransferFeeDialog(
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
-                prefix = { Text(stringResource(R.string.add_currency_rm)) },
+                prefix = { Text(currencyPrefix) },
                 singleLine = true,
                 isError = isError,
                 supportingText = if (isError) {
@@ -394,6 +426,151 @@ fun TransferFeeDialog(
     )
 }
 
+/**
+ * Dialog for entering a custom MYR-per-SGD exchange rate for the current entry, or reverting to
+ * the latest downloaded rate when a custom rate is active.
+ *
+ * @param currentRateMicros current rate in micros to prefill, or null when no rate is set yet.
+ * @param rateDate date of the downloaded rate, or null when using a manually entered rate.
+ * @param onConfirm called with the validated rate in micros from [parseRateMicros].
+ * @param onUseToday reverts to the downloaded rate (passes null to the ViewModel).
+ * @param onDismiss closes the dialog without changing the rate.
+ */
+@Composable
+fun ExchangeRateDialog(
+    currentRateMicros: Long?,
+    rateDate: LocalDate?,
+    onConfirm: (Long) -> Unit,
+    onUseToday: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        ExchangeRateDialogContent(
+            currentRateMicros = currentRateMicros,
+            rateDate = rateDate,
+            onConfirm = onConfirm,
+            onUseToday = onUseToday,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/**
+ * Card body of [ExchangeRateDialog], exposed directly so previews and screenshot tests can render
+ * it without a separate dialog window.
+ *
+ * @param currentRateMicros current rate in micros to prefill, or null when unset.
+ * @param rateDate date of the downloaded rate; when null and [currentRateMicros] is non-null,
+ *   offers the "Use today's rate" button.
+ * @param onConfirm called with the validated rate in micros.
+ * @param onUseToday called when "Use today's rate" is tapped.
+ * @param onDismiss called when Cancel is tapped.
+ */
+@Composable
+fun ExchangeRateDialogContent(
+    currentRateMicros: Long?,
+    rateDate: LocalDate?,
+    onConfirm: (Long) -> Unit,
+    onUseToday: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MoneyTheme.colors
+    var inputText by remember(currentRateMicros) {
+        mutableStateOf(currentRateMicros?.let(::rateText).orEmpty())
+    }
+    val parsedRate = parseRateMicros(inputText)
+    val isValid = parsedRate != null
+    val isError = inputText.isNotBlank() && !isValid
+    val showUseToday = rateDate == null && currentRateMicros != null
+
+    Surface(
+        shape = RoundedCornerShape(MoneyRadius.Hero),
+        color = colors.bgSurface,
+        shadowElevation = 6.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.add_rate_dialog_title),
+                style = MoneyTheme.type.pageTitle,
+                color = colors.inkPrimary,
+            )
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(
+                value = inputText,
+                onValueChange = { inputText = it },
+                prefix = {
+                    Text(
+                        text = stringResource(R.string.add_rate_prefix),
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                },
+                singleLine = true,
+                isError = isError,
+                textStyle = MoneyTheme.type.rowAmount.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.inkPrimary,
+                ),
+                supportingText = if (!isValid) {
+                    {
+                        Text(
+                            text = stringResource(R.string.add_rate_error),
+                            color = if (isError) colors.swipeDelete else colors.inkMuted,
+                        )
+                    }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (showUseToday) {
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = onUseToday,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.add_rate_use_today),
+                        color = colors.accentInk,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            Spacer(Modifier.height(if (showUseToday) 8.dp else 16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.add_dialog_cancel),
+                        color = colors.inkSecondary,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    onClick = { parsedRate?.let(onConfirm) },
+                    enabled = isValid,
+                ) {
+                    Text(
+                        text = stringResource(R.string.add_dialog_save),
+                        color = if (isValid) colors.accent else colors.inkMuted,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 private fun TransferFeeDialogPreview() {
@@ -403,5 +580,21 @@ private fun TransferFeeDialogPreview() {
             onConfirm = {},
             onDismiss = {},
         )
+    }
+}
+
+@Preview(widthDp = 360, showBackground = true)
+@Composable
+private fun ExchangeRateDialogPreview() {
+    MoneyTheme {
+        Box(modifier = Modifier.padding(16.dp)) {
+            ExchangeRateDialogContent(
+                currentRateMicros = 3_209_100L,
+                rateDate = null,
+                onConfirm = {},
+                onUseToday = {},
+                onDismiss = {},
+            )
+        }
     }
 }

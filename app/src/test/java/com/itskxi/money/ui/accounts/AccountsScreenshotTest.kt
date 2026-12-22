@@ -6,7 +6,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -138,6 +140,28 @@ class AccountsScreenshotTest {
             }
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts-editor-edit.png")
+    }
+
+    @Test
+    fun accountsEditorSgd() {
+        compose.setContent {
+            MoneyTheme {
+                Surface(color = MoneyTheme.colors.bgSurface, modifier = Modifier.fillMaxSize()) {
+                    AccountEditorContent(
+                        existing = null,
+                        onCreate = { _, _, _ -> },
+                        onUpdate = { _, _ -> },
+                        onArchive = {},
+                        onChangeCover = { _, _ -> },
+                        onRemoveCover = {},
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("SGD (S$)").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts-editor-sgd.png")
     }
 }
 

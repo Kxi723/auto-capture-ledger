@@ -50,6 +50,8 @@
     <string name="accounts_adjust_no_change">No change</string>
     <string name="accounts_currency_rm">RM</string>
     <string name="accounts_currency_sgd">S$</string>
+    <string name="accounts_editor_currency_myr">MYR (RM)</string>
+    <string name="accounts_editor_currency_sgd">SGD (S$)</string>
 
     <!-- Add entry (task 009). -->
     <string name="add_msg_saved">Saved</string>
@@ -91,6 +93,20 @@
     <string name="add_problem_account">Pick an account</string>
     <string name="add_problem_to_account">Pick where the money goes</string>
     <string name="add_problem_same_account">From and To must be different accounts</string>
+    <string name="add_currency_sgd">S$</string>
+    <string name="add_currency_code_myr">MYR</string>
+    <string name="add_currency_code_sgd">SGD</string>
+    <string name="add_currency_toggle_cd">Currency %1$s, tap for %2$s</string>
+    <string name="add_rate_approx">≈ %1$s</string>
+    <string name="add_rate_value">1 SGD = RM %1$s</string>
+    <string name="add_rate_value_with_date">1 SGD = RM %1$s · %2$s</string>
+    <string name="add_rate_set">Set the exchange rate</string>
+    <string name="add_rate_edit_cd">Edit exchange rate</string>
+    <string name="add_rate_dialog_title">Exchange rate</string>
+    <string name="add_rate_prefix">1 SGD = RM</string>
+    <string name="add_rate_error">Enter a rate between 1 and 10</string>
+    <string name="add_rate_use_today">Use today\'s rate</string>
+    <string name="add_problem_rate">Set the exchange rate first</string>
 
     <!-- Ledger (task 010). -->
     <string name="action_undo">Undo</string>
@@ -167,6 +183,10 @@
     <string name="ledger_cal_day_spent">%1$s, spent %2$s</string>
     <string name="ledger_cal_day_no_spending">%1$s, no spending</string>
     <string name="ledger_cal_day_pending">%1$s, pending</string>
+    <string name="ledger_detail_original">Original</string>
+    <string name="ledger_detail_received">Received</string>
+    <string name="ledger_detail_rate">Rate</string>
+    <string name="ledger_detail_rate_value">1 SGD = RM %1$s</string>
 
     <!-- Me and backup (task 011). -->
     <string name="me_title">Me</string>
@@ -198,8 +218,8 @@
 
     <string name="me_recurring">Recurring entries</string>
     <string name="me_singapore">Singapore mode</string>
-    <string name="me_singapore_rate">New entries start in S$. 1 SGD = RM %1$s (%2$s)</string>
-    <string name="me_singapore_no_rate">New entries start in S$. The rate loads when you are online.</string>
+    <string name="me_singapore_rate">New entries start in S$\n1 SGD = RM %1$s · %2$s</string>
+    <string name="me_singapore_no_rate">New entries start in S$\nThe rate loads when you are online</string>
 
     <!-- Import from Money Manager (task 012). -->
     <string name="import_title">Import from Money Manager</string>

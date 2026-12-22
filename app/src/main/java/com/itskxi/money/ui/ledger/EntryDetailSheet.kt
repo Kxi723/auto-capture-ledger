@@ -44,8 +44,11 @@ import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.domain.ADD_SHEET_TYPES
 import com.itskxi.money.domain.EntrySource
+import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.domain.rateText
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
@@ -146,6 +149,37 @@ fun EntryDetailContent(
             }
         } else {
             add(DetailField(label = stringResource(R.string.ledger_detail_account), value = row.account.name))
+        }
+        val originalCurrency = row.originalCurrency
+        val originalAmount = row.originalAmountMinor
+        if (originalCurrency != null && originalAmount != null) {
+            add(
+                DetailField(
+                    label = stringResource(R.string.ledger_detail_original),
+                    value = formatMoney(originalAmount, originalCurrency, hide = hideAmounts),
+                    tabular = true,
+                ),
+            )
+        }
+        val toAmountSen = row.toAmountSen
+        if (toAmountSen != null) {
+            add(
+                DetailField(
+                    label = stringResource(R.string.ledger_detail_received),
+                    value = formatMoney(toAmountSen, row.toAccount?.currency ?: MYR, hide = hideAmounts),
+                    tabular = true,
+                ),
+            )
+        }
+        val fxRateMicros = row.fxRateMicros
+        if (fxRateMicros != null) {
+            add(
+                DetailField(
+                    label = stringResource(R.string.ledger_detail_rate),
+                    value = stringResource(R.string.ledger_detail_rate_value, rateText(fxRateMicros)),
+                    tabular = true,
+                ),
+            )
         }
         add(
             DetailField(
@@ -461,6 +495,40 @@ private fun EntryDetailTransferPreview() {
                     note = "Monthly top-up",
                     account = LedgerAccountUi("acc-savings", "Savings", null, "MYR"),
                     toAccount = LedgerAccountUi("acc-ewallet", "E-wallet", null, "MYR"),
+                ),
+                hideAmounts = false,
+                onConfirm = {},
+                onEdit = {},
+                onDelete = {},
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
+    }
+}
+
+@Preview(widthDp = 384, showBackground = true)
+@Composable
+private fun EntryDetailForeignCurrencyPreview() {
+    MoneyTheme {
+        Surface(color = MoneyTheme.colors.bgSurface) {
+            EntryDetailContent(
+                row = LedgerRowUi(
+                    id = "preview-3",
+                    type = TransactionType.EXPENSE,
+                    status = TransactionStatus.CONFIRMED,
+                    source = EntrySource.MANUAL,
+                    occurredAt = LocalDateTime.of(2026, 12, 19, 13, 7),
+                    amountSen = 3_851L,
+                    feeSen = 0L,
+                    categoryName = "Meals",
+                    parentCategoryName = "Food & Drinks",
+                    categoryIconKey = "food",
+                    note = "Laksa",
+                    account = LedgerAccountUi("acc-ewallet", "E-wallet", null, MYR),
+                    toAccount = null,
+                    originalAmountMinor = 1_200L,
+                    originalCurrency = SGD,
+                    fxRateMicros = 3_209_100L,
                 ),
                 hideAmounts = false,
                 onConfirm = {},
