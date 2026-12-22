@@ -103,7 +103,10 @@ class LedgerViewModel(
         }.let { entries -> combine(controls, entries) { c, rows -> c to rows } }
 
     private val categoryNames: Flow<Map<String, CategoryEntity>> =
-        combine(categories.observe(CategoryKind.EXPENSE), categories.observe(CategoryKind.INCOME)) { e, i ->
+        combine(
+            categories.observe(CategoryKind.EXPENSE, includeArchived = true),
+            categories.observe(CategoryKind.INCOME, includeArchived = true),
+        ) { e, i ->
             (e + i).associateBy { it.id }
         }
 

@@ -209,6 +209,18 @@ class AddEntryViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AddEntryUiState())
 
+    private var session: Int? = null
+
+    /**
+     * [start]s once per opening of the sheet, so coming back to it (after the app lock or a rotation)
+     * keeps what was typed.
+     */
+    fun open(session: Int, entryId: String?) {
+        if (this.session == session) return
+        this.session = session
+        start(entryId)
+    }
+
     /**
      * Opens the sheet with a clean form.
      *

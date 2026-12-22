@@ -88,8 +88,8 @@ class RecurringViewModel(
     val state: StateFlow<RecurringUiState> = combine(
         recurring.observe(),
         accounts.observeAll(),
-        categories.observe(CategoryKind.EXPENSE),
-        categories.observe(CategoryKind.INCOME),
+        categories.observe(CategoryKind.EXPENSE, includeArchived = true),
+        categories.observe(CategoryKind.INCOME, includeArchived = true),
         preferences.hideAmounts,
     ) { rules, accountList, expense, income, hide ->
         val accountsById = accountList.associateBy { it.id }
@@ -113,8 +113,8 @@ class RecurringViewModel(
             running = running,
             stopped = stopped,
             accounts = accountList.filter { !it.archived }.map { AccountOption(it.id, it.name, it.currency) },
-            expenseCategories = categoryTree(expense),
-            incomeCategories = categoryTree(income),
+            expenseCategories = categoryTree(expense.filter { !it.archived }),
+            incomeCategories = categoryTree(income.filter { !it.archived }),
             today = LocalDate.now(clock),
             hideAmounts = hide,
         )

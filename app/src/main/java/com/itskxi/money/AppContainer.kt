@@ -3,6 +3,7 @@ package com.itskxi.money
 import android.content.Context
 import androidx.room.Room
 import com.itskxi.money.data.AccountRepository
+import com.itskxi.money.data.AppLock
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.CoverStore
 import com.itskxi.money.data.FxRates
@@ -35,6 +36,7 @@ class AppContainer(
     val coverStore: CoverStore,
     val preferences: UiPreferences,
     val fxRates: FxRates,
+    val appLock: AppLock,
     val backupSettings: BackupSettings,
     val driveAuth: DriveAuth,
     val driveFiles: DriveFiles = DriveRestClient(),
@@ -62,6 +64,7 @@ class AppContainer(
             coverStore = CoverStore(context),
             preferences = SharedPrefsUiPreferences(context),
             fxRates = FxRates.create(context),
+            appLock = AppLock.create(context),
             backupSettings = SharedPrefsBackupSettings(context),
             driveAuth = GoogleDriveAuth(context),
         )

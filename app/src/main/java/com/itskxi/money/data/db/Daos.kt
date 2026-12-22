@@ -48,8 +48,34 @@ interface CategoryDao {
     @Query("SELECT * FROM categories WHERE deletedAt IS NULL AND archived = 0 AND kind = :kind ORDER BY sortOrder")
     fun observeByKind(kind: CategoryKind): Flow<List<CategoryEntity>>
 
+    /** Like [observeByKind] with archived ones too, for names of old entries and the Categories screen. */
+    @Query("SELECT * FROM categories WHERE deletedAt IS NULL AND kind = :kind ORDER BY sortOrder")
+    fun observeAllByKind(kind: CategoryKind): Flow<List<CategoryEntity>>
+
     @Query("SELECT * FROM categories WHERE id = :id")
     suspend fun byId(id: String): CategoryEntity?
+
+    /** The category with this name at the same place, ignoring upper and lower case. */
+    @Query(
+        "SELECT * FROM categories WHERE deletedAt IS NULL AND kind = :kind AND parentId IS :parentId " +
+            "AND name = :name COLLATE NOCASE LIMIT 1",
+    )
+    suspend fun byName(kind: CategoryKind, parentId: String?, name: String): CategoryEntity?
+
+    @Query("SELECT MAX(sortOrder) FROM categories")
+    suspend fun maxSortOrder(): Int?
+
+    @Upsert
+    suspend fun upsert(category: CategoryEntity)
+
+    @Query("UPDATE categories SET iconKey = :iconKey, updatedAt = :now WHERE parentId = :parentId")
+    suspend fun setChildIcons(parentId: String, iconKey: String, now: LocalDateTime)
+
+    @Query("UPDATE categories SET archived = :archived, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
+    suspend fun setArchived(id: String, archived: Boolean, now: LocalDateTime): Int
+
+    @Query("UPDATE categories SET sortOrder = :sortOrder, updatedAt = :now WHERE id = :id")
+    suspend fun setSortOrder(id: String, sortOrder: Int, now: LocalDateTime)
 }
 
 /** People for IOUs, excluding soft-deleted ones. */

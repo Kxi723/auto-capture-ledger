@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Categories (task 018). -->
+    <string name="categories_msg_name_taken">%1$s is already on this list</string>
+    <string name="categories_msg_archived">%1$s archived</string>
+</resources>

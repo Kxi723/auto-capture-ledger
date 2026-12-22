@@ -79,8 +79,8 @@ class StatsViewModel(
     private val controls = MutableStateFlow(StatsControls(month = YearMonth.now(clock)))
 
     private val categoriesById = combine(
-        categories.observe(CategoryKind.EXPENSE),
-        categories.observe(CategoryKind.INCOME),
+        categories.observe(CategoryKind.EXPENSE, includeArchived = true),
+        categories.observe(CategoryKind.INCOME, includeArchived = true),
     ) { expense, income -> (expense + income).associateBy { it.id } }
 
     val state: StateFlow<StatsUiState> = combine(

@@ -64,7 +64,7 @@ fun AddEntryRoute(
     val close by rememberUpdatedState(onClose)
     val showMessage by rememberUpdatedState(onMessage)
 
-    LaunchedEffect(session) { viewModel.start(entryId) }
+    LaunchedEffect(session) { viewModel.open(session, entryId) }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {

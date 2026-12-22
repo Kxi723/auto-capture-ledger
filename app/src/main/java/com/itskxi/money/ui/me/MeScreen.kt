@@ -56,7 +56,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.activity.compose.LocalActivity
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.itskxi.money.MoneyApplication
+import com.itskxi.money.ui.MePage
+import com.itskxi.money.ui.lock.DeviceAuth
 import com.itskxi.money.R
 import com.itskxi.money.data.FxState
 import com.itskxi.money.domain.rateText
@@ -93,7 +97,8 @@ data class MeActions(
     val onDisconnect: () -> Unit = {},
     val onImportMoneyManager: () -> Unit = {},
     val onUndoImport: () -> Unit = {},
-    val onOpenRecurring: () -> Unit = {},
+    val onOpenPage: (MePage) -> Unit = {},
+    val onSetAppLock: (Boolean) -> Unit = {},
     val onSetSingaporeMode: (Boolean) -> Unit = {},
 )
 
@@ -103,7 +108,7 @@ data class MeActions(
  */
 @Composable
 fun MeRoute(
-    onOpenRecurring: () -> Unit,
+    onOpenPage: (MePage) -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: BackupViewModel = viewModel(factory = BackupViewModel.Factory),
@@ -113,7 +118,10 @@ fun MeRoute(
     val importState by importViewModel.state.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val context = LocalContext.current
-    val fxRates = (context.applicationContext as MoneyApplication).container.fxRates
+    val container = (context.applicationContext as MoneyApplication).container
+    val fxRates = container.fxRates
+    val appLock by container.appLock.enabled.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
     val fx by fxRates.state.collectAsStateWithLifecycle()
     val showMessage by rememberUpdatedState(onMessage)
 
@@ -166,6 +174,7 @@ fun MeRoute(
         state = state,
         importState = importState,
         fx = fx,
+        appLock = appLock,
         actions = MeActions(
             onConnect = viewModel::connect,
             onBackUpNow = viewModel::backUpNow,
@@ -180,7 +189,16 @@ fun MeRoute(
             onDisconnect = viewModel::disconnect,
             onImportMoneyManager = { moneyManager.launch(arrayOf(XLSX_TYPE, "application/octet-stream")) },
             onUndoImport = importViewModel::undoLast,
-            onOpenRecurring = onOpenRecurring,
+            onOpenPage = onOpenPage,
+            onSetAppLock = { on ->
+                // Confirmed both ways: turning it on proves it works, turning it off proves it is the owner.
+                if (activity == null || !DeviceAuth.isAvailable(activity)) {
+                    showMessage(resources.getString(R.string.lock_msg_unavailable))
+                } else {
+                    val title = resources.getString(if (on) R.string.lock_prompt_on else R.string.lock_prompt_off)
+                    DeviceAuth.ask(activity, title) { container.appLock.setEnabled(on) }
+                }
+            },
             onSetSingaporeMode = fxRates::setSingaporeMode,
         ),
         modifier = modifier,
@@ -213,7 +231,7 @@ private fun ImportMessage.text(resources: android.content.res.Resources): String
     is ImportMessage.Failed -> listOfNotNull(resources.getString(R.string.import_msg_failed), detail?.take(120)).joinToString(": ")
 }
 
-/** The Me tab: recurring entries, Singapore mode, backup, and the import from Money Manager. Other settings join it later. */
+/** The Me tab: recurring entries, categories, Singapore mode, app lock, backup, and the import from Money Manager. Other settings join it later. */
 @Composable
 fun MeScreen(
     state: BackupUiState,
@@ -221,6 +239,7 @@ fun MeScreen(
     modifier: Modifier = Modifier,
     importState: ImportUiState = ImportUiState(),
     fx: FxState = FxState(),
+    appLock: Boolean = false,
 ) {
     val colors = MoneyTheme.colors
     Column(
@@ -232,7 +251,7 @@ fun MeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.me_title), style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)
-        EntriesSection(fx, actions)
+        EntriesSection(fx, appLock, actions)
         BackupSection(state, actions)
         ImportSection(importState, actions)
     }
@@ -242,7 +261,7 @@ fun MeScreen(
 }
 
 @Composable
-private fun EntriesSection(fx: FxState, actions: MeActions) {
+private fun EntriesSection(fx: FxState, appLock: Boolean, actions: MeActions) {
     val colors = MoneyTheme.colors
     Column(
         Modifier
@@ -251,49 +270,65 @@ private fun EntriesSection(fx: FxState, actions: MeActions) {
             .background(colors.bgSurface)
             .border(1.dp, colors.borderHairline, Section),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = actions.onOpenRecurring)
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(MoneyIcons.Repeat, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.size(8.dp))
-            Text(
-                stringResource(R.string.me_recurring),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.inkPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                MoneyIcons.ChevronLeft,
-                contentDescription = null,
-                tint = colors.inkMuted,
-                modifier = Modifier.size(18.dp).graphicsLayer { scaleX = -1f },
-            )
-        }
+        PageRow(MoneyIcons.Repeat, stringResource(R.string.me_recurring)) { actions.onOpenPage(MePage.Recurring) }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(MoneyIcons.Globe, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.size(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.me_singapore), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary)
-                Text(
-                    fx.rateMicros?.let { rate ->
-                        stringResource(R.string.me_singapore_rate, rateText(rate), fx.rateDate?.format(RateDay).orEmpty())
-                    } ?: stringResource(R.string.me_singapore_no_rate),
-                    fontSize = 12.sp,
-                    color = colors.inkMuted,
-                )
-            }
-            Switch(
-                checked = fx.singaporeMode,
-                onCheckedChange = actions.onSetSingaporeMode,
-                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent),
-            )
+        PageRow(MoneyIcons.Tag, stringResource(R.string.me_categories)) { actions.onOpenPage(MePage.Categories) }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
+        SwitchRow(
+            icon = MoneyIcons.Globe,
+            title = stringResource(R.string.me_singapore),
+            hint = fx.rateMicros?.let { rate ->
+                stringResource(R.string.me_singapore_rate, rateText(rate), fx.rateDate?.format(RateDay).orEmpty())
+            } ?: stringResource(R.string.me_singapore_no_rate),
+            checked = fx.singaporeMode,
+            onChange = actions.onSetSingaporeMode,
+        )
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
+        SwitchRow(
+            icon = MoneyIcons.Lock,
+            title = stringResource(R.string.me_app_lock),
+            hint = stringResource(R.string.me_app_lock_hint),
+            checked = appLock,
+            onChange = actions.onSetAppLock,
+        )
+    }
+}
+
+@Composable
+private fun PageRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+    val colors = MoneyTheme.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.size(8.dp))
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary, modifier = Modifier.weight(1f))
+        Icon(
+            MoneyIcons.ChevronLeft,
+            contentDescription = null,
+            tint = colors.inkMuted,
+            modifier = Modifier.size(18.dp).graphicsLayer { scaleX = -1f },
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(icon: ImageVector, title: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = MoneyTheme.colors
+    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.size(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary)
+            Text(hint, fontSize = 12.sp, color = colors.inkMuted)
         }
+        Spacer(Modifier.size(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent),
+        )
     }
 }
 

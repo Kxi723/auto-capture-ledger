@@ -20,6 +20,7 @@ import com.itskxi.money.domain.frequentTransfers
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.accountBalances
 import com.itskxi.money.domain.accountFlows
+import com.itskxi.money.domain.cleanCategoryName
 import com.itskxi.money.domain.amounts
 import com.itskxi.money.domain.convertMoney
 import com.itskxi.money.domain.normalized
@@ -31,11 +32,72 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 import java.util.UUID
 
-/** Categories, including the one-time seeding of the built-in set. */
+/** Categories: the one-time seeding of the built-in set, and the owner's own changes to it. */
 class CategoryRepository(private val database: MoneyDatabase, private val clock: Clock) {
     private val dao = database.categoryDao()
 
-    fun observe(kind: CategoryKind): Flow<List<CategoryEntity>> = dao.observeByKind(kind)
+    /**
+     * Categories of [kind] in order. Archived ones are left out unless asked for: choosing needs only
+     * the active ones, but showing old entries needs all of them.
+     */
+    fun observe(kind: CategoryKind, includeArchived: Boolean = false): Flow<List<CategoryEntity>> =
+        if (includeArchived) dao.observeAllByKind(kind) else dao.observeByKind(kind)
+
+    /** Result of [add] and [update]. */
+    enum class SaveResult { Saved, NameTaken, Invalid }
+
+    /**
+     * Adds a category at the end of its list.
+     *
+     * @param parentId top-level category it goes under, or null for a top-level one.
+     * @param iconKey used for top-level categories; subcategories take their parent's.
+     */
+    suspend fun add(kind: CategoryKind, parentId: String?, name: String, iconKey: String): SaveResult =
+        database.withTransaction {
+            val clean = cleanCategoryName(name) ?: return@withTransaction SaveResult.Invalid
+            val parent = parentId?.let { dao.byId(it) ?: return@withTransaction SaveResult.Invalid }
+            if (dao.byName(kind, parentId, clean) != null) return@withTransaction SaveResult.NameTaken
+            val now = LocalDateTime.now(clock)
+            dao.upsert(
+                CategoryEntity(
+                    id = UUID.randomUUID().toString(),
+                    kind = kind,
+                    parentId = parentId,
+                    name = clean,
+                    iconKey = parent?.iconKey ?: iconKey,
+                    sortOrder = (dao.maxSortOrder() ?: -1) + 1,
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+            SaveResult.Saved
+        }
+
+    /** Changes a category's name, and for a top-level one the icon it shares with its subcategories. */
+    suspend fun update(id: String, name: String, iconKey: String): SaveResult = database.withTransaction {
+        val clean = cleanCategoryName(name) ?: return@withTransaction SaveResult.Invalid
+        val current = dao.byId(id) ?: return@withTransaction SaveResult.Invalid
+        val other = dao.byName(current.kind, current.parentId, clean)
+        if (other != null && other.id != id) return@withTransaction SaveResult.NameTaken
+        val now = LocalDateTime.now(clock)
+        val icon = if (current.parentId == null) iconKey else current.iconKey
+        dao.upsert(current.copy(name = clean, iconKey = icon, updatedAt = now))
+        if (current.parentId == null && icon != current.iconKey) dao.setChildIcons(id, icon, now)
+        SaveResult.Saved
+    }
+
+    /** Hides a category from choosing, or brings it back; entries that use it are not touched. */
+    suspend fun setArchived(id: String, archived: Boolean): Boolean = dao.setArchived(id, archived, LocalDateTime.now(clock)) > 0
+
+    /**
+     * Puts the categories in the order of [ids]. They trade the places they already hold, so every other
+     * category stays where it is.
+     */
+    suspend fun reorder(ids: List<String>) = database.withTransaction {
+        val now = LocalDateTime.now(clock)
+        val places = ids.mapNotNull { dao.byId(it)?.sortOrder }.sorted()
+        if (places.size == ids.size) ids.zip(places).forEach { (id, place) -> dao.setSortOrder(id, place, now) }
+    }
 
     /**
      * Inserts docs/CATEGORIES.md v1.0 on first launch. Does nothing once any category exists,
