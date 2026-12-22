@@ -2,8 +2,11 @@ package com.itskxi.money.ui.accounts
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,14 +27,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.domain.AccountType
+import com.itskxi.money.domain.IouTotals
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.CardSkin
@@ -44,6 +53,11 @@ private val AssetsWrapTopPadding = 12.dp
 private val AssetsWrapBottomPadding = 8.dp
 private val EyeButtonTouchSize = 48.dp
 private val EyeIconSize = 20.dp
+private val IouBarHeight = 48.dp
+private val IouBarHorizontalPadding = 16.dp
+private val IouBarBottomPadding = 12.dp
+private val IouBarChevronSize = 18.dp
+private val IouBarListClearance = 16.dp
 
 /** Opacity of the floating Total assets background; cards stay faintly visible beneath it. */
 private const val FloatingAssetsAlpha = 0.78f
@@ -74,6 +88,7 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
                 cards = state.cards,
                 hideAmounts = state.hideAmounts,
                 topInset = AssetsWrapTopPadding + MoneySize.AssetsBlock + AssetsWrapBottomPadding + 4.dp,
+                bottomInset = IouBarHeight + IouBarBottomPadding + IouBarListClearance,
                 onOpenCreate = { showCreateSheet = true },
                 onOpenAccount = actions.onOpenAccount,
                 onSettings = { card -> editingAccountId = card.id },
@@ -85,6 +100,14 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
             hideAmounts = state.hideAmounts,
             onToggleHideAmounts = actions.onToggleHideAmounts,
         )
+        if (!state.loading) {
+            IousDockBar(
+                totals = state.iouTotals,
+                hideAmounts = state.hideAmounts,
+                onClick = actions.onOpenIous,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 
     val editingCard = editingAccountId?.let { id -> state.cards.firstOrNull { it.id == id } }
@@ -209,6 +232,127 @@ private fun TotalAssetsBlock(
     }
 }
 
+@Composable
+private fun IousDockBar(
+    totals: IouTotals,
+    hideAmounts: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MoneyTheme.colors
+    val cardShape = RoundedCornerShape(MoneyRadius.Card)
+    val openLabel = stringResource(R.string.ious_bar_open_cd)
+    val hasOwed = totals.owedToYouSen > 0L
+    val hasOwe = totals.youOweSen > 0L
+    val owedAmount = if (hasOwed) formatMoney(totals.owedToYouSen, hide = hideAmounts) else null
+    val oweAmount = if (hasOwe) formatMoney(totals.youOweSen, hide = hideAmounts) else null
+    val owedText = owedAmount?.let { stringResource(R.string.ious_bar_owed, it) }
+    val oweText = oweAmount?.let { stringResource(R.string.ious_bar_owe, it) }
+    val separator = stringResource(R.string.ious_meta_sep, "", "")
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                start = IouBarHorizontalPadding,
+                end = IouBarHorizontalPadding,
+                bottom = IouBarBottomPadding,
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IouBarHeight)
+                .shadow(
+                    elevation = 2.dp,
+                    shape = cardShape,
+                    ambientColor = colors.inkPrimary.copy(alpha = 0.08f),
+                    spotColor = colors.inkPrimary.copy(alpha = 0.08f),
+                )
+                .clip(cardShape)
+                .background(colors.bgSurface.copy(alpha = FloatingAssetsAlpha))
+                .border(1.dp, colors.borderHairline.copy(alpha = FloatingAssetsAlpha), cardShape)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = openLabel,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.ious_bar_title),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.inkPrimary,
+                maxLines = 1,
+            )
+
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (owedText != null || oweText != null) {
+                    val summary = buildAnnotatedString {
+                        if (owedText != null) {
+                            val start = length
+                            append(owedText)
+                            addStyle(SpanStyle(color = colors.inkSecondary), start, length)
+                            val amountStart = owedText.indexOf(owedAmount)
+                            if (amountStart >= 0) {
+                                addStyle(
+                                    SpanStyle(color = colors.accentInk, fontWeight = FontWeight.Bold),
+                                    start + amountStart,
+                                    start + amountStart + owedAmount.length,
+                                )
+                            }
+                        }
+                        if (owedText != null && oweText != null) {
+                            val sepStart = length
+                            append(separator)
+                            addStyle(SpanStyle(color = colors.inkMuted), sepStart, length)
+                        }
+                        if (oweText != null) {
+                            val start = length
+                            append(oweText)
+                            addStyle(SpanStyle(color = colors.inkSecondary), start, length)
+                            val amountStart = oweText.indexOf(oweAmount)
+                            if (amountStart >= 0) {
+                                addStyle(
+                                    SpanStyle(color = colors.inkPrimary, fontWeight = FontWeight.Bold),
+                                    start + amountStart,
+                                    start + amountStart + oweAmount.length,
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = summary,
+                        style = MoneyTheme.type.rowAmount.copy(
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            lineHeight = 16.sp,
+                        ),
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Icon(
+                imageVector = MoneyIcons.ChevronLeft,
+                contentDescription = null,
+                tint = colors.inkMuted,
+                modifier = Modifier
+                    .size(IouBarChevronSize)
+                    .graphicsLayer { scaleX = -1f },
+            )
+        }
+    }
+}
+
 @Preview(widthDp = 384, heightDp = 832, showBackground = true)
 @Composable
 private fun AccountsScreenPreview() {
@@ -273,6 +417,7 @@ private fun AccountsScreenPreview() {
                 hideAmounts = false,
                 totalAssetsSen = 513_005L,
                 cards = cards,
+                iouTotals = IouTotals(owedToYouSen = 2_576L, youOweSen = 2_000L),
             ),
             actions = AccountsActions(),
         )

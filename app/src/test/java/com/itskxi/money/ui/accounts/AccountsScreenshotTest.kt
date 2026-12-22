@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.domain.AccountType
+import com.itskxi.money.domain.IouTotals
 import com.itskxi.money.ui.theme.CardSkin
 import com.itskxi.money.ui.theme.MoneyTheme
 import org.junit.Rule
@@ -200,5 +201,6 @@ private fun sampleAccountsState(hideAmounts: Boolean): AccountsUiState {
         hideAmounts = hideAmounts,
         totalAssetsSen = cards.sumOf { it.balanceSen },
         cards = cards,
+        iouTotals = IouTotals(owedToYouSen = 2_576L, youOweSen = 2_000L),
     )
 }

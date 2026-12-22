@@ -33,6 +33,8 @@ internal const val ACTIVE_CARD_TEST_TAG = "accounts_active_card"
  * @param hideAmounts true when balances should be masked as "****".
  * @param topInset space kept free above the first card for the floating Total assets block;
  *   cards scroll underneath it.
+ * @param bottomInset space kept free below the last card for the floating IOUs bar so the
+ *   Add account card can scroll completely clear of it.
  * @param onOpenCreate opens the new-account sheet.
  * @param onOpenAccount opens the ledger of the tapped account.
  * @param onSettings opens the settings sheet of the account whose gear was tapped.
@@ -46,11 +48,17 @@ fun AccountCardList(
     onOpenAccount: (String) -> Unit,
     onSettings: (AccountCardUi) -> Unit,
     modifier: Modifier = Modifier,
+    bottomInset: Dp = ListBottomInset,
 ) {
     val cardModifier = Modifier.fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO)
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = ListSideInset, end = ListSideInset, top = topInset, bottom = ListBottomInset),
+        contentPadding = PaddingValues(
+            start = ListSideInset,
+            end = ListSideInset,
+            top = topInset,
+            bottom = bottomInset,
+        ),
         verticalArrangement = Arrangement.spacedBy(CardGap),
     ) {
         items(cards, key = { it.id }) { card ->

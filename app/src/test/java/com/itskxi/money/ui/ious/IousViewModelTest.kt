@@ -141,7 +141,8 @@ class IousViewModelTest {
         state { s -> s.open.first { it.id == from }.entries.size == 1 }
 
         viewModel.merge(from, into)
-        val merged = state { it.people.size == 1 && it.selected?.id == into }.selected!!
+        // People and entries arrive one after the other, so wait for both.
+        val merged = state { it.people.size == 1 && it.selected?.entries?.size == 2 }.selected!!
         assertEquals(700L, merged.balanceSen)
         ledger.restore(deleted.id)
         assertEquals(750L, state { it.selected?.entries?.size == 3 }.selected!!.balanceSen)
