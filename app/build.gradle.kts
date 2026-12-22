@@ -54,6 +54,8 @@ android {
             all { test ->
                 // Robolectric loads its native graphics library; allow it without JVM warnings.
                 test.jvmArgs("--enable-native-access=ALL-UNNAMED")
+                // Test classes share nothing, so run them in a few processes at once.
+                test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
             }
         }
     }

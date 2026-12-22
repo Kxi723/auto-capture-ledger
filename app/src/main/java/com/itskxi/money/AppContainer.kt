@@ -17,6 +17,7 @@ import com.itskxi.money.data.backup.DriveRestClient
 import com.itskxi.money.data.backup.GoogleDriveAuth
 import com.itskxi.money.data.backup.SharedPrefsBackupSettings
 import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.data.importer.MoneyManagerImporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +43,7 @@ class AppContainer(
     val transactionRepository by lazy { TransactionRepository(database, clock) }
     val backupManager by lazy { BackupManager(database, coverStore.directory, clock) }
     val driveBackup by lazy { DriveBackup(backupManager, driveAuth, driveFiles, backupSettings, clock) }
+    val moneyManagerImporter by lazy { MoneyManagerImporter(database, clock) }
 
     companion object {
         /** Container backed by the on-device database file. */

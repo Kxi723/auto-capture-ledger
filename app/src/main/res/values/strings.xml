@@ -182,4 +182,72 @@
     <string name="backup_msg_no_backups">No backups in Google Drive yet</string>
     <string name="backup_msg_not_a_backup">That file is not a Money backup</string>
     <string name="backup_msg_failed">Backup failed</string>
+
+    <!-- Import from Money Manager (task 012). -->
+    <string name="import_title">Import from Money Manager</string>
+    <string name="import_intro">Bring in your history from a Money Manager Excel export. You can check everything first and undo it later.</string>
+    <string name="import_choose_file">Choose Excel file</string>
+    <string name="import_undo">Undo import</string>
+    <string name="import_undo_title">Undo this import?</string>
+    <string name="import_undo_body">Every imported entry is removed, including ones you edited. Entries you added yourself stay.</string>
+    <string name="import_undo_confirm">Undo import</string>
+    <string name="import_back">Back</string>
+    <string name="import_next">Next</string>
+    <string name="import_step_overview">What was found</string>
+    <string name="import_step_accounts">Accounts</string>
+    <string name="import_step_categories">Categories</string>
+    <string name="import_step_of">%1$d of %2$d</string>
+    <string name="import_range">%1$s to %2$s</string>
+    <string name="import_count_expense">Expenses</string>
+    <string name="import_count_income">Income</string>
+    <string name="import_count_transfer">Transfers</string>
+    <string name="import_count_lend">Money lent</string>
+    <string name="import_count_adjust">Balance corrections</string>
+    <string name="import_overview_hint">Nothing is saved until the last step.</string>
+    <string name="import_skipped">Left out (%1$d)</string>
+    <string name="import_skip_zero">No amount</string>
+    <string name="import_skip_future">Has not happened yet</string>
+    <string name="import_skip_same">Transfer to the same account</string>
+    <string name="import_skip_currency">Not in MYR</string>
+    <string name="import_skip_unreadable">Could not be read</string>
+    <string name="import_row">Row %1$d</string>
+    <string name="import_accounts_hint">Money Manager does not export opening balances. Enter what each account really holds now and the opening balance is worked out for you.</string>
+    <string name="import_account_used">%1$s, last used %2$s</string>
+    <string name="import_new_account">New account</string>
+    <string name="import_put_into">Put %1$s into</string>
+    <string name="import_archive">Archive</string>
+    <string name="import_archive_hint">Keep the history, hide the card</string>
+    <string name="import_balance_now">Balance now (optional)</string>
+    <string name="import_balance_invalid">Enter an amount like 123.45</string>
+    <string name="import_balance_file">Entries add up to RM %1$s</string>
+    <string name="import_categories_hint">Tap a category to change where its entries go.</string>
+    <string name="import_check">Check</string>
+    <string name="import_msg_nothing_new">Nothing new to import</string>
+    <string name="import_msg_undone">Import undone</string>
+    <string name="import_msg_not_export">That file is not a Money Manager Excel export</string>
+    <string name="import_msg_failed">Import failed</string>
+    <plurals name="import_entries">
+        <item quantity="one">%1$,d entry</item>
+        <item quantity="other">%1$,d entries</item>
+    </plurals>
+    <plurals name="import_confirm">
+        <item quantity="one">Import %1$,d entry</item>
+        <item quantity="other">Import %1$,d entries</item>
+    </plurals>
+    <plurals name="import_last">
+        <item quantity="one">%1$,d entry imported on %2$s</item>
+        <item quantity="other">%1$,d entries imported on %2$s</item>
+    </plurals>
+    <plurals name="import_categories_check">
+        <item quantity="one">%1$d category needs a check. The rest were matched by name.</item>
+        <item quantity="other">%1$d categories need a check. The rest were matched by name.</item>
+    </plurals>
+    <plurals name="import_msg_done">
+        <item quantity="one">%1$,d entry imported</item>
+        <item quantity="other">%1$,d entries imported</item>
+    </plurals>
+    <plurals name="import_msg_done_some">
+        <item quantity="one">%1$,d entry imported, %2$,d already there</item>
+        <item quantity="other">%1$,d entries imported, %2$,d already there</item>
+    </plurals>
 </resources>

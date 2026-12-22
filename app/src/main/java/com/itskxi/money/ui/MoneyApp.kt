@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -133,7 +134,11 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                     onMessage = showMessage,
                     modifier = Modifier.padding(padding),
                 )
-                MainTab.Me -> MeRoute(onMessage = showMessage, modifier = Modifier.padding(padding))
+                MainTab.Me -> MeRoute(
+                    onMessage = showMessage,
+                    // Consumed, so the import's keyboard padding does not count the bottom bar twice.
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                )
                 else -> PlaceholderScreen(
                     title = stringResource(tab.label),
                     message = stringResource(tab.placeholder),

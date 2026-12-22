@@ -38,12 +38,16 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -64,6 +68,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private const val XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 private val Section = RoundedCornerShape(MoneyRadius.Card)
 private val When: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy, HH:mm", Locale.ENGLISH)
 private val Clock24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
@@ -81,6 +86,8 @@ data class MeActions(
     val onCancelRestore: () -> Unit = {},
     val onSetAutoBackup: (Boolean) -> Unit = {},
     val onDisconnect: () -> Unit = {},
+    val onImportMoneyManager: () -> Unit = {},
+    val onUndoImport: () -> Unit = {},
 )
 
 /**
@@ -92,8 +99,10 @@ fun MeRoute(
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: BackupViewModel = viewModel(factory = BackupViewModel.Factory),
+    importViewModel: ImportViewModel = viewModel(factory = ImportViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val importState by importViewModel.state.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val context = LocalContext.current
     val showMessage by rememberUpdatedState(onMessage)
@@ -108,6 +117,13 @@ fun MeRoute(
         uri?.let { context.contentResolver.openInputStream(it) }?.let(viewModel::importFrom)
     }
 
+    val moneyManager = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { context.contentResolver.openInputStream(it) }?.let(importViewModel::open)
+    }
+
+    LaunchedEffect(importViewModel) {
+        importViewModel.messages.collect { showMessage(it.text(resources)) }
+    }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -118,8 +134,27 @@ fun MeRoute(
         }
     }
 
+    importState.session?.let { session ->
+        ImportScreen(
+            session = session,
+            busy = importState.busy,
+            actions = ImportActions(
+                onBack = importViewModel::back,
+                onNext = importViewModel::next,
+                onConfirm = importViewModel::confirm,
+                onSetTarget = importViewModel::setTarget,
+                onSetArchived = importViewModel::setArchived,
+                onSetBalance = importViewModel::setBalance,
+                onSetCategory = importViewModel::setCategory,
+            ),
+            modifier = modifier,
+        )
+        return
+    }
+
     MeScreen(
         state = state,
+        importState = importState,
         actions = MeActions(
             onConnect = viewModel::connect,
             onBackUpNow = viewModel::backUpNow,
@@ -132,6 +167,8 @@ fun MeRoute(
             onCancelRestore = viewModel::cancelRestore,
             onSetAutoBackup = viewModel::setAutoBackup,
             onDisconnect = viewModel::disconnect,
+            onImportMoneyManager = { moneyManager.launch(arrayOf(XLSX_TYPE, "application/octet-stream")) },
+            onUndoImport = importViewModel::undoLast,
         ),
         modifier = modifier,
     )
@@ -152,9 +189,25 @@ private fun BackupEvent.Message.text(resources: android.content.res.Resources): 
     return if (kind == BackupMessage.Failed && !detail.isNullOrBlank()) "$base: ${detail.take(120)}" else base
 }
 
-/** The Me tab. For now it holds Backup and restore; other settings join it later. */
+private fun ImportMessage.text(resources: android.content.res.Resources): String = when (this) {
+    is ImportMessage.Imported -> when {
+        added == 0 -> resources.getString(R.string.import_msg_nothing_new)
+        alreadyThere > 0 -> resources.getQuantityString(R.plurals.import_msg_done_some, added, added, alreadyThere)
+        else -> resources.getQuantityString(R.plurals.import_msg_done, added, added)
+    }
+    is ImportMessage.Undone -> resources.getString(R.string.import_msg_undone)
+    ImportMessage.NotAnExport -> resources.getString(R.string.import_msg_not_export)
+    is ImportMessage.Failed -> listOfNotNull(resources.getString(R.string.import_msg_failed), detail?.take(120)).joinToString(": ")
+}
+
+/** The Me tab: backup, and the import from Money Manager. Other settings join it later. */
 @Composable
-fun MeScreen(state: BackupUiState, actions: MeActions, modifier: Modifier = Modifier) {
+fun MeScreen(
+    state: BackupUiState,
+    actions: MeActions,
+    modifier: Modifier = Modifier,
+    importState: ImportUiState = ImportUiState(),
+) {
     val colors = MoneyTheme.colors
     Column(
         modifier
@@ -166,6 +219,7 @@ fun MeScreen(state: BackupUiState, actions: MeActions, modifier: Modifier = Modi
     ) {
         Text(stringResource(R.string.me_title), style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)
         BackupSection(state, actions)
+        ImportSection(importState, actions)
     }
 
     state.driveBackups?.let { files -> DriveBackupsSheet(files, actions) }
@@ -233,6 +287,62 @@ private fun BackupSection(state: BackupUiState, actions: MeActions) {
                 Text(stringResource(R.string.backup_disconnect), color = colors.inkSecondary)
             }
         }
+    }
+}
+
+@Composable
+private fun ImportSection(state: ImportUiState, actions: MeActions) {
+    val colors = MoneyTheme.colors
+    var askUndo by remember { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(Section)
+            .background(colors.bgSurface)
+            .border(1.dp, colors.borderHairline, Section)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(MoneyIcons.Download, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.size(8.dp))
+            Text(stringResource(R.string.import_title), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary)
+        }
+        val last = state.lastImport
+        Text(
+            if (last == null) {
+                stringResource(R.string.import_intro)
+            } else {
+                pluralStringResource(R.plurals.import_last, last.entries, last.entries, last.importedAt.format(When))
+            },
+            fontSize = 13.sp,
+            color = colors.inkSecondary,
+        )
+        if (state.busy) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.bgSubtle)
+        }
+        SecondaryButton(stringResource(R.string.import_choose_file), enabled = !state.busy, onClick = actions.onImportMoneyManager)
+        if (last != null) {
+            TextButton(onClick = { askUndo = true }, enabled = !state.busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(R.string.import_undo), color = colors.inkSecondary)
+            }
+        }
+    }
+    if (askUndo) {
+        AlertDialog(
+            onDismissRequest = { askUndo = false },
+            containerColor = colors.bgSurface,
+            title = { Text(stringResource(R.string.import_undo_title), color = colors.inkPrimary) },
+            text = { Text(stringResource(R.string.import_undo_body), color = colors.inkSecondary) },
+            dismissButton = {
+                TextButton(onClick = { askUndo = false }) { Text(stringResource(R.string.accounts_dialog_cancel), color = colors.inkSecondary) }
+            },
+            confirmButton = {
+                TextButton(onClick = { askUndo = false; actions.onUndoImport() }) {
+                    Text(stringResource(R.string.import_undo_confirm), color = colors.swipeDelete, fontWeight = FontWeight.Bold)
+                }
+            },
+        )
     }
 }
 
@@ -319,7 +429,7 @@ private fun RestoreDialog(info: BackupInfo, actions: MeActions) {
 }
 
 @Composable
-private fun PrimaryButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun PrimaryButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = MoneyTheme.colors
     Button(
         onClick = onClick,
