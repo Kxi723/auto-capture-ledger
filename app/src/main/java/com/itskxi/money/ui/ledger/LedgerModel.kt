@@ -65,10 +65,21 @@ internal fun LedgerFilter.matches(row: LedgerRowUi): Boolean = when (this) {
     LedgerFilter.Pending -> row.isPending
 }
 
+/**
+ * What this row adds to "Spent": an expense, or the fee of a transfer (docs/CATEGORIES.md). With an
+ * [accountId] filter, only the account that paid the fee counts it.
+ */
+private fun LedgerRowUi.spentSen(accountId: String?): Long = when {
+    type == TransactionType.EXPENSE -> amountSen
+    type == TransactionType.TRANSFER && (accountId == null || account.id == accountId) -> feeSen
+    else -> 0L
+}
+
 /** Spent and income over [rows] (pending included, like balances). */
-internal fun summarize(rows: Iterable<LedgerRowUi>): LedgerSummary = rows.fold(LedgerSummary()) { sum, row ->
+internal fun summarize(rows: Iterable<LedgerRowUi>, accountId: String? = null): LedgerSummary = rows.fold(LedgerSummary()) { sum, row ->
     when (row.type) {
-        TransactionType.EXPENSE -> sum.copy(spentSen = Math.addExact(sum.spentSen, row.amountSen))
+        TransactionType.EXPENSE, TransactionType.TRANSFER ->
+            sum.copy(spentSen = Math.addExact(sum.spentSen, row.spentSen(accountId)))
         TransactionType.INCOME -> sum.copy(incomeSen = Math.addExact(sum.incomeSen, row.amountSen))
         else -> sum
     }
@@ -81,11 +92,15 @@ internal fun summarize(rows: Iterable<LedgerRowUi>): LedgerSummary = rows.fold(L
  *
  * @param shownRows rows that pass the filter chip.
  * @param allRows every row of the month (after the account filter).
+ * @param accountId the account filter, if any.
  */
-internal fun groupByDay(shownRows: List<LedgerRowUi>, allRows: List<LedgerRowUi>): List<LedgerDayUi> {
-    val spentByDay = allRows.filter { it.type == TransactionType.EXPENSE }
-        .groupBy { it.occurredAt.toLocalDate() }
-        .mapValues { (_, rows) -> rows.fold(0L) { sum, row -> Math.addExact(sum, row.amountSen) } }
+internal fun groupByDay(
+    shownRows: List<LedgerRowUi>,
+    allRows: List<LedgerRowUi>,
+    accountId: String? = null,
+): List<LedgerDayUi> {
+    val spentByDay = allRows.groupBy { it.occurredAt.toLocalDate() }
+        .mapValues { (_, rows) -> rows.fold(0L) { sum, row -> Math.addExact(sum, row.spentSen(accountId)) } }
     return shownRows.groupBy { it.occurredAt.toLocalDate() }
         .toSortedMap(compareByDescending { it })
         .map { (date, rows) ->

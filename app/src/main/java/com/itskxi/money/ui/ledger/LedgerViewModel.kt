@@ -114,9 +114,9 @@ class LedgerViewModel(
             isCurrentMonth = c.month == YearMonth.now(clock),
             filter = c.filter,
             accountFilter = c.accountId?.let(accountsById::get),
-            summary = summarize(rows),
+            summary = summarize(rows, c.accountId),
             pendingCount = rows.count { it.isPending },
-            days = groupByDay(shown, rows),
+            days = groupByDay(shown, rows, c.accountId),
             hideAmounts = hide,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LedgerUiState())

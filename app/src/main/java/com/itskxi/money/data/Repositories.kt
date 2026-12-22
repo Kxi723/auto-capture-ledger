@@ -211,6 +211,9 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
     fun observeMonth(month: YearMonth): Flow<List<TransactionEntity>> =
         dao.observeBetween(month.atDay(1).atStartOfDay(), month.plusMonths(1).atDay(1).atStartOfDay())
 
+    /** Every entry of every month, kept up to date; for statistics. */
+    fun observeAllActive(): Flow<List<TransactionEntity>> = dao.observeAllActive()
+
     fun observePendingCount(): Flow<Int> = dao.observePendingCount()
 
     /** True when any entry is waiting for confirmation. */

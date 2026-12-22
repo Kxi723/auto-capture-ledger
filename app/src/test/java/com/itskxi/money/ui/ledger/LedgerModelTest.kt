@@ -56,6 +56,15 @@ class LedgerModelTest {
     }
 
     @Test
+    fun transferFeesAreSpentByThePayingAccount() {
+        val transfer = row("t", TransactionType.TRANSFER, 2000, d19).copy(feeSen = 50)
+        assertEquals(50L, summarize(listOf(transfer)).spentSen)
+        assertEquals(50L, summarize(listOf(transfer), wallet.id).spentSen)
+        assertEquals(0L, summarize(listOf(transfer), bank.id).spentSen)
+        assertEquals(50L, groupByDay(listOf(transfer), listOf(transfer)).single().spentSen)
+    }
+
+    @Test
     fun filtersMatchTheirTypes() {
         assertEquals(listOf("a", "c", "e"), rows.filter { LedgerFilter.Expense.matches(it) }.map { it.id })
         assertEquals(listOf("b"), rows.filter { LedgerFilter.Income.matches(it) }.map { it.id })

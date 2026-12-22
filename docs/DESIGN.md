@@ -170,7 +170,7 @@
 ---
 ## 8. 统计页、我的页
 
-- **Stats**：月份切换、分类环形图 + 排行（金额、占比）、近 6 个月支出柱状图、说明 “Transfers, balance adjustments and IOUs are not counted”。
+- **Stats**：月份切换、支出 / 收入切换、分类环形图 + 排行（金额、占比，点开看子分类）、近 6 个月收支柱状图、余额走势线（总资产或单一账户）、说明 “Transfers, balance adjustments and IOUs are not counted”。
 - **Me**：Theme（三套配色）、AI settings（Gemini API key）、Auto capture（Notification listener、Screenshot recognition 开关）、Categories、Recurring、Import from Money Manager、Backup & restore（Google Drive）、App lock（Fingerprint）。
 
 ---

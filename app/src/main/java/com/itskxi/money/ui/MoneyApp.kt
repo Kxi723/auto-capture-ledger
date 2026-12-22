@@ -42,7 +42,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.itskxi.money.R
@@ -51,16 +50,17 @@ import com.itskxi.money.ui.add.AddEntryRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.ledger.LedgerRoute
 import com.itskxi.money.ui.me.MeRoute
+import com.itskxi.money.ui.stats.StatsRoute
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 import kotlinx.coroutines.launch
 
 /** The four bottom-navigation destinations (docs/DESIGN.md, section 4). */
-enum class MainTab(@StringRes val label: Int, @StringRes val placeholder: Int) {
-    Ledger(R.string.tab_ledger, R.string.placeholder_ledger),
-    Stats(R.string.tab_stats, R.string.placeholder_stats),
-    Accounts(R.string.tab_accounts, R.string.placeholder_accounts),
-    Me(R.string.tab_me, R.string.placeholder_me),
+enum class MainTab(@StringRes val label: Int) {
+    Ledger(R.string.tab_ledger),
+    Stats(R.string.tab_stats),
+    Accounts(R.string.tab_accounts),
+    Me(R.string.tab_me),
     ;
 
     val icon: ImageVector
@@ -73,8 +73,7 @@ enum class MainTab(@StringRes val label: Int, @StringRes val placeholder: Int) {
 }
 
 /**
- * App shell: the bottom navigation and one screen per tab. The screens are placeholders until
- * phase 1 builds them from docs/DESIGN.md.
+ * App shell: the bottom navigation and one screen per tab.
  *
  * @param initialTab tab shown first; tests use it to capture each screen.
  */
@@ -139,11 +138,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                     // Consumed, so the import's keyboard padding does not count the bottom bar twice.
                     modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
-                else -> PlaceholderScreen(
-                    title = stringResource(tab.label),
-                    message = stringResource(tab.placeholder),
-                    modifier = Modifier.padding(padding),
-                )
+                MainTab.Stats -> StatsRoute(modifier = Modifier.padding(padding))
             }
         }
         addSession?.let { session ->
@@ -221,26 +216,6 @@ private fun AddButton(onAdd: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(MoneyIcons.Plus, contentDescription = label, tint = colors.onAccent, modifier = Modifier.size(24.dp))
-    }
-}
-
-/** Temporary screen body: title and a one-line note. */
-@Composable
-private fun PlaceholderScreen(title: String, message: String, modifier: Modifier = Modifier) {
-    val colors = MoneyTheme.colors
-    Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            message,
-            style = MoneyTheme.type.rowTitle,
-            color = colors.inkSecondary,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 

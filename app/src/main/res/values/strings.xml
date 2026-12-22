@@ -6,10 +6,6 @@
     <string name="tab_accounts">Accounts</string>
     <string name="tab_me">Me</string>
     <string name="action_add">Add transaction</string>
-    <string name="placeholder_ledger">Your ledger arrives in phase 1.</string>
-    <string name="placeholder_stats">Monthly stats arrive in phase 1.</string>
-    <string name="placeholder_accounts">Your account cards arrive in phase 1.</string>
-    <string name="placeholder_me">Settings arrive in phase 1.</string>
 
     <!-- Accounts (task 008). -->
     <string name="account_type_cash">Cash</string>
@@ -250,4 +246,6 @@
         <item quantity="one">%1$,d entry imported, %2$,d already there</item>
         <item quantity="other">%1$,d entries imported, %2$,d already there</item>
     </plurals>
+
+    <!-- Stats (task 013). -->
 </resources>
