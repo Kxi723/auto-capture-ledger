@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.itskxi.money.R
 import com.itskxi.money.ui.accounts.AccountsRoute
 import com.itskxi.money.ui.add.AddEntryRoute
+import com.itskxi.money.ui.capture.CaptureRoute
 import com.itskxi.money.ui.categories.CategoriesRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.ious.IousRoute
@@ -76,7 +77,7 @@ enum class MainTab(@StringRes val label: Int) {
 }
 
 /** Screens opened from the Me tab. */
-enum class MePage { Recurring, Categories }
+enum class MePage { Recurring, Categories, Captures }
 
 /**
  * App shell: the bottom navigation and one screen per tab.
@@ -173,6 +174,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                             onUndoMessage = showUndo,
                             modifier = content,
                         )
+                        MePage.Captures -> CaptureRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
                         null -> MeRoute(onOpenPage = { mePage = it }, onMessage = showMessage, modifier = content)
                     }
                 }

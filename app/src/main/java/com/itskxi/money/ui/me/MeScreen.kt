@@ -274,6 +274,8 @@ private fun EntriesSection(fx: FxState, appLock: Boolean, actions: MeActions) {
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
         PageRow(MoneyIcons.Tag, stringResource(R.string.me_categories)) { actions.onOpenPage(MePage.Categories) }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
+        PageRow(MoneyIcons.Bell, stringResource(R.string.me_captures)) { actions.onOpenPage(MePage.Captures) }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
         SwitchRow(
             icon = MoneyIcons.Globe,
             title = stringResource(R.string.me_singapore),

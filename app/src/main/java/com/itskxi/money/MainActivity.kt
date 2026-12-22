@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.itskxi.money.data.capture.PaymentNotificationListener
 import com.itskxi.money.ui.MoneyApp
 import com.itskxi.money.ui.lock.LockRoute
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         val container = (application as MoneyApplication).container
         container.appLock.onForeground()
+        PaymentNotificationListener.wakeUp(this)
         container.applicationScope.launch {
             // First without waiting for the network, then again for rules that needed a rate.
             container.recurringRepository.generateDue()

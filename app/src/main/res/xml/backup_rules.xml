@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Captured notifications stay on this phone; everything else as before. -->
+<full-backup-content>
+    <exclude domain="database" path="captures.db" />
+    <exclude domain="database" path="captures.db-wal" />
+    <exclude domain="database" path="captures.db-shm" />
+</full-backup-content>
