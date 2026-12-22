@@ -1,6 +1,7 @@
 package com.itskxi.money
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.room.Room
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.AppLock
@@ -22,6 +23,9 @@ import com.itskxi.money.data.backup.GoogleDriveAuth
 import com.itskxi.money.data.backup.SharedPrefsBackupSettings
 import com.itskxi.money.data.capture.CaptureDatabase
 import com.itskxi.money.data.capture.CaptureRepository
+import com.itskxi.money.data.capture.OnDeviceTextFinder
+import com.itskxi.money.data.capture.ScreenshotImporter
+import com.itskxi.money.data.capture.TextFinder
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.importer.MoneyManagerImporter
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +44,8 @@ class AppContainer(
     val fxRates: FxRates,
     val appLock: AppLock,
     captureDatabase: () -> CaptureDatabase,
+    textFinder: TextFinder,
+    captureSettings: SharedPreferences,
     val backupSettings: BackupSettings,
     val driveAuth: DriveAuth,
     val driveFiles: DriveFiles = DriveRestClient(),
@@ -53,6 +59,7 @@ class AppContainer(
     val iouRepository by lazy { IouRepository(database, clock) }
     val recurringRepository by lazy { RecurringRepository(database, fxRates, clock) }
     val captureRepository by lazy { CaptureRepository(captureDatabase(), clock) }
+    val screenshotImporter by lazy { ScreenshotImporter(database, transactionRepository, textFinder, captureSettings) }
     val backupManager by lazy { BackupManager(database, coverStore.directory, clock) }
     val driveBackup by lazy { DriveBackup(backupManager, driveAuth, driveFiles, backupSettings, clock) }
     val moneyManagerImporter by lazy { MoneyManagerImporter(database, clock) }
@@ -70,6 +77,9 @@ class AppContainer(
             fxRates = FxRates.create(context),
             appLock = AppLock.create(context),
             captureDatabase = { CaptureDatabase.create(context) },
+            textFinder = OnDeviceTextFinder(context.applicationContext),
+            captureSettings = context.applicationContext
+                .getSharedPreferences(ScreenshotImporter.FILE_NAME, Context.MODE_PRIVATE),
             backupSettings = SharedPrefsBackupSettings(context),
             driveAuth = GoogleDriveAuth(context),
         )

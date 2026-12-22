@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.domain.PaymentApp
+import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.ui.theme.MoneyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +77,8 @@ class CaptureScreenshotTest {
                         loading = false,
                         allowed = true,
                         captures = sampleCaptures(),
+                        accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
+                        tngAccountId = "acc-2",
                     ),
                     actions = CaptureActions(),
                     today = SampleToday,

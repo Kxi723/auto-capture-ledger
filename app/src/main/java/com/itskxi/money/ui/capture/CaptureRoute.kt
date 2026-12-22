@@ -32,6 +32,8 @@ data class CaptureActions(
     val onDelete: (id: String) -> Unit = {},
     /** Deletes every captured notification; confirm first. */
     val onClear: () -> Unit = {},
+    /** Account that shared TnG screenshots are recorded in. */
+    val onChooseTngAccount: (accountId: String) -> Unit = {},
 )
 
 /** The Payment notifications screen wired to its [CaptureViewModel]. It takes the place of the Me tab's content. */
@@ -63,6 +65,7 @@ fun CaptureRoute(
             },
             onDelete = viewModel::delete,
             onClear = viewModel::clear,
+            onChooseTngAccount = viewModel::chooseTngAccount,
         )
     }
     BackHandler(onBack = actions.onBack)

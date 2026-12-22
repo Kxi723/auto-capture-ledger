@@ -21,4 +21,17 @@
     <string name="capture_detail_sample_hint">Numbers are hidden. Replace names yourself before you copy.</string>
     <string name="capture_detail_copy">Copy sample</string>
     <string name="capture_detail_delete">Delete</string>
+
+    <!-- Sharing a TnG screenshot (task 021). -->
+    <string name="share_label">Add to ledger</string>
+    <string name="share_added">Added %1$s. Confirm it in the ledger.</string>
+    <string name="share_added_similar">Added %1$s. A similar entry is already there, please check.</string>
+    <string name="share_already_there">This payment is already in your ledger</string>
+    <string name="share_no_account">Choose your TnG account first, in Me, Payment notifications</string>
+    <string name="share_other_kind">Only payments can be read for now. Nothing was added.</string>
+    <string name="share_not_successful">This payment did not go through. Nothing was added.</string>
+    <string name="share_unreadable">Could not read this. Share the TnG Details page, all of it.</string>
+    <string name="share_several">Added %1$d of %2$d screenshots. Confirm them in the ledger.</string>
+    <string name="capture_tng_account">TnG screenshots go to</string>
+    <string name="capture_tng_account_choose">Choose account</string>
 </resources>

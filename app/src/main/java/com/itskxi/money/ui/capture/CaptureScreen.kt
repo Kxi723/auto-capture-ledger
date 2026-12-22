@@ -45,6 +45,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
+import com.itskxi.money.ui.add.AccountPickerSheet
+import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
@@ -101,6 +103,7 @@ internal fun CaptureScreenContent(
     val colors = MoneyTheme.colors
     var selectedCaptureId by rememberSaveable { mutableStateOf<String?>(null) }
     var askClear by rememberSaveable { mutableStateOf(false) }
+    var chooseAccount by rememberSaveable { mutableStateOf(false) }
 
     val groupedCaptures = remember(state.captures) {
         state.captures.groupBy { it.postedAt.toLocalDate() }.entries.toList()
@@ -130,6 +133,10 @@ internal fun CaptureScreenContent(
                         allowed = state.allowed,
                         onOpenAccessSettings = actions.onOpenAccessSettings,
                     )
+                    if (state.accounts.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        TngAccountRow(state.accounts, state.tngAccountId, onClick = { chooseAccount = true })
+                    }
                     if (state.allowed) {
                         Box(
                             modifier = Modifier
@@ -164,6 +171,12 @@ internal fun CaptureScreenContent(
                         )
                     }
 
+                    if (state.accounts.isNotEmpty()) {
+                        item(key = "tng-account") {
+                            TngAccountRow(state.accounts, state.tngAccountId, onClick = { chooseAccount = true })
+                        }
+                    }
+
                     groupedCaptures.forEach { (date, dayCaptures) ->
                         item(key = "day-$date") {
                             Text(
@@ -184,6 +197,16 @@ internal fun CaptureScreenContent(
                 }
             }
         }
+    }
+
+    if (chooseAccount) {
+        AccountPickerSheet(
+            title = stringResource(R.string.capture_tng_account),
+            accounts = state.accounts,
+            selectedAccountId = state.tngAccountId,
+            onSelect = actions.onChooseTngAccount,
+            onDismiss = { chooseAccount = false },
+        )
     }
 
     if (askClear && state.captures.isNotEmpty()) {
@@ -268,6 +291,39 @@ private fun CaptureHeader(
             }
         }
         HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+    }
+}
+
+/** Which account shared TnG screenshots are recorded in; tap to change it. */
+@Composable
+private fun TngAccountRow(accounts: List<AccountOption>, selectedId: String?, onClick: () -> Unit) {
+    val colors = MoneyTheme.colors
+    val shape = RoundedCornerShape(MoneyRadius.Card)
+    val name = accounts.firstOrNull { it.id == selectedId }?.name
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.bgSurface)
+            .border(1.dp, colors.borderHairline, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(R.string.capture_tng_account), fontSize = 13.5.sp, color = colors.inkSecondary)
+        Text(
+            text = name ?: stringResource(R.string.capture_tng_account_choose),
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (name == null) colors.accentInk else colors.inkPrimary,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(MoneyIcons.ChevronDown, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(16.dp))
     }
 }
 

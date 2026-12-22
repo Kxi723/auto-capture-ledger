@@ -148,6 +148,21 @@ interface TransactionDao {
     )
     fun observeIous(): Flow<List<TransactionEntity>>
 
+    /** Spending of exactly this amount from this account around this time; to notice doubles. */
+    @Query(
+        "SELECT COUNT(*) FROM transactions WHERE deletedAt IS NULL AND type = 'EXPENSE' AND accountId = :accountId " +
+            "AND amountSen = :amountSen AND occurredAt BETWEEN :from AND :until",
+    )
+    suspend fun countSimilar(accountId: String, amountSen: Long, from: LocalDateTime, until: LocalDateTime): Int
+
+    /** Category of the newest confirmed expense with this note, unless it was archived since. */
+    @Query(
+        "SELECT t.categoryId FROM transactions t JOIN categories c ON c.id = t.categoryId " +
+            "WHERE t.deletedAt IS NULL AND t.type = 'EXPENSE' AND t.status = 'CONFIRMED' AND t.note = :note COLLATE NOCASE " +
+            "AND c.archived = 0 AND c.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 1",
+    )
+    suspend fun lastCategoryForNote(note: String): String?
+
     /** Hands every entry of one person, deleted ones included, to another. */
     @Query("UPDATE transactions SET personId = :intoId, updatedAt = :now WHERE personId = :fromId")
     suspend fun movePerson(fromId: String, intoId: String, now: LocalDateTime): Int

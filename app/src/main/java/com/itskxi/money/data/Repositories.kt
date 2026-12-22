@@ -13,6 +13,8 @@ import com.itskxi.money.domain.ADD_SHEET_TYPES
 import com.itskxi.money.domain.DefaultCategories
 import com.itskxi.money.domain.EntryAmounts
 import com.itskxi.money.domain.EntryDraft
+import com.itskxi.money.domain.EntrySource
+import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.MealTag
 import com.itskxi.money.domain.TransferShortcut
@@ -324,6 +326,41 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
             ),
         )
         return id
+    }
+
+    /**
+     * Records an entry made by the app itself, waiting for the owner to confirm it.
+     *
+     * @param id made from where it came from, so the same payment is never recorded twice. One the owner
+     *   deleted comes back, because sharing it again means it is wanted.
+     */
+    suspend fun addPending(id: String, draft: EntryDraft, source: EntrySource) {
+        require(draft.problems().isEmpty()) { "Invalid entry: ${draft.problems()}" }
+        val clean = draft.normalized()
+        val amounts = amountsOf(clean)
+        val now = LocalDateTime.now(clock)
+        dao.upsert(
+            TransactionEntity(
+                id = id,
+                type = clean.type,
+                status = TransactionStatus.PENDING,
+                occurredAt = clean.occurredAt,
+                accountId = requireNotNull(clean.accountId),
+                toAccountId = clean.toAccountId,
+                categoryId = clean.categoryId,
+                amountSen = amounts.amountSen,
+                toAmountSen = amounts.toAmountSen,
+                feeSen = clean.feeSen,
+                originalAmountMinor = amounts.originalAmountMinor,
+                originalCurrency = amounts.originalCurrency,
+                fxRateMicros = amounts.fxRateMicros,
+                note = clean.note,
+                mealTag = mealTagFor(clean),
+                source = source,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
     }
 
     /**

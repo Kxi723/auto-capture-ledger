@@ -19,6 +19,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        // The text recognition library is large; the owner's phone needs only this kind.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildTypes {
@@ -84,6 +86,8 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+    // Bundled model: screenshots are read on the phone, without a network.
+    implementation(libs.mlkit.text.recognition)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.play.services.auth)
     implementation(libs.androidx.work.runtime.ktx)
