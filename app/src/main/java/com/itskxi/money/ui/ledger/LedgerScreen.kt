@@ -1,5 +1,6 @@
 package com.itskxi.money.ui.ledger
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,16 +13,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,8 +52,8 @@ private val DayHeaderHorizontalPadding = 14.dp
 private val ListBottomPadding = 16.dp
 
 /**
- * The Ledger tab (docs/DESIGN.md section 5, without the pull-down calendar). Shows a fixed header
- * with month switcher, summary strip and filter chips above a day-grouped scrollable list.
+ * The Ledger tab (docs/DESIGN.md section 5). Shows a fixed header with month switcher,
+ * pull-down calendar, summary strip and filter chips above a day-grouped scrollable list.
  * Stateless with respect to persistence; see [LedgerRoute].
  *
  * @param state current month, filters, totals, grouped days and display flags.
@@ -68,10 +73,18 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
     val today = remember { LocalDate.now() }
     val summaryCurrency = state.accountFilter?.currency ?: "MYR"
 
+    // One list state per month and day, so each opens at its top.
+    val listState = remember(state.month, state.selectedDay) { LazyListState() }
+    val calendar = rememberLedgerCalendarState(listState)
+    val currentOnOpened by rememberUpdatedState(actions.onCalendarOpened)
+    LaunchedEffect(calendar.isOpen) { if (calendar.isOpen) currentOnOpened() }
+    BackHandler(enabled = calendar.isOpen) { calendar.close() }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.bgCanvas),
+            .background(colors.bgCanvas)
+            .calendarGestures(calendar),
     ) {
         LedgerHeader(
             month = state.month,
@@ -83,6 +96,24 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             pendingShownCount = pendingShownCount,
             hideAmounts = state.hideAmounts,
             actions = actions,
+            modifier = Modifier.onSizeChanged { calendar.headerHeightPx = it.height },
+            calendar = {
+                LedgerCalendar(
+                    calendar = state.calendar,
+                    selectedDay = state.selectedDay,
+                    hideAmounts = state.hideAmounts,
+                    onSelectDay = { day ->
+                        actions.onSelectDay(day)
+                        calendar.close()
+                    },
+                    modifier = with(calendar) { Modifier.calendarReveal() },
+                )
+                LedgerCalendarHandle(
+                    open = calendar.isOpen,
+                    showHint = state.showCalendarHint,
+                    onToggle = calendar::toggle,
+                )
+            },
         )
 
         when {
@@ -95,7 +126,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
                 )
             }
             daySections.isEmpty() -> {
-                val hasFilter = state.filter != LedgerFilter.All || state.accountFilter != null
+                val hasFilter = state.filter != LedgerFilter.All || state.accountFilter != null || state.selectedDay != null
                 val emptyText = if (hasFilter) {
                     stringResource(R.string.ledger_empty_filtered)
                 } else {
@@ -119,6 +150,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             }
             else -> {
                 LedgerList(
+                    listState = listState,
                     daySections = daySections,
                     today = today,
                     currency = summaryCurrency,
@@ -153,6 +185,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LedgerList(
+    listState: LazyListState,
     daySections: List<Pair<LedgerDayUi, List<LedgerSegment>>>,
     today: LocalDate,
     currency: String,
@@ -163,6 +196,7 @@ private fun LedgerList(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(bottom = ListBottomPadding),
     ) {

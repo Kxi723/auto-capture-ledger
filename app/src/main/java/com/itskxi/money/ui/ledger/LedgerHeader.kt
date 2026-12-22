@@ -72,6 +72,7 @@ private val ConfirmAllButtonHeight = 28.dp
  * @param pendingShownCount number of pending entries currently listed, for the confirm-all bar.
  * @param hideAmounts true when every amount should render as "****".
  * @param actions screen callbacks wired to the ViewModel.
+ * @param calendar the pull-down calendar and its handle, between the month and the summary.
  */
 @Composable
 fun LedgerHeader(
@@ -85,6 +86,7 @@ fun LedgerHeader(
     hideAmounts: Boolean,
     actions: LedgerActions,
     modifier: Modifier = Modifier,
+    calendar: @Composable () -> Unit = {},
 ) {
     val colors = MoneyTheme.colors
     val summaryCurrency = accountFilter?.currency ?: "MYR"
@@ -106,6 +108,8 @@ fun LedgerHeader(
                 onNextMonth = actions.onNextMonth,
                 onThisMonth = actions.onThisMonth,
             )
+
+            calendar()
 
             if (accountFilter != null) {
                 Spacer(Modifier.height(2.dp))

@@ -12,6 +12,11 @@ interface UiPreferences {
     val hideAmounts: StateFlow<Boolean>
 
     fun setHideAmounts(hide: Boolean)
+
+    /** True once the owner has opened the ledger's pull-down calendar; its hint is not shown again. */
+    val calendarHintSeen: StateFlow<Boolean>
+
+    fun setCalendarHintSeen()
 }
 
 /** [UiPreferences] stored in a private SharedPreferences file, so they survive restarts. */
@@ -26,7 +31,18 @@ class SharedPrefsUiPreferences(context: Context) : UiPreferences {
         this.hide.value = hide
     }
 
+    private val hintSeen = MutableStateFlow(prefs.getBoolean(KEY_CALENDAR_HINT_SEEN, false))
+
+    override val calendarHintSeen: StateFlow<Boolean> = hintSeen.asStateFlow()
+
+    override fun setCalendarHintSeen() {
+        if (hintSeen.value) return
+        prefs.edit { putBoolean(KEY_CALENDAR_HINT_SEEN, true) }
+        hintSeen.value = true
+    }
+
     private companion object {
+        const val KEY_CALENDAR_HINT_SEEN = "calendar_hint_seen"
         const val FILE_NAME = "ui_preferences"
         const val KEY_HIDE_AMOUNTS = "hide_amounts"
     }
@@ -40,5 +56,13 @@ class InMemoryUiPreferences(hideAmounts: Boolean = false) : UiPreferences {
 
     override fun setHideAmounts(hide: Boolean) {
         this.hide.value = hide
+    }
+
+    private val hintSeen = MutableStateFlow(false)
+
+    override val calendarHintSeen: StateFlow<Boolean> = hintSeen.asStateFlow()
+
+    override fun setCalendarHintSeen() {
+        hintSeen.value = true
     }
 }

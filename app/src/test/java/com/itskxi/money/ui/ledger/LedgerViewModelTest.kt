@@ -24,12 +24,14 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneOffset
@@ -115,6 +117,38 @@ class LedgerViewModelTest {
         val types = state.days.flatMap { it.rows }.map { it.type }.toSet()
         assertEquals(setOf(TransactionType.EXPENSE, TransactionType.TRANSFER), types)
         assertEquals(0L, state.summary.incomeSen)
+    }
+
+    @Test
+    fun calendarDayNarrowsTheListOnly() = runTest {
+        val month = awaitState { !it.loading }
+        assertEquals(1770L, month.calendar.days[19].spentSen)
+        assertTrue(month.calendar.days[19].hasPending)
+        assertTrue(month.calendar.days[19].isToday)
+
+        val payday = LocalDate.of(2026, 12, 19)
+        viewModel.selectDay(payday)
+        val day = awaitState { it.selectedDay == payday }
+        assertEquals(listOf(payday), day.days.map { it.date })
+        assertEquals(month.summary, day.summary)
+        assertEquals(month.calendar, day.calendar)
+
+        viewModel.selectDay(payday)
+        assertEquals(2, awaitState { it.selectedDay == null }.days.size)
+
+        viewModel.selectDay(payday)
+        awaitState { it.selectedDay == payday }
+        viewModel.previousMonth()
+        assertNull(awaitState { it.month == YearMonth.of(2026, 11) }.selectedDay)
+        viewModel.selectDay(payday)
+        assertNull(viewModel.state.value.selectedDay)
+    }
+
+    @Test
+    fun calendarHintGoesAwayAfterTheFirstOpening() = runTest {
+        assertTrue(awaitState { !it.loading }.showCalendarHint)
+        viewModel.calendarOpened()
+        awaitState { !it.loading && !it.showCalendarHint }
     }
 
     @Test

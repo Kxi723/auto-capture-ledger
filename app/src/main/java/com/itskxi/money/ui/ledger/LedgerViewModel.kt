@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
+import java.time.LocalDate
 import java.time.YearMonth
 
 /** Everything the Ledger tab shows. */
@@ -41,6 +42,12 @@ data class LedgerUiState(
     val filter: LedgerFilter = LedgerFilter.All,
     /** Set when the ledger was opened from a card on the Accounts tab; show a clearable chip. */
     val accountFilter: LedgerAccountUi? = null,
+    /** Set when a calendar day was tapped: [days] holds only that day; show a clearable chip. */
+    val selectedDay: LocalDate? = null,
+    /** The pull-down calendar of [month] (after the account filter). */
+    val calendar: LedgerCalendarUi = LedgerCalendarUi(),
+    /** Show "Pull down for calendar" until the calendar was opened once. */
+    val showCalendarHint: Boolean = false,
     /** Spent, Income and Net of the month (after the account filter, before the chip filter). */
     val summary: LedgerSummary = LedgerSummary(),
     /** Pending entries of the month (after the account filter), for the "Pending N" chip. */
@@ -64,6 +71,7 @@ private data class Controls(
     val month: YearMonth,
     val filter: LedgerFilter = LedgerFilter.All,
     val accountId: String? = null,
+    val day: LocalDate? = null,
 )
 
 /**
@@ -76,7 +84,7 @@ class LedgerViewModel(
     accounts: AccountRepository,
     categories: CategoryRepository,
     ious: IouRepository,
-    preferences: UiPreferences,
+    private val preferences: UiPreferences,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -101,8 +109,8 @@ class LedgerViewModel(
         accounts.observeAll(),
         categoryNames,
         ious.observePeople(),
-        preferences.hideAmounts,
-    ) { (c, entries), accountList, cats, people, hide ->
+        combine(preferences.hideAmounts, preferences.calendarHintSeen, ::Pair),
+    ) { (c, entries), accountList, cats, people, (hide, hintSeen) ->
         val personNames = people.associate { it.id to it.name }
         val accountsById = accountList.associate {
             it.id to LedgerAccountUi(it.id, it.name, it.coverImagePath, it.currency)
@@ -111,13 +119,16 @@ class LedgerViewModel(
         val rows = entries.filter { YearMonth.from(it.occurredAt) == c.month }
             .mapNotNull { it.toRow(accountsById, cats, personNames) }
             .filter { c.accountId == null || it.account.id == c.accountId || it.toAccount?.id == c.accountId }
-        val shown = rows.filter { c.filter.matches(it) }
+        val shown = rows.filter { c.filter.matches(it) && (c.day == null || it.occurredAt.toLocalDate() == c.day) }
         LedgerUiState(
             loading = false,
             month = c.month,
             isCurrentMonth = c.month == YearMonth.now(clock),
             filter = c.filter,
             accountFilter = c.accountId?.let(accountsById::get),
+            selectedDay = c.day,
+            calendar = ledgerCalendar(c.month, rows, LocalDate.now(clock), c.accountId),
+            showCalendarHint = !hintSeen,
             summary = summarize(rows, c.accountId),
             pendingCount = rows.count { it.isPending },
             days = groupByDay(shown, rows, c.accountId),
@@ -125,17 +136,27 @@ class LedgerViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LedgerUiState())
 
-    fun previousMonth() = controls.update { it.copy(month = it.month.minusMonths(1)) }
+    fun previousMonth() = controls.update { it.copy(month = it.month.minusMonths(1), day = null) }
 
-    fun nextMonth() = controls.update { it.copy(month = it.month.plusMonths(1)) }
+    fun nextMonth() = controls.update { it.copy(month = it.month.plusMonths(1), day = null) }
 
     /** Jumps back to the current month. */
-    fun thisMonth() = controls.update { it.copy(month = YearMonth.now(clock)) }
+    fun thisMonth() = controls.update { it.copy(month = YearMonth.now(clock), day = null) }
 
     fun setFilter(filter: LedgerFilter) = controls.update { it.copy(filter = filter) }
 
+    /** Shows only [day] of the current month; the same day again, or null, shows the whole month. */
+    fun selectDay(day: LocalDate?) = controls.update {
+        it.copy(day = day.takeIf { picked -> picked != it.day && (picked == null || YearMonth.from(picked) == it.month) })
+    }
+
+    /** The calendar was opened; its hint has done its job. */
+    fun calendarOpened() = preferences.setCalendarHintSeen()
+
     /** Shows only entries touching [accountId] (both sides of transfers); null shows all. */
-    fun setAccountFilter(accountId: String?) = controls.update { it.copy(accountId = accountId) }
+    fun setAccountFilter(accountId: String?) = controls.update {
+        if (it.accountId == accountId) it else it.copy(accountId = accountId, day = null)
+    }
 
     /** Soft-deletes an entry and emits [LedgerEvent.Deleted] so the screen can offer Undo. */
     fun delete(entryId: String) {

@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.R
+import java.time.LocalDate
 
 /**
  * Callbacks of the Ledger screen. Every one has a do-nothing default so previews and screenshot
@@ -33,6 +34,10 @@ data class LedgerActions(
     val onConfirm: (entryId: String) -> Unit = {},
     /** "Confirm all (N)" above the list when the Pending chip is selected. */
     val onConfirmAll: () -> Unit = {},
+    /** Tapping a calendar day; the selected day again, or null (the ✕ on the day chip), shows the month. */
+    val onSelectDay: (LocalDate?) -> Unit = {},
+    /** The pull-down calendar was opened. */
+    val onCalendarOpened: () -> Unit = {},
 )
 
 /**
@@ -84,6 +89,8 @@ fun LedgerRoute(
             onDelete = viewModel::delete,
             onConfirm = viewModel::confirm,
             onConfirmAll = viewModel::confirmAllShown,
+            onSelectDay = viewModel::selectDay,
+            onCalendarOpened = viewModel::calendarOpened,
         )
     }
     LedgerScreen(state = state, actions = actions, modifier = modifier)
