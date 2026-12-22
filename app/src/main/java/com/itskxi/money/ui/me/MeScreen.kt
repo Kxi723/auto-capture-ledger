@@ -55,7 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.graphics.graphicsLayer
+import com.itskxi.money.MoneyApplication
 import com.itskxi.money.R
+import com.itskxi.money.data.FxState
+import com.itskxi.money.domain.rateText
 import com.itskxi.money.data.backup.BackupInfo
 import com.itskxi.money.data.backup.BackupManager
 import com.itskxi.money.data.backup.DriveFile
@@ -71,6 +75,7 @@ import java.util.Locale
 private const val XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 private val Section = RoundedCornerShape(MoneyRadius.Card)
 private val When: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy, HH:mm", Locale.ENGLISH)
+private val RateDay: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val Clock24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
 /** Callbacks of the Me screen; do-nothing defaults for previews. */
@@ -88,6 +93,8 @@ data class MeActions(
     val onDisconnect: () -> Unit = {},
     val onImportMoneyManager: () -> Unit = {},
     val onUndoImport: () -> Unit = {},
+    val onOpenRecurring: () -> Unit = {},
+    val onSetSingaporeMode: (Boolean) -> Unit = {},
 )
 
 /**
@@ -96,6 +103,7 @@ data class MeActions(
  */
 @Composable
 fun MeRoute(
+    onOpenRecurring: () -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: BackupViewModel = viewModel(factory = BackupViewModel.Factory),
@@ -105,6 +113,8 @@ fun MeRoute(
     val importState by importViewModel.state.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val context = LocalContext.current
+    val fxRates = (context.applicationContext as MoneyApplication).container.fxRates
+    val fx by fxRates.state.collectAsStateWithLifecycle()
     val showMessage by rememberUpdatedState(onMessage)
 
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
@@ -155,6 +165,7 @@ fun MeRoute(
     MeScreen(
         state = state,
         importState = importState,
+        fx = fx,
         actions = MeActions(
             onConnect = viewModel::connect,
             onBackUpNow = viewModel::backUpNow,
@@ -169,6 +180,8 @@ fun MeRoute(
             onDisconnect = viewModel::disconnect,
             onImportMoneyManager = { moneyManager.launch(arrayOf(XLSX_TYPE, "application/octet-stream")) },
             onUndoImport = importViewModel::undoLast,
+            onOpenRecurring = onOpenRecurring,
+            onSetSingaporeMode = fxRates::setSingaporeMode,
         ),
         modifier = modifier,
     )
@@ -200,13 +213,14 @@ private fun ImportMessage.text(resources: android.content.res.Resources): String
     is ImportMessage.Failed -> listOfNotNull(resources.getString(R.string.import_msg_failed), detail?.take(120)).joinToString(": ")
 }
 
-/** The Me tab: backup, and the import from Money Manager. Other settings join it later. */
+/** The Me tab: recurring entries, Singapore mode, backup, and the import from Money Manager. Other settings join it later. */
 @Composable
 fun MeScreen(
     state: BackupUiState,
     actions: MeActions,
     modifier: Modifier = Modifier,
     importState: ImportUiState = ImportUiState(),
+    fx: FxState = FxState(),
 ) {
     val colors = MoneyTheme.colors
     Column(
@@ -218,12 +232,69 @@ fun MeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.me_title), style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)
+        EntriesSection(fx, actions)
         BackupSection(state, actions)
         ImportSection(importState, actions)
     }
 
     state.driveBackups?.let { files -> DriveBackupsSheet(files, actions) }
     state.restorePreview?.let { info -> RestoreDialog(info, actions) }
+}
+
+@Composable
+private fun EntriesSection(fx: FxState, actions: MeActions) {
+    val colors = MoneyTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(Section)
+            .background(colors.bgSurface)
+            .border(1.dp, colors.borderHairline, Section),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = actions.onOpenRecurring)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(MoneyIcons.Repeat, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.size(8.dp))
+            Text(
+                stringResource(R.string.me_recurring),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.inkPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                MoneyIcons.ChevronLeft,
+                contentDescription = null,
+                tint = colors.inkMuted,
+                modifier = Modifier.size(18.dp).graphicsLayer { scaleX = -1f },
+            )
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(MoneyIcons.Globe, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.size(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.me_singapore), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary)
+                Text(
+                    fx.rateMicros?.let { rate ->
+                        stringResource(R.string.me_singapore_rate, rateText(rate), fx.rateDate?.format(RateDay).orEmpty())
+                    } ?: stringResource(R.string.me_singapore_no_rate),
+                    fontSize = 12.sp,
+                    color = colors.inkMuted,
+                )
+            }
+            Switch(
+                checked = fx.singaporeMode,
+                onCheckedChange = actions.onSetSingaporeMode,
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent),
+            )
+        }
+    }
 }
 
 @Composable

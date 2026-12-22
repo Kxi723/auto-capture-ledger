@@ -51,6 +51,7 @@ import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.ious.IousRoute
 import com.itskxi.money.ui.ledger.LedgerRoute
 import com.itskxi.money.ui.me.MeRoute
+import com.itskxi.money.ui.recurring.RecurringRoute
 import com.itskxi.money.ui.stats.StatsRoute
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -99,7 +100,8 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
     var editEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     // Account chosen by tapping its card on the Accounts tab; the Ledger shows only its entries.
     var ledgerAccountId by rememberSaveable { mutableStateOf<String?>(null) }
-    // True while the IOUs screen stands in for the account cards.
+    // True while the Recurring screen stands in for the Me page, and the IOUs screen for the cards.
+    var recurringOpen by rememberSaveable { mutableStateOf(false) }
     var iousOpen by rememberSaveable { mutableStateOf(false) }
     val openAddSheet: (String?) -> Unit = { entryId ->
         editEntryId = entryId
@@ -115,7 +117,8 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                 MoneyBottomBar(
                     selected = tab,
                     onSelect = {
-                        // Tapping Accounts again goes back to the cards.
+                        // Tapping the same tab again goes back to its first page.
+                        if (it == MainTab.Me && tab == it) recurringOpen = false
                         if (it == MainTab.Accounts && tab == it) iousOpen = false
                         tab = it
                     },
@@ -150,7 +153,15 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                         modifier = Modifier.padding(padding),
                     )
                 }
-                MainTab.Me -> MeRoute(
+                MainTab.Me -> if (recurringOpen) {
+                    RecurringRoute(
+                        onClose = { recurringOpen = false },
+                        onMessage = showMessage,
+                        onUndoMessage = showUndo,
+                        modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                    )
+                } else MeRoute(
+                    onOpenRecurring = { recurringOpen = true },
                     onMessage = showMessage,
                     // Consumed, so the import's keyboard padding does not count the bottom bar twice.
                     modifier = Modifier.padding(padding).consumeWindowInsets(padding),

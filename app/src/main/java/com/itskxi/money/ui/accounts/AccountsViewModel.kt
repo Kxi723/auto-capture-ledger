@@ -9,12 +9,15 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CoverStore
+import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountFlow
 import com.itskxi.money.domain.AccountType
+import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.convertMoney
 import com.itskxi.money.domain.IouTotals
 import com.itskxi.money.domain.iouDelta
 import com.itskxi.money.domain.iouTotals
@@ -58,7 +61,7 @@ data class AccountsUiState(
     val loading: Boolean = true,
     /** Show every amount as "****". */
     val hideAmounts: Boolean = false,
-    /** Sum of MYR accounts that count in the total. */
+    /** Sum of the accounts that count in the total, in MYR (SGD at the latest rate). */
     val totalAssetsSen: Long = 0,
     /** Wheel order. Empty means the owner has no accounts yet. */
     val cards: List<AccountCardUi> = emptyList(),
@@ -85,6 +88,7 @@ class AccountsViewModel(
     private val covers: CoverStore,
     ious: IouRepository,
     private val preferences: UiPreferences,
+    fxRates: FxRates,
     clock: Clock,
 ) : ViewModel() {
 
@@ -100,13 +104,13 @@ class AccountsViewModel(
         ious.observeEntries().map { rows ->
             iouTotals(rows.groupBy { it.personId }.values.map { own -> own.sumOf { iouDelta(it.type, it.amountSen) } })
         },
-        preferences.hideAmounts,
-    ) { list, balances, flows, iouTotals, hide ->
+        combine(preferences.hideAmounts, fxRates.state, ::Pair),
+    ) { list, balances, flows, iouTotals, (hide, fx) ->
         val cards = list.map { it.toCardUi(balances[it.id] ?: 0L, flows[it.id] ?: AccountFlow()) }
         AccountsUiState(
             loading = false,
             hideAmounts = hide,
-            totalAssetsSen = totalAssetsSen(cards),
+            totalAssetsSen = totalAssetsSen(cards, fx.rateMicros),
             cards = cards,
             iouTotals = iouTotals,
         )
@@ -180,15 +184,24 @@ class AccountsViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
-                with(app.container) { AccountsViewModel(accountRepository, coverStore, iouRepository, preferences, clock) }
+                with(app.container) { AccountsViewModel(accountRepository, coverStore, iouRepository, preferences, fxRates, clock) }
             }
         }
     }
 }
 
-/** Total assets: MYR accounts that count in the total. SGD joins with the currency switch. */
-internal fun totalAssetsSen(cards: List<AccountCardUi>): Long =
-    cards.filter { it.includeInTotal && it.currency == "MYR" }.fold(0L) { sum, card -> Math.addExact(sum, card.balanceSen) }
+/** Total assets in MYR. SGD accounts join at [rateMicros], or not at all while no rate is known. */
+internal fun totalAssetsSen(cards: List<AccountCardUi>, rateMicros: Long?): Long {
+    val byCurrency = cards.filter { it.includeInTotal }.groupBy({ it.currency }, { it.balanceSen })
+    return byCurrency.entries.fold(0L) { sum, (currency, balances) -> Math.addExact(sum, toMyr(balances.sum(), currency, rateMicros)) }
+}
+
+/** [sen] of an account in MYR; 0 for SGD while no rate is known. */
+internal fun toMyr(sen: Long, currency: String, rateMicros: Long?): Long = when {
+    currency == MYR -> sen
+    rateMicros == null -> 0L
+    else -> convertMoney(sen, currency, MYR, rateMicros)
+}
 
 private fun AccountEntity.toCardUi(balanceSen: Long, flow: AccountFlow) = AccountCardUi(
     id = id,

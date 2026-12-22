@@ -88,6 +88,7 @@ private class NormalizedBalance(
  * @param balance daily closing balances in chronological order; empty when nothing is available.
  * @param hideAmounts true when the displayed balance should render as "****".
  * @param onSetBalanceAccount called with the chosen account id, or null for Total assets.
+ * @param currency currency of [balance].
  */
 @Composable
 fun BalanceTrendCard(
@@ -97,6 +98,7 @@ fun BalanceTrendCard(
     hideAmounts: Boolean,
     onSetBalanceAccount: (String?) -> Unit,
     modifier: Modifier = Modifier,
+    currency: String = "MYR",
 ) {
     val colors = MoneyTheme.colors
     val shape = RoundedCornerShape(MoneyRadius.Card)
@@ -221,7 +223,7 @@ fun BalanceTrendCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = formatMoney(activePoint.balanceSen, hide = hideAmounts),
+                    text = formatMoney(activePoint.balanceSen, currency, hide = hideAmounts),
                     style = MoneyTheme.type.rowAmount.copy(
                         fontSize = 20.sp,
                         lineHeight = 24.sp,

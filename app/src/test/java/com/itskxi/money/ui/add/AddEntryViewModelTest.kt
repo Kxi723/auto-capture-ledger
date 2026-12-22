@@ -7,6 +7,7 @@ import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.data.testFxRates
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.AmountKeypad
@@ -55,7 +56,7 @@ class AddEntryViewModelTest {
         ledger = TransactionRepository(db, clock)
         wallet = accounts.create(AccountDraft("Wallet", AccountType.EWALLET, "bank"), 10000)
         bank = accounts.create(AccountDraft("Bank", AccountType.BANK, "bank"), 100000)
-        viewModel = AddEntryViewModel(ledger, accounts, categories, clock)
+        viewModel = AddEntryViewModel(ledger, accounts, categories, testFxRates(clock), clock)
     }
 
     @After

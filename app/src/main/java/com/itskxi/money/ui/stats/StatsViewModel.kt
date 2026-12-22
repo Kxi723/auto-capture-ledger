@@ -8,9 +8,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
+import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.MYR
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +44,8 @@ data class StatsUiState(
     val accounts: List<StatsAccountUi> = emptyList(),
     /** Account shown in the balance line, or null for total assets. */
     val balanceAccountId: String? = null,
+    /** Currency of [balance]: the chosen account's, or MYR for total assets. */
+    val balanceCurrency: String = MYR,
     /** One point per day over the same six months; empty for months in the future. */
     val balance: List<StatsBalancePoint> = emptyList(),
     /** Show every amount as "****" (eye button on Accounts). */
@@ -66,6 +70,7 @@ class StatsViewModel(
     accounts: AccountRepository,
     categories: CategoryRepository,
     preferences: UiPreferences,
+    fxRates: FxRates,
     private val clock: Clock,
     /** Years of entries are added up here, off the main thread. */
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -83,12 +88,13 @@ class StatsViewModel(
         transactions.observeAllActive(),
         accounts.observeAll(),
         categoriesById,
-        preferences.hideAmounts,
-    ) { c, entries, accountList, cats, hide ->
+        combine(preferences.hideAmounts, fxRates.state, ::Pair),
+    ) { c, entries, accountList, cats, (hide, fx) ->
         val current = YearMonth.now(clock)
         val end = chartEnd(c.month, current)
-        val trend = monthTotals(entries, end)
-        val ranking = categoryRanking(entries, c.month, c.kind, cats)
+        val inMyr = entriesInMyr(entries, accountList, fx.rateMicros)
+        val trend = monthTotals(inMyr, end)
+        val ranking = categoryRanking(inMyr, c.month, c.kind, cats)
         val shownAccounts = accountList.filter { !it.archived }
         val accountId = c.accountId?.takeIf { id -> shownAccounts.any { it.id == id } }
         StatsUiState(
@@ -101,7 +107,8 @@ class StatsViewModel(
             trend = trend,
             accounts = shownAccounts.map { StatsAccountUi(it.id, it.name) },
             balanceAccountId = accountId,
-            balance = balanceLine(entries, accountList, accountId, end, LocalDate.now(clock)),
+            balanceCurrency = accountList.firstOrNull { it.id == accountId }?.currency ?: MYR,
+            balance = balanceLine(entries, accountList, accountId, end, LocalDate.now(clock), fx.rateMicros),
             hideAmounts = hide,
         )
     }.flowOn(dispatcher).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
@@ -131,7 +138,7 @@ class StatsViewModel(
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
                 with(app.container) {
-                    StatsViewModel(transactionRepository, accountRepository, categoryRepository, preferences, clock)
+                    StatsViewModel(transactionRepository, accountRepository, categoryRepository, preferences, fxRates, clock)
                 }
             }
         }

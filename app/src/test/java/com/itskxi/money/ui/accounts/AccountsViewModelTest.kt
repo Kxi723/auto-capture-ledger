@@ -8,6 +8,7 @@ import com.itskxi.money.data.CoverStore
 import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.InMemoryUiPreferences
 import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.data.testFxRates
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.ui.theme.CardSkin
@@ -51,6 +52,7 @@ class AccountsViewModelTest {
             CoverStore(ApplicationProvider.getApplicationContext()),
             IouRepository(db, clock),
             preferences,
+            testFxRates(clock),
             clock,
         )
     }

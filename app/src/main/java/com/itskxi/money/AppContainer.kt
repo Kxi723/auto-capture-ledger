@@ -5,7 +5,9 @@ import androidx.room.Room
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.CoverStore
+import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.IouRepository
+import com.itskxi.money.data.RecurringRepository
 import com.itskxi.money.data.SharedPrefsUiPreferences
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
@@ -32,6 +34,7 @@ class AppContainer(
     val database: MoneyDatabase,
     val coverStore: CoverStore,
     val preferences: UiPreferences,
+    val fxRates: FxRates,
     val backupSettings: BackupSettings,
     val driveAuth: DriveAuth,
     val driveFiles: DriveFiles = DriveRestClient(),
@@ -43,6 +46,7 @@ class AppContainer(
     val accountRepository by lazy { AccountRepository(database, clock) }
     val transactionRepository by lazy { TransactionRepository(database, clock) }
     val iouRepository by lazy { IouRepository(database, clock) }
+    val recurringRepository by lazy { RecurringRepository(database, fxRates, clock) }
     val backupManager by lazy { BackupManager(database, coverStore.directory, clock) }
     val driveBackup by lazy { DriveBackup(backupManager, driveAuth, driveFiles, backupSettings, clock) }
     val moneyManagerImporter by lazy { MoneyManagerImporter(database, clock) }
@@ -57,6 +61,7 @@ class AppContainer(
             ).build(),
             coverStore = CoverStore(context),
             preferences = SharedPrefsUiPreferences(context),
+            fxRates = FxRates.create(context),
             backupSettings = SharedPrefsBackupSettings(context),
             driveAuth = GoogleDriveAuth(context),
         )

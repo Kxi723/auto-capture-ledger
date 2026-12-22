@@ -9,6 +9,7 @@ import com.itskxi.money.data.InMemoryUiPreferences
 import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.data.testFxRates
 import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
@@ -70,7 +71,7 @@ class LedgerViewModelTest {
                 amountSen = 450, createdAt = noon, updatedAt = noon,
             ),
         )
-        viewModel = LedgerViewModel(ledger, accounts, categories, IouRepository(db, clock), InMemoryUiPreferences(), clock)
+        viewModel = LedgerViewModel(ledger, accounts, categories, IouRepository(db, clock), InMemoryUiPreferences(), testFxRates(clock), clock)
     }
 
     @After

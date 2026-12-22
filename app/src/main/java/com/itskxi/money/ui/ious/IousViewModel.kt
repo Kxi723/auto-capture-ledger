@@ -12,6 +12,7 @@ import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.domain.IouDraft
 import com.itskxi.money.domain.IouTotals
+import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.iouTotals
 import com.itskxi.money.domain.problems
 import com.itskxi.money.ui.add.AccountOption
@@ -83,7 +84,8 @@ class IousViewModel(
     ) { people, entries, accountList, selected, hide ->
         val everyone = iouPeople(people, entries, accountList.associate { it.id to it.name })
         val (settled, open) = everyone.partition { it.balanceSen == 0L }
-        val usable = accountList.filter { !it.archived }
+        // Balances with people are in ringgit, so SGD accounts are not offered.
+        val usable = accountList.filter { !it.archived && it.currency == MYR }
         IousUiState(
             loading = false,
             totals = iouTotals(everyone.map { it.balanceSen }),

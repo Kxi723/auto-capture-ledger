@@ -41,6 +41,16 @@ data class LedgerRowUi(
     val toAccount: LedgerAccountUi?,
     /** Who an IOU is with, else null. */
     val personName: String? = null,
+    /** [amountSen] and [feeSen] in ringgit, for totals; null when the account is in ringgit already. */
+    val amountMyrSen: Long? = null,
+    val feeMyrSen: Long? = null,
+    /** What was typed when that was not the account's currency, e.g. S$ 12.00 paid from a MYR card. */
+    val originalAmountMinor: Long? = null,
+    val originalCurrency: String? = null,
+    /** What arrived in [toAccount] when its currency differs from [account]'s. */
+    val toAmountSen: Long? = null,
+    /** MYR per SGD times 1,000,000, when the entry used one. */
+    val fxRateMicros: Long? = null,
 ) {
     val isPending: Boolean get() = status == TransactionStatus.PENDING
 }
@@ -69,11 +79,13 @@ internal fun LedgerFilter.matches(row: LedgerRowUi): Boolean = when (this) {
 
 /**
  * What this row adds to "Spent": an expense, or the fee of a transfer (docs/CATEGORIES.md). With an
- * [accountId] filter, only the account that paid the fee counts it.
+ * [accountId] filter, only the account that paid the fee counts it, and amounts stay in that account's
+ * currency; without one everything is in ringgit.
  */
 private fun LedgerRowUi.spentSen(accountId: String?): Long = when {
-    type == TransactionType.EXPENSE -> amountSen
-    type == TransactionType.TRANSFER && (accountId == null || account.id == accountId) -> feeSen
+    type == TransactionType.EXPENSE -> if (accountId == null) amountMyrSen ?: amountSen else amountSen
+    type == TransactionType.TRANSFER && accountId == null -> feeMyrSen ?: feeSen
+    type == TransactionType.TRANSFER && account.id == accountId -> feeSen
     else -> 0L
 }
 
@@ -82,7 +94,7 @@ internal fun summarize(rows: Iterable<LedgerRowUi>, accountId: String? = null): 
     when (row.type) {
         TransactionType.EXPENSE, TransactionType.TRANSFER ->
             sum.copy(spentSen = Math.addExact(sum.spentSen, row.spentSen(accountId)))
-        TransactionType.INCOME -> sum.copy(incomeSen = Math.addExact(sum.incomeSen, row.amountSen))
+        TransactionType.INCOME -> sum.copy(incomeSen = Math.addExact(sum.incomeSen, if (accountId == null) row.amountMyrSen ?: row.amountSen else row.amountSen))
         else -> sum
     }
 }

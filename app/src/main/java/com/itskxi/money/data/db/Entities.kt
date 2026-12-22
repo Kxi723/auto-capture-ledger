@@ -8,11 +8,13 @@ import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.MealTag
+import com.itskxi.money.domain.RepeatUnit
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
+import java.time.LocalDate
 import java.time.LocalDateTime
 
-// Schema v1 (docs/PLAN.md, section 6). Rules for every table:
+// Schema v2 (docs/PLAN.md, section 6); v2 added recurring_rules. Rules for every table:
 // - ids are UUID strings (built-in categories use their stable code as id);
 // - money is a whole number of sen in a Long, never a floating point number;
 // - times are local date-times without a time zone;
@@ -70,6 +72,38 @@ data class PersonEntity(
     @PrimaryKey val id: String,
     val name: String,
     val note: String? = null,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime,
+    val deletedAt: LocalDateTime? = null,
+)
+
+/** An entry that repeats, e.g. rent on the 1st of every month. See domain.RecurringDraft for the fields. */
+@Entity(
+    tableName = "recurring_rules",
+    foreignKeys = [
+        ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["accountId"]),
+        ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["toAccountId"]),
+        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["categoryId"]),
+    ],
+    indices = [Index("accountId"), Index("toAccountId"), Index("categoryId")],
+)
+data class RecurringRuleEntity(
+    @PrimaryKey val id: String,
+    val type: TransactionType,
+    /** In the currency of [accountId]. */
+    val amountSen: Long,
+    val accountId: String,
+    val toAccountId: String? = null,
+    val categoryId: String? = null,
+    val note: String? = null,
+    val unit: RepeatUnit,
+    val every: Int = 1,
+    val startOn: LocalDate,
+    val endOn: LocalDate? = null,
+    /** Date of the next entry to make; null when the rule is over. */
+    val nextOn: LocalDate?,
+    val needsConfirm: Boolean = false,
+    val paused: Boolean = false,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime,
     val deletedAt: LocalDateTime? = null,

@@ -9,10 +9,13 @@ val ADD_SHEET_TYPES = listOf(TransactionType.EXPENSE, TransactionType.INCOME, Tr
  * What the owner fills in on the add sheet.
  *
  * @property type one of [ADD_SHEET_TYPES].
+ * @property amountSen the typed amount, in [currency]; see [amounts] for what is stored.
  * @property categoryId chosen category (top level or sub); expenses and income only.
  * @property accountId account paying or receiving; for transfers the "From" account.
  * @property toAccountId "To" account; transfers only.
- * @property feeSen transfer fee charged to [accountId]; transfers only.
+ * @property feeSen transfer fee charged to [accountId], in that account's currency; transfers only.
+ * @property currency "MYR" or "SGD", whichever the amount was typed in.
+ * @property rateMicros MYR per SGD times 1,000,000; needed only when SGD is involved.
  */
 data class EntryDraft(
     val type: TransactionType,
@@ -23,10 +26,12 @@ data class EntryDraft(
     val feeSen: Long = 0,
     val occurredAt: LocalDateTime,
     val note: String? = null,
+    val currency: String = MYR,
+    val rateMicros: Long? = null,
 )
 
 /** Reasons an [EntryDraft] cannot be saved. */
-enum class EntryProblem { UnsupportedType, AmountMissing, CategoryMissing, AccountMissing, ToAccountMissing, SameAccount, FeeInvalid }
+enum class EntryProblem { UnsupportedType, AmountMissing, CategoryMissing, AccountMissing, ToAccountMissing, SameAccount, FeeInvalid, RateMissing }
 
 /** Longest note; it must fit on one ledger row. */
 const val ENTRY_NOTE_MAX = 60

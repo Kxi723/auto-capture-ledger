@@ -7,6 +7,8 @@ import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.data.db.RecurringRuleEntity
+import com.itskxi.money.domain.RepeatUnit
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.EntryDraft
@@ -29,6 +31,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.zip.ZipEntry
@@ -63,7 +66,7 @@ class BackupManagerTest {
     fun tearDown() = db.close()
 
     private suspend fun snapshot() = with(db.backupDao()) {
-        listOf(accounts().sortedBy { it.id }, categories().sortedBy { it.id }, persons(), transactions().sortedBy { it.id })
+        listOf(accounts().sortedBy { it.id }, categories().sortedBy { it.id }, persons(), transactions().sortedBy { it.id }, recurringRules())
     }
 
     private suspend fun backupBytes(): ByteArray = ByteArrayOutputStream().also { backups.write(it) }.toByteArray()
@@ -78,6 +81,14 @@ class BackupManagerTest {
         val lunch = ledger.add(EntryDraft(TransactionType.EXPENSE, 1320, "expense.food.meals", wallet, occurredAt = noon, note = "Chicken rice"))
         val gone = ledger.add(EntryDraft(TransactionType.TRANSFER, 5000, null, bank, wallet, 50, noon))
         ledger.delete(gone)
+        db.recurringDao().upsert(
+            RecurringRuleEntity(
+                id = "rent", type = TransactionType.EXPENSE, amountSen = 80_000, accountId = bank,
+                categoryId = "expense.home", note = "Rent", unit = RepeatUnit.MONTH, every = 2,
+                startOn = LocalDate.of(2026, 1, 31), endOn = LocalDate.of(2027, 12, 31), nextOn = LocalDate.of(2027, 1, 31),
+                needsConfirm = true, paused = true, createdAt = noon, updatedAt = noon,
+            ),
+        )
         val before = snapshot()
 
         val bytes = backupBytes()

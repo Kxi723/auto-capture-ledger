@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
+import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.domain.AmountKeypad
@@ -15,6 +16,10 @@ import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.ENTRY_NOTE_MAX
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntryProblem
+import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.SGD
+import com.itskxi.money.domain.convertMoney
+import com.itskxi.money.domain.involvesSgd
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.problems
@@ -30,6 +35,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
@@ -43,7 +49,10 @@ data class CategoryOption(
 )
 
 /** An account the owner can pick. */
-data class AccountOption(val id: String, val name: String)
+data class AccountOption(val id: String, val name: String, val currency: String = MYR)
+
+/** An amount worked out with the exchange rate, e.g. about RM 38.51 for S$ 12.00. */
+data class ConvertedAmountUi(val sen: Long, val currency: String)
 
 /** A one-tap transfer chip, e.g. "Savings to E-wallet RM 50.00". */
 data class TransferShortcutUi(
@@ -52,6 +61,8 @@ data class TransferShortcutUi(
     val toAccountId: String,
     val toName: String,
     val amountSen: Long,
+    /** Currency of the From account, which [amountSen] is in. */
+    val currency: String = MYR,
 )
 
 /** Everything the add sheet shows. */
@@ -64,7 +75,7 @@ data class AddEntryUiState(
     val type: TransactionType = TransactionType.EXPENSE,
     /** Keypad text, e.g. "12.50+3"; show it with AmountKeypad.display when [showSum]. */
     val keypadText: String = "",
-    /** Sum of the keypad text in sen; 0 when nothing is typed. Show with formatMoney. */
+    /** Sum of the keypad text in the minor unit of [currency]; 0 when nothing is typed. Show with formatMoney. */
     val amountSen: Long = 0,
     /** True when the keypad text adds several amounts, so show the expression under the total. */
     val showSum: Boolean = false,
@@ -85,6 +96,18 @@ data class AddEntryUiState(
     val note: String = "",
     /** Frequent transfer routes for the Transfer tab chips. */
     val transferShortcuts: List<TransferShortcutUi> = emptyList(),
+    /** Currency being typed, "MYR" or "SGD"; the button beside the amount switches it. */
+    val currency: String = MYR,
+    /** [amountSen] in the other currency; null unless Singapore dollars are involved and a rate is known. */
+    val converted: ConvertedAmountUi? = null,
+    /** True when Singapore dollars are involved: show the rate, or a request for one when it is null. */
+    val usesRate: Boolean = false,
+    /** MYR per SGD times 1,000,000 (show with rateText): the owner's own for this entry, or the latest. */
+    val rateMicros: Long? = null,
+    /** The day of the downloaded rate; null when the owner typed this rate. */
+    val rateDate: LocalDate? = null,
+    /** Currency of the paying account, which the transfer fee is in. */
+    val accountCurrency: String = MYR,
     /** What still blocks saving; empty when Save can be pressed. */
     val problems: Set<EntryProblem> = emptySet(),
 ) {
@@ -110,6 +133,11 @@ private data class Form(
     val note: String = "",
     val shortcuts: List<TransferShortcut> = emptyList(),
     val started: Boolean = false,
+    val currency: String = MYR,
+    /** The owner pressed the currency button (or is editing), so choosing an account leaves it alone. */
+    val currencyChosen: Boolean = false,
+    /** Rate typed by the owner, or the one the edited entry was made with. */
+    val ownRate: Long? = null,
 )
 
 /**
@@ -120,6 +148,7 @@ class AddEntryViewModel(
     private val transactions: TransactionRepository,
     private val accounts: AccountRepository,
     categories: CategoryRepository,
+    private val fxRates: FxRates,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -134,14 +163,18 @@ class AddEntryViewModel(
         categories.observe(CategoryKind.EXPENSE),
         categories.observe(CategoryKind.INCOME),
         accounts.observeActive(),
-    ) { f, expense, income, accountList ->
+        fxRates.state,
+    ) { f, expense, income, accountList, fx ->
         val tree = when (f.type) {
             TransactionType.EXPENSE -> categoryTree(expense)
             TransactionType.INCOME -> categoryTree(income)
             else -> emptyList()
         }
         val names = accountList.associate { it.id to it.name }
-        val draft = f.toDraft()
+        val currencies = accountList.associate { it.id to it.currency }
+        val draft = f.toDraft(fx.rateMicros)
+        val accountCurrency = currencies[f.accountId] ?: MYR
+        val usesRate = draft.involvesSgd(accountCurrency, currencies[f.toAccountId])
         AddEntryUiState(
             loading = !f.started,
             isEdit = f.editingId != null,
@@ -152,7 +185,7 @@ class AddEntryViewModel(
             categories = tree,
             selectedTopCategoryId = f.categoryId?.let { id -> topOf(id, tree) },
             selectedCategoryId = f.categoryId,
-            accounts = accountList.map { AccountOption(it.id, it.name) },
+            accounts = accountList.map { AccountOption(it.id, it.name, it.currency) },
             accountId = f.accountId,
             toAccountId = f.toAccountId,
             feeSen = f.feeSen,
@@ -161,9 +194,18 @@ class AddEntryViewModel(
             transferShortcuts = f.shortcuts.mapNotNull { s ->
                 val from = names[s.fromAccountId] ?: return@mapNotNull null
                 val to = names[s.toAccountId] ?: return@mapNotNull null
-                TransferShortcutUi(s.fromAccountId, from, s.toAccountId, to, s.amountSen)
+                TransferShortcutUi(s.fromAccountId, from, s.toAccountId, to, s.amountSen, currencies[s.fromAccountId] ?: MYR)
             },
-            problems = draft.problems(),
+            currency = f.currency,
+            converted = draft.rateMicros?.takeIf { usesRate && draft.amountSen > 0 }?.let { rate ->
+                val other = if (f.currency == SGD) MYR else SGD
+                ConvertedAmountUi(convertMoney(draft.amountSen, f.currency, other, rate), other)
+            },
+            usesRate = usesRate,
+            rateMicros = draft.rateMicros,
+            rateDate = fx.rateDate.takeIf { f.ownRate == null },
+            accountCurrency = accountCurrency,
+            problems = draft.problems() + if (usesRate && draft.rateMicros == null) setOf(EntryProblem.RateMissing) else emptySet(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AddEntryUiState())
 
@@ -181,7 +223,10 @@ class AddEntryViewModel(
                 Form(
                     editingId = existing.id,
                     type = existing.type,
-                    keypadText = AmountKeypad.fromSen(existing.amountSen),
+                    keypadText = AmountKeypad.fromSen(existing.originalAmountMinor ?: existing.amountSen),
+                    currency = existing.originalCurrency ?: currencyOf(existing.accountId),
+                    currencyChosen = true,
+                    ownRate = existing.fxRateMicros,
                     categoryId = existing.categoryId,
                     accountId = existing.accountId,
                     toAccountId = existing.toAccountId,
@@ -192,8 +237,10 @@ class AddEntryViewModel(
                     started = true,
                 )
             } else {
+                val account = defaultAccount(TransactionType.EXPENSE)
                 Form(
-                    accountId = defaultAccount(TransactionType.EXPENSE),
+                    accountId = account,
+                    currency = if (fxRates.state.value.singaporeMode) SGD else currencyOf(account),
                     occurredAt = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MINUTES),
                     shortcuts = shortcuts,
                     started = true,
@@ -233,12 +280,26 @@ class AddEntryViewModel(
         f.copy(categoryId = if (isSelectedChild) topOf(categoryId, tree) else categoryId)
     }
 
-    fun selectAccount(accountId: String) = form.update { it.copy(accountId = accountId) }
+    /** The amount follows the account's currency, unless the owner chose one or Singapore mode is on. */
+    fun selectAccount(accountId: String) = form.update { it.copy(accountId = accountId).withAccountCurrency() }
+
+    /** Switches between typing ringgit and Singapore dollars; the digits stay. */
+    fun toggleCurrency() = form.update { it.copy(currency = if (it.currency == SGD) MYR else SGD, currencyChosen = true) }
+
+    /** Uses the bank's own rate for this entry (see parseRateMicros); null goes back to the latest one. */
+    fun setRate(rateMicros: Long?) = form.update { it.copy(ownRate = rateMicros) }
+
+    private fun Form.withAccountCurrency(): Form {
+        if (currencyChosen || fxRates.state.value.singaporeMode) return this
+        return copy(currency = state.value.accounts.firstOrNull { it.id == accountId }?.currency ?: currency)
+    }
+
+    private suspend fun currencyOf(accountId: String?): String = accountId?.let { accounts.byId(it)?.currency } ?: MYR
 
     fun selectToAccount(accountId: String) = form.update { it.copy(toAccountId = accountId) }
 
     /** Swaps the From and To accounts of a transfer. */
-    fun swapAccounts() = form.update { it.copy(accountId = it.toAccountId, toAccountId = it.accountId) }
+    fun swapAccounts() = form.update { it.copy(accountId = it.toAccountId, toAccountId = it.accountId).withAccountCurrency() }
 
     /** Fills a transfer from a chip: both accounts and the amount. */
     fun applyShortcut(shortcut: TransferShortcutUi) = form.update {
@@ -246,6 +307,7 @@ class AddEntryViewModel(
             accountId = shortcut.fromAccountId,
             toAccountId = shortcut.toAccountId,
             keypadText = AmountKeypad.fromSen(shortcut.amountSen),
+            currency = shortcut.currency,
         )
     }
 
@@ -263,8 +325,10 @@ class AddEntryViewModel(
     /** Stores the entry when nothing blocks it; the screen closes on [AddEntryEvent.Saved]. */
     fun save() {
         val f = form.value
-        val draft = f.toDraft()
-        if (!f.started || draft.problems().isNotEmpty()) return
+        val draft = f.toDraft(fxRates.state.value.rateMicros)
+        val currencies = state.value.accounts.associate { it.id to it.currency }
+        val needsRate = draft.involvesSgd(currencies[f.accountId] ?: MYR, currencies[f.toAccountId])
+        if (!f.started || draft.problems().isNotEmpty() || (needsRate && draft.rateMicros == null)) return
         viewModelScope.launch {
             if (f.editingId != null) transactions.update(f.editingId, draft) else transactions.add(draft)
             eventChannel.send(AddEntryEvent.Saved(wasEdit = f.editingId != null))
@@ -277,7 +341,7 @@ class AddEntryViewModel(
         return last?.takeIf { id -> active.any { it.id == id } } ?: active.firstOrNull()?.id
     }
 
-    private fun Form.toDraft() = EntryDraft(
+    private fun Form.toDraft(latestRate: Long?) = EntryDraft(
         type = type,
         amountSen = AmountKeypad.totalSen(keypadText) ?: 0L,
         categoryId = categoryId,
@@ -286,6 +350,8 @@ class AddEntryViewModel(
         feeSen = feeSen,
         occurredAt = occurredAt,
         note = note,
+        currency = currency,
+        rateMicros = ownRate ?: latestRate,
     )
 
     companion object {
@@ -293,7 +359,7 @@ class AddEntryViewModel(
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
                 with(app.container) {
-                    AddEntryViewModel(transactionRepository, accountRepository, categoryRepository, clock)
+                    AddEntryViewModel(transactionRepository, accountRepository, categoryRepository, fxRates, clock)
                 }
             }
         }

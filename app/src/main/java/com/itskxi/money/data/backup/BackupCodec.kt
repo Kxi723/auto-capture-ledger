@@ -3,15 +3,18 @@ package com.itskxi.money.data.backup
 import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.PersonEntity
+import com.itskxi.money.data.db.RecurringRuleEntity
 import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.MealTag
+import com.itskxi.money.domain.RepeatUnit
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** Every row of the ledger database, as one backup holds it. */
@@ -20,6 +23,8 @@ data class BackupData(
     val categories: List<CategoryEntity>,
     val persons: List<PersonEntity>,
     val transactions: List<TransactionEntity>,
+    /** Empty in backups made before recurring entries existed. */
+    val recurringRules: List<RecurringRuleEntity> = emptyList(),
 )
 
 /**
@@ -34,6 +39,7 @@ object BackupCodec {
         .put("categories", JSONArray(data.categories.map(::category)))
         .put("persons", JSONArray(data.persons.map(::person)))
         .put("transactions", JSONArray(data.transactions.map(::transaction)))
+        .put("recurringRules", JSONArray(data.recurringRules.map(::recurringRule)))
 
     /** @throws org.json.JSONException or IllegalArgumentException when the JSON is not a backup. */
     fun decode(json: JSONObject): BackupData = BackupData(
@@ -41,6 +47,7 @@ object BackupCodec {
         categories = json.getJSONArray("categories").objects().map(::category),
         persons = json.getJSONArray("persons").objects().map(::person),
         transactions = json.getJSONArray("transactions").objects().map(::transaction),
+        recurringRules = json.optJSONArray("recurringRules")?.objects().orEmpty().map(::recurringRule),
     )
 
     private fun account(a: AccountEntity) = JSONObject()
@@ -133,6 +140,36 @@ object BackupCodec {
         updatedAt = o.time("updatedAt")!!,
         deletedAt = o.time("deletedAt"),
     )
+
+    private fun recurringRule(r: RecurringRuleEntity) = JSONObject()
+        .put("id", r.id).put("type", r.type.name).put("amountSen", r.amountSen).put("accountId", r.accountId)
+        .putOpt("toAccountId", r.toAccountId).putOpt("categoryId", r.categoryId).putOpt("note", r.note)
+        .put("unit", r.unit.name).put("every", r.every).put("startOn", r.startOn.toString())
+        .putOpt("endOn", r.endOn?.toString()).putOpt("nextOn", r.nextOn?.toString())
+        .put("needsConfirm", r.needsConfirm).put("paused", r.paused)
+        .times(r.createdAt, r.updatedAt, r.deletedAt)
+
+    private fun recurringRule(o: JSONObject) = RecurringRuleEntity(
+        id = o.getString("id"),
+        type = TransactionType.valueOf(o.getString("type")),
+        amountSen = o.getLong("amountSen"),
+        accountId = o.getString("accountId"),
+        toAccountId = o.optStringOrNull("toAccountId"),
+        categoryId = o.optStringOrNull("categoryId"),
+        note = o.optStringOrNull("note"),
+        unit = RepeatUnit.valueOf(o.getString("unit")),
+        every = o.getInt("every"),
+        startOn = o.date("startOn")!!,
+        endOn = o.date("endOn"),
+        nextOn = o.date("nextOn"),
+        needsConfirm = o.getBoolean("needsConfirm"),
+        paused = o.getBoolean("paused"),
+        createdAt = o.time("createdAt")!!,
+        updatedAt = o.time("updatedAt")!!,
+        deletedAt = o.time("deletedAt"),
+    )
+
+    private fun JSONObject.date(key: String): LocalDate? = optStringOrNull(key)?.let(LocalDate::parse)
 
     private fun JSONObject.times(created: LocalDateTime, updated: LocalDateTime, deleted: LocalDateTime?) =
         put("createdAt", created.toString()).put("updatedAt", updated.toString()).putOpt("deletedAt", deleted?.toString())

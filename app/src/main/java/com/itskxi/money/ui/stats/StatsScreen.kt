@@ -133,6 +133,7 @@ fun StatsScreen(state: StatsUiState, actions: StatsActions, modifier: Modifier =
                         accounts = state.accounts,
                         balanceAccountId = state.balanceAccountId,
                         balance = state.balance,
+                        currency = state.balanceCurrency,
                         hideAmounts = state.hideAmounts,
                         onSetBalanceAccount = actions.onSetBalanceAccount,
                     )

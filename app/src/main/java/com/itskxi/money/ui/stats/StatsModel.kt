@@ -3,10 +3,13 @@ package com.itskxi.money.ui.stats
 import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.TransactionEntity
+import com.itskxi.money.data.inMyr
 import com.itskxi.money.data.toBalanceEntry
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.accountBalances
+import com.itskxi.money.ui.accounts.toMyr
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -49,6 +52,19 @@ const val STATS_MONTHS = 6
 
 /** Category that transfer fees are counted under (docs/CATEGORIES.md: a fee is spending). */
 private const val FEE_CATEGORY = "expense.finance.bankfees"
+
+/** The entries with amounts and fees in ringgit, for [monthTotals] and [categoryRanking]. */
+internal fun entriesInMyr(entries: List<TransactionEntity>, accounts: List<AccountEntity>, latestRate: Long?): List<TransactionEntity> {
+    val foreign = accounts.filter { it.currency != MYR }.associate { it.id to it.currency }
+    if (foreign.isEmpty()) return entries
+    return entries.map { entry ->
+        val currency = foreign[entry.accountId] ?: return@map entry
+        entry.copy(
+            amountSen = entry.inMyr(entry.amountSen, currency, latestRate),
+            feeSen = entry.inMyr(entry.feeSen, currency, latestRate),
+        )
+    }
+}
 
 /** An amount that counts in the statistics. */
 private class Counted(val kind: CategoryKind, val categoryId: String?, val sen: Long)
@@ -137,7 +153,9 @@ private fun share(part: Long, whole: Long): Float = if (whole == 0L) 0f else (pa
  * Closing balance of every day over the [STATS_MONTHS] months ending with [last], but never past
  * [today].
  *
- * @param accountId one account, or null for total assets (same accounts as on the Accounts tab).
+ * @param accountId one account (in its own currency), or null for total assets in ringgit (same
+ *   accounts as on the Accounts tab).
+ * @param rateMicros latest MYR per SGD, for SGD accounts in the total.
  */
 internal fun balanceLine(
     entries: List<TransactionEntity>,
@@ -145,25 +163,33 @@ internal fun balanceLine(
     accountId: String?,
     last: YearMonth,
     today: LocalDate,
+    rateMicros: Long? = null,
 ): List<StatsBalancePoint> {
-    val ids = if (accountId != null) {
-        setOf(accountId)
-    } else {
-        accounts.filter { !it.archived && it.includeInTotal && it.currency == "MYR" }.mapTo(HashSet()) { it.id }
-    }
+    val shown = accounts.filter { if (accountId != null) it.id == accountId else !it.archived && it.includeInTotal }
+    val currencies = shown.associate { it.id to it.currency }
     val start = last.minusMonths(STATS_MONTHS - 1L).atDay(1)
     val end = minOf(last.atEndOfMonth(), today)
     if (start > end) return emptyList()
 
-    fun change(rows: List<TransactionEntity>): Long =
-        accountBalances(rows.map { it.toBalanceEntry() }).entries.filter { it.key in ids }.sumOf { it.value }
+    // Added up per currency and converted only for showing, so rounding never piles up.
+    val balances = HashMap<String, Long>()
+    fun add(rows: List<TransactionEntity>) =
+        accountBalances(rows.map { it.toBalanceEntry() }).forEach { (id, sen) ->
+            currencies[id]?.let { balances[it] = Math.addExact(balances[it] ?: 0L, sen) }
+        }
+
+    fun total(): Long = if (accountId != null) {
+        balances.values.sum()
+    } else {
+        balances.entries.sumOf { (currency, sen) -> toMyr(sen, currency, rateMicros) }
+    }
 
     val (before, during) = entries.partition { it.occurredAt < start.atStartOfDay() }
     val byDay = during.groupBy { it.occurredAt.toLocalDate() }
-    var balance = change(before)
+    add(before)
     return generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.map { day ->
-        byDay[day]?.let { balance = Math.addExact(balance, change(it)) }
-        StatsBalancePoint(day, balance)
+        byDay[day]?.let(::add)
+        StatsBalancePoint(day, total())
     }.toList()
 }
 

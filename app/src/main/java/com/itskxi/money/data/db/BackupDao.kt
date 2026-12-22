@@ -15,6 +15,9 @@ interface BackupDao {
     @Query("SELECT * FROM persons") suspend fun persons(): List<PersonEntity>
     @Query("SELECT * FROM transactions") suspend fun transactions(): List<TransactionEntity>
 
+    @Query("SELECT * FROM recurring_rules") suspend fun recurringRules(): List<RecurringRuleEntity>
+
+    @Query("DELETE FROM recurring_rules") suspend fun clearRecurringRules()
     @Query("DELETE FROM transactions") suspend fun clearTransactions()
     @Query("DELETE FROM persons") suspend fun clearPersons()
     @Query("DELETE FROM categories") suspend fun clearCategories()
@@ -24,4 +27,5 @@ interface BackupDao {
     @Insert suspend fun insertCategories(rows: List<CategoryEntity>)
     @Insert suspend fun insertPersons(rows: List<PersonEntity>)
     @Insert suspend fun insertTransactions(rows: List<TransactionEntity>)
+    @Insert suspend fun insertRecurringRules(rows: List<RecurringRuleEntity>)
 }

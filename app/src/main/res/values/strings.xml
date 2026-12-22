@@ -196,6 +196,11 @@
     <string name="backup_msg_not_a_backup">That file is not a Money backup</string>
     <string name="backup_msg_failed">Backup failed</string>
 
+    <string name="me_recurring">Recurring entries</string>
+    <string name="me_singapore">Singapore mode</string>
+    <string name="me_singapore_rate">New entries start in S$. 1 SGD = RM %1$s (%2$s)</string>
+    <string name="me_singapore_no_rate">New entries start in S$. The rate loads when you are online.</string>
+
     <!-- Import from Money Manager (task 012). -->
     <string name="import_title">Import from Money Manager</string>
     <string name="import_intro">Bring in your history from a Money Manager Excel export. You can check everything first and undo it later.</string>

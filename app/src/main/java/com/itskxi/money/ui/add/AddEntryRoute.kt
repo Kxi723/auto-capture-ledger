@@ -35,6 +35,10 @@ data class AddEntryActions(
     val onSetFee: (feeSen: Long) -> Unit = {},
     val onSetOccurredAt: (LocalDateTime) -> Unit = {},
     val onSetNote: (String) -> Unit = {},
+    /** The currency button beside the amount: RM to S$ and back. */
+    val onToggleCurrency: () -> Unit = {},
+    /** The bank's own rate for this entry (parseRateMicros); null goes back to the downloaded one. */
+    val onSetRate: (rateMicros: Long?) -> Unit = {},
     val onSave: () -> Unit = {},
 )
 
@@ -86,6 +90,8 @@ fun AddEntryRoute(
             onSetFee = viewModel::setFee,
             onSetOccurredAt = viewModel::setOccurredAt,
             onSetNote = viewModel::setNote,
+            onToggleCurrency = viewModel::toggleCurrency,
+            onSetRate = viewModel::setRate,
             onSave = viewModel::save,
         )
     }

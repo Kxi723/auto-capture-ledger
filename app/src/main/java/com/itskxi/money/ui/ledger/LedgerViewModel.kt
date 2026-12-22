@@ -8,11 +8,13 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
+import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.TransactionEntity
+import com.itskxi.money.data.inMyr
 import com.itskxi.money.domain.CategoryKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -85,6 +87,7 @@ class LedgerViewModel(
     categories: CategoryRepository,
     ious: IouRepository,
     private val preferences: UiPreferences,
+    fxRates: FxRates,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -109,15 +112,15 @@ class LedgerViewModel(
         accounts.observeAll(),
         categoryNames,
         ious.observePeople(),
-        combine(preferences.hideAmounts, preferences.calendarHintSeen, ::Pair),
-    ) { (c, entries), accountList, cats, people, (hide, hintSeen) ->
+        combine(preferences.hideAmounts, preferences.calendarHintSeen, fxRates.state, ::Triple),
+    ) { (c, entries), accountList, cats, people, (hide, hintSeen, fx) ->
         val personNames = people.associate { it.id to it.name }
         val accountsById = accountList.associate {
             it.id to LedgerAccountUi(it.id, it.name, it.coverImagePath, it.currency)
         }
         // Right after a month switch the old month's rows can arrive once more; drop them.
         val rows = entries.filter { YearMonth.from(it.occurredAt) == c.month }
-            .mapNotNull { it.toRow(accountsById, cats, personNames) }
+            .mapNotNull { it.toRow(accountsById, cats, personNames, fx.rateMicros) }
             .filter { c.accountId == null || it.account.id == c.accountId || it.toAccount?.id == c.accountId }
         val shown = rows.filter { c.filter.matches(it) && (c.day == null || it.occurredAt.toLocalDate() == c.day) }
         LedgerUiState(
@@ -191,7 +194,7 @@ class LedgerViewModel(
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
                 with(app.container) {
-                    LedgerViewModel(transactionRepository, accountRepository, categoryRepository, iouRepository, preferences, clock)
+                    LedgerViewModel(transactionRepository, accountRepository, categoryRepository, iouRepository, preferences, fxRates, clock)
                 }
             }
         }
@@ -202,6 +205,7 @@ private fun TransactionEntity.toRow(
     accounts: Map<String, LedgerAccountUi>,
     categories: Map<String, CategoryEntity>,
     people: Map<String, String>,
+    latestRate: Long?,
 ): LedgerRowUi? {
     val from = accounts[accountId] ?: return null
     val category = categoryId?.let(categories::get)
@@ -221,5 +225,11 @@ private fun TransactionEntity.toRow(
         account = from,
         toAccount = toAccountId?.let(accounts::get),
         personName = personId?.let(people::get),
+        amountMyrSen = inMyr(amountSen, from.currency, latestRate),
+        feeMyrSen = inMyr(feeSen, from.currency, latestRate),
+        originalAmountMinor = originalAmountMinor,
+        originalCurrency = originalCurrency,
+        toAmountSen = toAmountSen,
+        fxRateMicros = fxRateMicros,
     )
 }

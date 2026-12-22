@@ -61,7 +61,7 @@ class BackupManager(
     suspend fun write(out: OutputStream): BackupInfo = withContext(ioDispatcher) {
         // One read transaction, so the snapshot is consistent even if an entry is saved meanwhile.
         val data = database.withTransaction {
-            BackupData(dao.accounts(), dao.categories(), dao.persons(), dao.transactions())
+            BackupData(dao.accounts(), dao.categories(), dao.persons(), dao.transactions(), dao.recurringRules())
         }
         val coverFiles = data.accounts.mapNotNull { it.coverImagePath?.let(::File) }
             .filter { it.isFile && it.parentFile?.canonicalPath == coversDir.canonicalPath }
@@ -142,6 +142,7 @@ class BackupManager(
         // Parents before children, so the category foreign key holds while inserting.
         val categories = backup.data.categories.sortedBy { if (it.parentId == null) 0 else 1 }
         database.withTransaction {
+            dao.clearRecurringRules()
             dao.clearTransactions()
             dao.clearPersons()
             dao.clearCategories()
@@ -150,6 +151,7 @@ class BackupManager(
             dao.insertCategories(categories)
             dao.insertPersons(backup.data.persons)
             dao.insertTransactions(backup.data.transactions)
+            dao.insertRecurringRules(backup.data.recurringRules)
         }
         // Remove photos no account uses any more (from the ledger that was replaced).
         val keep = accounts.mapNotNull { it.coverImagePath }.toSet()
@@ -182,8 +184,8 @@ class BackupManager(
         private const val FORMAT = "money-backup"
         private const val FORMAT_VERSION = 1
 
-        /** Room schema version the data was written with (MoneyDatabase.version). */
-        private const val SCHEMA_VERSION = 1
+        /** Room schema version the data was written with. */
+        private const val SCHEMA_VERSION = MoneyDatabase.VERSION
         private const val MANIFEST = "manifest.json"
         private const val DATA = "data.json"
         private const val COVERS_PREFIX = "covers/"

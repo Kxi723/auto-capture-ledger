@@ -8,6 +8,7 @@ import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.InMemoryUiPreferences
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.data.testFxRates
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.CategoryKind
@@ -67,7 +68,7 @@ class StatsTest {
         ledger.add(EntryDraft(TransactionType.INCOME, 50000, "income.salary", bank, occurredAt = noon.minusDays(5)))
         ledger.add(EntryDraft(TransactionType.TRANSFER, 20000, null, bank, wallet, 100, noon.minusDays(3)))
         accounts.adjustBalance(wallet, 99999)
-        viewModel = StatsViewModel(ledger, accounts, categories, InMemoryUiPreferences(), clock)
+        viewModel = StatsViewModel(ledger, accounts, categories, InMemoryUiPreferences(), testFxRates(clock), clock)
     }
 
     @After

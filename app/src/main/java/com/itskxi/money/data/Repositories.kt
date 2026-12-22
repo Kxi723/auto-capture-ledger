@@ -11,13 +11,17 @@ import com.itskxi.money.domain.BalanceEntry
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.ADD_SHEET_TYPES
 import com.itskxi.money.domain.DefaultCategories
+import com.itskxi.money.domain.EntryAmounts
 import com.itskxi.money.domain.EntryDraft
+import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.MealTag
 import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.frequentTransfers
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.accountBalances
 import com.itskxi.money.domain.accountFlows
+import com.itskxi.money.domain.amounts
+import com.itskxi.money.domain.convertMoney
 import com.itskxi.money.domain.normalized
 import com.itskxi.money.domain.problems
 import kotlinx.coroutines.flow.Flow
@@ -99,7 +103,7 @@ class AccountRepository(private val database: MoneyDatabase, private val clock: 
      * @param draft must have no [problems].
      * @return the new account's id.
      */
-    suspend fun create(draft: AccountDraft, openingBalanceSen: Long = 0L, currency: String = "MYR"): String {
+    suspend fun create(draft: AccountDraft, openingBalanceSen: Long = 0L): String {
         require(draft.problems().isEmpty()) { "Invalid account: ${draft.problems()}" }
         val clean = draft.normalized()
         val id = UUID.randomUUID().toString()
@@ -110,7 +114,7 @@ class AccountRepository(private val database: MoneyDatabase, private val clock: 
                     id = id,
                     name = clean.name,
                     type = clean.type,
-                    currency = currency,
+                    currency = clean.currency,
                     skinKey = clean.skinKey,
                     last4 = clean.last4,
                     sortOrder = (dao.maxSortOrder() ?: -1) + 1,
@@ -236,6 +240,7 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
         val clean = draft.normalized()
         val now = LocalDateTime.now(clock)
         val id = UUID.randomUUID().toString()
+        val amounts = amountsOf(clean)
         dao.upsert(
             TransactionEntity(
                 id = id,
@@ -244,8 +249,12 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
                 accountId = requireNotNull(clean.accountId),
                 toAccountId = clean.toAccountId,
                 categoryId = clean.categoryId,
-                amountSen = clean.amountSen,
+                amountSen = amounts.amountSen,
+                toAmountSen = amounts.toAmountSen,
                 feeSen = clean.feeSen,
+                originalAmountMinor = amounts.originalAmountMinor,
+                originalCurrency = amounts.originalCurrency,
+                fxRateMicros = amounts.fxRateMicros,
                 note = clean.note,
                 mealTag = mealTagFor(clean),
                 createdAt = now,
@@ -265,6 +274,7 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
         require(draft.problems().isEmpty()) { "Invalid entry: ${draft.problems()}" }
         val current = dao.byId(id)?.takeIf { it.type in ADD_SHEET_TYPES } ?: return false
         val clean = draft.normalized()
+        val amounts = amountsOf(clean)
         dao.upsert(
             current.copy(
                 type = clean.type,
@@ -272,9 +282,12 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
                 accountId = requireNotNull(clean.accountId),
                 toAccountId = clean.toAccountId,
                 categoryId = clean.categoryId,
-                amountSen = clean.amountSen,
-                toAmountSen = null,
+                amountSen = amounts.amountSen,
+                toAmountSen = amounts.toAmountSen,
                 feeSen = clean.feeSen,
+                originalAmountMinor = amounts.originalAmountMinor,
+                originalCurrency = amounts.originalCurrency,
+                fxRateMicros = amounts.fxRateMicros,
                 note = clean.note,
                 mealTag = mealTagFor(clean),
                 updatedAt = LocalDateTime.now(clock),
@@ -293,6 +306,11 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
                 .mapNotNull { tx -> tx.toAccountId?.let { Triple(tx.accountId, it, tx.amountSen) } },
             limit,
         )
+
+    private suspend fun amountsOf(draft: EntryDraft): EntryAmounts {
+        suspend fun currencyOf(accountId: String?) = accountId?.let { database.accountDao().byId(it)?.currency }
+        return draft.amounts(currencyOf(draft.accountId) ?: MYR, currencyOf(draft.toAccountId))
+    }
 
     private suspend fun mealTagFor(draft: EntryDraft): MealTag? {
         if (draft.type != TransactionType.EXPENSE) return null
@@ -321,6 +339,16 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
         val now = LocalDateTime.now(clock)
         ids.sumOf { dao.confirm(it, now) }
     }
+}
+
+/**
+ * [sen] of this entry (its amount or fee, in the account's currency) in ringgit. Entries keep the rate
+ * they were made with; [latestRate] only helps those without one.
+ */
+internal fun TransactionEntity.inMyr(sen: Long, accountCurrency: String?, latestRate: Long?): Long = when {
+    accountCurrency == null || accountCurrency == MYR -> sen
+    sen == amountSen && originalCurrency == MYR && originalAmountMinor != null -> originalAmountMinor
+    else -> (fxRateMicros ?: latestRate)?.let { convertMoney(sen, accountCurrency, MYR, it) } ?: 0L
 }
 
 internal fun TransactionEntity.toBalanceEntry() = BalanceEntry(
