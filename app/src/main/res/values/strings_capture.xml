@@ -2,4 +2,23 @@
 <resources>
     <!-- Payment notifications (task 020). -->
     <string name="capture_msg_copied">Copied</string>
+    <string name="capture_title">Payment notifications</string>
+    <string name="capture_back_cd">Back</string>
+    <string name="capture_clear">Clear</string>
+    <string name="capture_clear_dialog_title">Delete all captured notifications?</string>
+    <string name="capture_clear_dialog_delete">Delete</string>
+    <string name="capture_clear_dialog_cancel">Cancel</string>
+    <string name="capture_status_off_title">Notification access is off</string>
+    <string name="capture_status_off_body">Allow it to collect payments from HLB Connect, Samsung Wallet and TnG eWallet. Other apps are never read.</string>
+    <string name="capture_status_off_action">Allow access</string>
+    <string name="capture_status_on_title">Collecting payment notifications</string>
+    <string name="capture_status_on_body">HLB Connect, Samsung Wallet and TnG eWallet. Kept on this phone for 30 days.</string>
+    <string name="capture_status_on_action">Settings</string>
+    <string name="capture_day_today">Today</string>
+    <string name="capture_day_yesterday">Yesterday</string>
+    <string name="capture_empty">Nothing yet. Pay as usual and check back.</string>
+    <string name="capture_detail_sample_label">Sample to share</string>
+    <string name="capture_detail_sample_hint">Numbers are hidden. Replace names yourself before you copy.</string>
+    <string name="capture_detail_copy">Copy sample</string>
+    <string name="capture_detail_delete">Delete</string>
 </resources>
