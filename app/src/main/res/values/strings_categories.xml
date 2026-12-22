@@ -3,4 +3,27 @@
     <!-- Categories (task 018). -->
     <string name="categories_msg_name_taken">%1$s is already on this list</string>
     <string name="categories_msg_archived">%1$s archived</string>
+    <string name="categories_title">Categories</string>
+    <string name="categories_back_cd">Back</string>
+    <string name="categories_add_cd">Add category</string>
+    <string name="categories_edit_cd">Edit category</string>
+    <string name="categories_kind_spending">Spending</string>
+    <string name="categories_kind_income">Income</string>
+    <string name="categories_drag_cd">Drag to reorder</string>
+    <string name="categories_move_up">Move up</string>
+    <string name="categories_move_down">Move down</string>
+    <string name="categories_archived_header">Archived (%1$d)</string>
+    <string name="categories_archived_expand_cd">Show archived categories</string>
+    <string name="categories_archived_collapse_cd">Hide archived categories</string>
+    <string name="categories_archived_banner">This category is archived</string>
+    <string name="categories_restore">Restore</string>
+    <string name="categories_add_sub">Add subcategory</string>
+    <string name="categories_sheet_new_category">New category</string>
+    <string name="categories_sheet_new_subcategory">New subcategory</string>
+    <string name="categories_sheet_edit_category">Edit category</string>
+    <string name="categories_sheet_edit_subcategory">Edit subcategory</string>
+    <string name="categories_field_name">Name</string>
+    <string name="categories_save">Save</string>
+    <string name="categories_archive">Archive</string>
+    <string name="categories_archive_hint">Old entries keep it. You can restore it later.</string>
 </resources>

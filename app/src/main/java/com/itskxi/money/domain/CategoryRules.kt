@@ -12,7 +12,7 @@ val CATEGORY_ICON_KEYS = listOf(
     "food", "transport", "home", "bills", "shopping", "entertainment", "dating", "social",
     "health", "edu", "finance", "other", "salary", "family", "interest", "cashback",
     "angpau", "card", "wallet", "bank", "cash", "train", "gem", "globe",
-    "receipt", "tag", "calendar", "camera", "link", "cloud",
+    "sparkles", "tag", "calendar", "camera", "link", "cloud",
 )
 
 /** The list with the item at [from] moved to [to]; unchanged when either is out of range. */
