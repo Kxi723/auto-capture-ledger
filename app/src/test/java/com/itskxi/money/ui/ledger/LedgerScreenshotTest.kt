@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -18,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 
@@ -137,8 +140,68 @@ class LedgerScreenshotTest {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-detail.png")
     }
+
+    @Test
+    fun ledgerCalendar() {
+        compose.setContent {
+            MoneyTheme {
+                LedgerScreen(
+                    state = sampleCalendarLedgerState(hideAmounts = false),
+                    actions = LedgerActions(),
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Open calendar").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-calendar.png")
+    }
+
+    @Test
+    fun ledgerCalendarHidden() {
+        compose.setContent {
+            MoneyTheme {
+                LedgerScreen(
+                    state = sampleCalendarLedgerState(hideAmounts = true),
+                    actions = LedgerActions(),
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Open calendar").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-calendar-hidden.png")
+    }
+
+    @Test
+    fun ledgerDay() {
+        compose.setContent {
+            MoneyTheme {
+                LedgerScreen(
+                    state = sampleLedgerState(selectedDay = SampleToday),
+                    actions = LedgerActions(),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-day.png")
+    }
+
+    @Test
+    fun ledgerCalendarHint() {
+        compose.setContent {
+            MoneyTheme {
+                LedgerScreen(
+                    state = sampleLedgerState(showCalendarHint = true),
+                    actions = LedgerActions(),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-calendar-hint.png")
+    }
 }
 
+private val SampleMonth = YearMonth.of(2026, 12)
+private val SampleToday = LocalDate.of(2026, 12, 20)
 private val SampleSavings = LedgerAccountUi("acc-savings", "Savings", null, "MYR")
 private val SampleEWallet = LedgerAccountUi("acc-ewallet", "E-wallet", null, "MYR")
 private val SampleCash = LedgerAccountUi("acc-cash", "Cash", null, "MYR")
@@ -146,22 +209,76 @@ private val SampleCash = LedgerAccountUi("acc-cash", "Cash", null, "MYR")
 private fun sampleLedgerState(
     filter: LedgerFilter = LedgerFilter.All,
     accountFilter: LedgerAccountUi? = null,
+    selectedDay: LocalDate? = null,
+    showCalendarHint: Boolean = false,
     hideAmounts: Boolean = false,
+    rows: List<LedgerRowUi> = sampleRows(),
 ): LedgerUiState {
-    val scoped = sampleRows().filter { row ->
+    val scoped = rows.filter { row ->
         accountFilter == null || row.account.id == accountFilter.id || row.toAccount?.id == accountFilter.id
     }
-    val shown = scoped.filter { filter.matches(it) }
+    val shown = scoped.filter { row ->
+        filter.matches(row) && (selectedDay == null || row.occurredAt.toLocalDate() == selectedDay)
+    }
     return LedgerUiState(
         loading = false,
-        month = YearMonth.of(2026, 12),
+        month = SampleMonth,
         isCurrentMonth = true,
         filter = filter,
         accountFilter = accountFilter,
-        summary = summarize(scoped),
+        selectedDay = selectedDay,
+        calendar = ledgerCalendar(SampleMonth, scoped, SampleToday, accountFilter?.id),
+        showCalendarHint = showCalendarHint,
+        summary = summarize(scoped, accountFilter?.id),
         pendingCount = scoped.count { it.isPending },
-        days = groupByDay(shown, scoped),
+        days = groupByDay(shown, scoped, accountFilter?.id),
         hideAmounts = hideAmounts,
+    )
+}
+
+private fun sampleCalendarLedgerState(hideAmounts: Boolean): LedgerUiState =
+    sampleLedgerState(
+        hideAmounts = hideAmounts,
+        rows = sampleRows() + calendarExtraRows(),
+    )
+
+private fun calendarExtraRows(): List<LedgerRowUi> {
+    fun expense(
+        day: Int,
+        amountSen: Long,
+        status: TransactionStatus = TransactionStatus.CONFIRMED,
+    ) = LedgerRowUi(
+        id = "tx-cal-$day-$amountSen",
+        type = TransactionType.EXPENSE,
+        status = status,
+        source = if (status == TransactionStatus.PENDING) EntrySource.NOTIFICATION else EntrySource.MANUAL,
+        occurredAt = LocalDateTime.of(2026, 12, day, 12, 30),
+        amountSen = amountSen,
+        feeSen = 0L,
+        categoryName = "Meals",
+        parentCategoryName = "Food & Drinks",
+        categoryIconKey = "food",
+        note = null,
+        account = SampleEWallet,
+        toAccount = null,
+    )
+
+    // With Dec 18 (2,450) and Dec 20 (3,320) from sampleRows(), these 15 spending days
+    // yield a 90th-percentile reference of 10,000 sen and populate every heat level 1..5.
+    return listOf(
+        expense(1, 650L),
+        expense(2, 1_250L),
+        expense(4, 1_800L),
+        expense(5, 2_350L),
+        expense(6, 2_900L),
+        expense(7, 12_400L),
+        expense(8, 4_400L),
+        expense(10, 5_250L),
+        expense(11, 6_100L),
+        expense(13, 7_200L),
+        expense(14, 8_150L),
+        expense(15, 10_000L, status = TransactionStatus.PENDING),
+        expense(16, 8_400L),
     )
 }
 

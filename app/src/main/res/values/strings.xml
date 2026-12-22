@@ -150,6 +150,23 @@
     <string name="ledger_source_voice">Voice</string>
     <string name="ledger_source_recurring">Recurring</string>
     <string name="ledger_source_import">Imported</string>
+    <string name="ledger_cal_sun">Sun</string>
+    <string name="ledger_cal_mon">Mon</string>
+    <string name="ledger_cal_tue">Tue</string>
+    <string name="ledger_cal_wed">Wed</string>
+    <string name="ledger_cal_thu">Thu</string>
+    <string name="ledger_cal_fri">Fri</string>
+    <string name="ledger_cal_sat">Sat</string>
+    <string name="ledger_cal_legend_low">Low</string>
+    <string name="ledger_cal_legend_high">High</string>
+    <string name="ledger_cal_legend_pending">Pending</string>
+    <string name="ledger_cal_open_cd">Open calendar</string>
+    <string name="ledger_cal_close_cd">Close calendar</string>
+    <string name="ledger_cal_pull_hint">Pull down for calendar</string>
+    <string name="ledger_cal_clear_day_cd">Show the whole month</string>
+    <string name="ledger_cal_day_spent">%1$s, spent %2$s</string>
+    <string name="ledger_cal_day_no_spending">%1$s, no spending</string>
+    <string name="ledger_cal_day_pending">%1$s, pending</string>
 
     <!-- Me and backup (task 011). -->
     <string name="me_title">Me</string>

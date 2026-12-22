@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,11 +47,13 @@ import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val MonthYearFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+private val DayChipFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
 
 private val HeaderHorizontalPadding = 12.dp
 private val MonthArrowTouchSize = 40.dp
@@ -72,6 +75,7 @@ private val ConfirmAllButtonHeight = 28.dp
  * @param pendingShownCount number of pending entries currently listed, for the confirm-all bar.
  * @param hideAmounts true when every amount should render as "****".
  * @param actions screen callbacks wired to the ViewModel.
+ * @param selectedDay active calendar day filter, or null when showing the whole month.
  * @param calendar the pull-down calendar and its handle, between the month and the summary.
  */
 @Composable
@@ -86,6 +90,7 @@ fun LedgerHeader(
     hideAmounts: Boolean,
     actions: LedgerActions,
     modifier: Modifier = Modifier,
+    selectedDay: LocalDate? = null,
     calendar: @Composable () -> Unit = {},
 ) {
     val colors = MoneyTheme.colors
@@ -136,8 +141,10 @@ fun LedgerHeader(
             Spacer(Modifier.height(6.dp))
 
             FilterChipRow(
+                selectedDay = selectedDay,
                 selectedFilter = filter,
                 pendingCount = pendingCount,
+                onClearDay = { actions.onSelectDay(null) },
                 onSelectFilter = actions.onSetFilter,
             )
 
@@ -353,18 +360,31 @@ private fun SummaryCell(
 
 @Composable
 private fun FilterChipRow(
+    selectedDay: LocalDate?,
     selectedFilter: LedgerFilter,
     pendingCount: Int,
+    onClearDay: () -> Unit,
     onSelectFilter: (LedgerFilter) -> Unit,
 ) {
+    val scrollState = rememberScrollState()
+    LaunchedEffect(selectedDay) {
+        if (selectedDay != null) scrollState.animateScrollTo(0)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
+            .horizontalScroll(scrollState)
             .padding(vertical = 1.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selectedDay != null) {
+            DayFilterChip(
+                day = selectedDay,
+                onClear = onClearDay,
+            )
+        }
         LedgerFilterChip(
             label = stringResource(R.string.ledger_filter_all),
             selected = selectedFilter == LedgerFilter.All,
@@ -397,6 +417,42 @@ private fun FilterChipRow(
                 onClick = { onSelectFilter(LedgerFilter.Pending) },
             )
         }
+    }
+}
+
+@Composable
+private fun DayFilterChip(
+    day: LocalDate,
+    onClear: () -> Unit,
+) {
+    val colors = MoneyTheme.colors
+    val clearLabel = stringResource(R.string.ledger_cal_clear_day_cd)
+
+    Row(
+        modifier = Modifier
+            .defaultMinSize(minHeight = FilterChipHeight)
+            .clip(CircleShape)
+            .background(colors.bgAccentSoft)
+            .border(1.dp, colors.borderStrong, CircleShape)
+            .semantics { contentDescription = clearLabel }
+            .clickable(role = Role.Button, onClickLabel = clearLabel, onClick = onClear)
+            .padding(horizontal = 11.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = day.format(DayChipFormatter),
+            style = MoneyTheme.type.dayHeader,
+            color = colors.accentInk,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Icon(
+            imageVector = MoneyIcons.X,
+            contentDescription = null,
+            tint = colors.accentInk,
+            modifier = Modifier.size(13.dp),
+        )
     }
 }
 

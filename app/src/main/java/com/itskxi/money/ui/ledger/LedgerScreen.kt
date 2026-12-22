@@ -97,6 +97,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             hideAmounts = state.hideAmounts,
             actions = actions,
             modifier = Modifier.onSizeChanged { calendar.headerHeightPx = it.height },
+            selectedDay = state.selectedDay,
             calendar = {
                 LedgerCalendar(
                     calendar = state.calendar,
