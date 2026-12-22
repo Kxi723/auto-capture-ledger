@@ -9,11 +9,15 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CoverStore
+import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountFlow
 import com.itskxi.money.domain.AccountType
+import com.itskxi.money.domain.IouTotals
+import com.itskxi.money.domain.iouDelta
+import com.itskxi.money.domain.iouTotals
 import com.itskxi.money.domain.normalized
 import com.itskxi.money.domain.problems
 import com.itskxi.money.ui.theme.CardSkin
@@ -22,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -57,6 +62,8 @@ data class AccountsUiState(
     val totalAssetsSen: Long = 0,
     /** Wheel order. Empty means the owner has no accounts yet. */
     val cards: List<AccountCardUi> = emptyList(),
+    /** What people owe the owner and the other way round, for the IOUs bar. */
+    val iouTotals: IouTotals = IouTotals(),
 )
 
 /** One-off results to show in a snackbar. */
@@ -76,6 +83,7 @@ sealed interface AccountsMessage {
 class AccountsViewModel(
     private val accounts: AccountRepository,
     private val covers: CoverStore,
+    ious: IouRepository,
     private val preferences: UiPreferences,
     clock: Clock,
 ) : ViewModel() {
@@ -89,10 +97,19 @@ class AccountsViewModel(
         accounts.observeActive(),
         accounts.observeBalances(),
         accounts.observeMonthFlows(YearMonth.now(clock)),
+        ious.observeEntries().map { rows ->
+            iouTotals(rows.groupBy { it.personId }.values.map { own -> own.sumOf { iouDelta(it.type, it.amountSen) } })
+        },
         preferences.hideAmounts,
-    ) { list, balances, flows, hide ->
+    ) { list, balances, flows, iouTotals, hide ->
         val cards = list.map { it.toCardUi(balances[it.id] ?: 0L, flows[it.id] ?: AccountFlow()) }
-        AccountsUiState(loading = false, hideAmounts = hide, totalAssetsSen = totalAssetsSen(cards), cards = cards)
+        AccountsUiState(
+            loading = false,
+            hideAmounts = hide,
+            totalAssetsSen = totalAssetsSen(cards),
+            cards = cards,
+            iouTotals = iouTotals,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccountsUiState())
 
     fun toggleHideAmounts() = preferences.setHideAmounts(!preferences.hideAmounts.value)
@@ -163,7 +180,7 @@ class AccountsViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
-                with(app.container) { AccountsViewModel(accountRepository, coverStore, preferences, clock) }
+                with(app.container) { AccountsViewModel(accountRepository, coverStore, iouRepository, preferences, clock) }
             }
         }
     }

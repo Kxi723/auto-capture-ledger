@@ -128,7 +128,7 @@ fun EntryDetailContent(
 ) {
     val colors = MoneyTheme.colors
     val canEdit = row.type in ADD_SHEET_TYPES
-    val titleText = row.categoryName ?: ledgerTypeLabel(row.type)
+    val titleText = row.categoryName ?: ledgerTypeLabel(row)
     val categoryPath = if (row.parentCategoryName != null && row.categoryName != null) {
         stringResource(R.string.ledger_detail_category_path, row.parentCategoryName, row.categoryName)
     } else {

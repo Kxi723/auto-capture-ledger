@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.CoverStore
+import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.SharedPrefsUiPreferences
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
@@ -41,6 +42,7 @@ class AppContainer(
     val categoryRepository by lazy { CategoryRepository(database, clock) }
     val accountRepository by lazy { AccountRepository(database, clock) }
     val transactionRepository by lazy { TransactionRepository(database, clock) }
+    val iouRepository by lazy { IouRepository(database, clock) }
     val backupManager by lazy { BackupManager(database, coverStore.directory, clock) }
     val driveBackup by lazy { DriveBackup(backupManager, driveAuth, driveFiles, backupSettings, clock) }
     val moneyManagerImporter by lazy { MoneyManagerImporter(database, clock) }

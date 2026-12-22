@@ -60,6 +60,22 @@ interface PersonDao {
 
     @Query("SELECT * FROM persons WHERE deletedAt IS NULL ORDER BY name")
     fun observeActive(): Flow<List<PersonEntity>>
+
+    @Query("SELECT * FROM persons WHERE id = :id AND deletedAt IS NULL")
+    suspend fun byId(id: String): PersonEntity?
+
+    /** The person with this name, ignoring upper and lower case; null when there is none. */
+    @Query("SELECT * FROM persons WHERE name = :name COLLATE NOCASE AND deletedAt IS NULL LIMIT 1")
+    suspend fun byName(name: String): PersonEntity?
+
+    @Query("UPDATE persons SET deletedAt = :now, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
+    suspend fun softDelete(id: String, now: LocalDateTime): Int
+
+    @Query(
+        "UPDATE persons SET deletedAt = :now, updatedAt = :now WHERE id = :id AND deletedAt IS NULL " +
+            "AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.deletedAt IS NULL AND t.personId = :id)",
+    )
+    suspend fun softDeleteIfUnused(id: String, now: LocalDateTime): Int
 }
 
 /** Ledger entries, excluding soft-deleted ones, newest first. */
@@ -98,6 +114,17 @@ interface TransactionDao {
     /** Every active entry, re-emitted whenever the table changes; for live balances. */
     @Query("SELECT * FROM transactions WHERE deletedAt IS NULL")
     fun observeAllActive(): Flow<List<TransactionEntity>>
+
+    /** Entries between the owner and a person, oldest first. */
+    @Query(
+        "SELECT * FROM transactions WHERE deletedAt IS NULL AND personId IS NOT NULL " +
+            "AND type IN ('LEND', 'COLLECT', 'BORROW', 'REPAY') ORDER BY occurredAt, createdAt",
+    )
+    fun observeIous(): Flow<List<TransactionEntity>>
+
+    /** Hands every entry of one person, deleted ones included, to another. */
+    @Query("UPDATE transactions SET personId = :intoId, updatedAt = :now WHERE personId = :fromId")
+    suspend fun movePerson(fromId: String, intoId: String, now: LocalDateTime): Int
 
     @Query("SELECT COUNT(*) FROM transactions WHERE deletedAt IS NULL AND status = 'PENDING'")
     fun observePendingCount(): Flow<Int>

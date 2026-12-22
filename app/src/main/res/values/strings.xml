@@ -274,4 +274,17 @@
     <string name="stats_balance_empty">No balance to show yet</string>
     <string name="stats_balance_chart_cd">Balance trend chart for %1$s</string>
     <string name="stats_footnote">Transfers, balance adjustments and IOUs are not counted</string>
+
+    <!-- IOUs (task 014). -->
+    <string name="ious_entry_lend">Lent to %1$s</string>
+    <string name="ious_entry_collect">Paid back by %1$s</string>
+    <string name="ious_entry_borrow">Borrowed from %1$s</string>
+    <string name="ious_entry_repay">Paid back to %1$s</string>
+    <string name="ious_msg_saved">IOU saved</string>
+    <string name="ious_msg_updated">IOU updated</string>
+    <string name="ious_msg_deleted">IOU deleted</string>
+    <string name="ious_msg_renamed">Renamed to %1$s</string>
+    <string name="ious_msg_name_taken">%1$s is already on the list. Use Merge to join them.</string>
+    <string name="ious_msg_merged">Merged into %1$s</string>
+    <string name="ious_msg_person_deleted">%1$s removed</string>
 </resources>

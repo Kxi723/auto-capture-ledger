@@ -461,9 +461,10 @@ private fun LedgerRowForeground(
 
     val primaryLabel = when (row.type) {
         TransactionType.EXPENSE, TransactionType.INCOME -> row.categoryName ?: ledgerTypeLabel(row.type)
-        else -> ledgerTypeLabel(row.type)
+        else -> ledgerTypeLabel(row)
     }
-    val cleanNote = row.note?.trim().orEmpty()
+    // Imported IOUs carry the person's name as their note; do not show it twice.
+    val cleanNote = row.note?.trim().orEmpty().takeUnless { it.equals(row.personName, ignoreCase = true) }.orEmpty()
     val titleText = if (cleanNote.isNotEmpty()) {
         stringResource(R.string.ledger_title_with_note, primaryLabel, cleanNote)
     } else {
@@ -725,6 +726,19 @@ internal fun ledgerTypeLabel(type: TransactionType): String = stringResource(
         TransactionType.REPAY -> R.string.ledger_type_repay
     },
 )
+
+/** [ledgerTypeLabel] naming the person of an IOU, e.g. "Lent to Alex". */
+@Composable
+internal fun ledgerTypeLabel(row: LedgerRowUi): String {
+    val person = row.personName ?: return ledgerTypeLabel(row.type)
+    return when (row.type) {
+        TransactionType.LEND -> stringResource(R.string.ious_entry_lend, person)
+        TransactionType.COLLECT -> stringResource(R.string.ious_entry_collect, person)
+        TransactionType.BORROW -> stringResource(R.string.ious_entry_borrow, person)
+        TransactionType.REPAY -> stringResource(R.string.ious_entry_repay, person)
+        else -> ledgerTypeLabel(row.type)
+    }
+}
 
 /** Monochrome icon representing where a ledger entry came from. */
 internal fun ledgerSourceIcon(source: EntrySource): ImageVector = when (source) {

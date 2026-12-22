@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.InMemoryUiPreferences
+import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.db.TransactionEntity
@@ -67,7 +68,7 @@ class LedgerViewModelTest {
                 amountSen = 450, createdAt = noon, updatedAt = noon,
             ),
         )
-        viewModel = LedgerViewModel(ledger, accounts, categories, InMemoryUiPreferences(), clock)
+        viewModel = LedgerViewModel(ledger, accounts, categories, IouRepository(db, clock), InMemoryUiPreferences(), clock)
     }
 
     @After

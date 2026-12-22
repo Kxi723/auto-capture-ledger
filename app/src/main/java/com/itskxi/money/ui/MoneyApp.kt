@@ -48,6 +48,7 @@ import com.itskxi.money.R
 import com.itskxi.money.ui.accounts.AccountsRoute
 import com.itskxi.money.ui.add.AddEntryRoute
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.ious.IousRoute
 import com.itskxi.money.ui.ledger.LedgerRoute
 import com.itskxi.money.ui.me.MeRoute
 import com.itskxi.money.ui.stats.StatsRoute
@@ -98,6 +99,8 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
     var editEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     // Account chosen by tapping its card on the Accounts tab; the Ledger shows only its entries.
     var ledgerAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    // True while the IOUs screen stands in for the account cards.
+    var iousOpen by rememberSaveable { mutableStateOf(false) }
     val openAddSheet: (String?) -> Unit = { entryId ->
         editEntryId = entryId
         addCount += 1
@@ -111,7 +114,11 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
             bottomBar = {
                 MoneyBottomBar(
                     selected = tab,
-                    onSelect = { tab = it },
+                    onSelect = {
+                        // Tapping Accounts again goes back to the cards.
+                        if (it == MainTab.Accounts && tab == it) iousOpen = false
+                        tab = it
+                    },
                     onAdd = { openAddSheet(null) },
                 )
             },
@@ -125,14 +132,24 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                     onUndoMessage = showUndo,
                     modifier = Modifier.padding(padding),
                 )
-                MainTab.Accounts -> AccountsRoute(
-                    onOpenAccount = { accountId ->
-                        ledgerAccountId = accountId
-                        tab = MainTab.Ledger
-                    },
-                    onMessage = showMessage,
-                    modifier = Modifier.padding(padding),
-                )
+                MainTab.Accounts -> if (iousOpen) {
+                    IousRoute(
+                        onClose = { iousOpen = false },
+                        onMessage = showMessage,
+                        onUndoMessage = showUndo,
+                        modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                    )
+                } else {
+                    AccountsRoute(
+                        onOpenAccount = { accountId ->
+                            ledgerAccountId = accountId
+                            tab = MainTab.Ledger
+                        },
+                        onOpenIous = { iousOpen = true },
+                        onMessage = showMessage,
+                        modifier = Modifier.padding(padding),
+                    )
+                }
                 MainTab.Me -> MeRoute(
                     onMessage = showMessage,
                     // Consumed, so the import's keyboard padding does not count the bottom bar twice.

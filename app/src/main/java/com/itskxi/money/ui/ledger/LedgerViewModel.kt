@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
+import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.data.db.CategoryEntity
@@ -74,6 +75,7 @@ class LedgerViewModel(
     private val transactions: TransactionRepository,
     accounts: AccountRepository,
     categories: CategoryRepository,
+    ious: IouRepository,
     preferences: UiPreferences,
     private val clock: Clock,
 ) : ViewModel() {
@@ -98,14 +100,16 @@ class LedgerViewModel(
         monthEntries,
         accounts.observeAll(),
         categoryNames,
+        ious.observePeople(),
         preferences.hideAmounts,
-    ) { (c, entries), accountList, cats, hide ->
+    ) { (c, entries), accountList, cats, people, hide ->
+        val personNames = people.associate { it.id to it.name }
         val accountsById = accountList.associate {
             it.id to LedgerAccountUi(it.id, it.name, it.coverImagePath, it.currency)
         }
         // Right after a month switch the old month's rows can arrive once more; drop them.
         val rows = entries.filter { YearMonth.from(it.occurredAt) == c.month }
-            .mapNotNull { it.toRow(accountsById, cats) }
+            .mapNotNull { it.toRow(accountsById, cats, personNames) }
             .filter { c.accountId == null || it.account.id == c.accountId || it.toAccount?.id == c.accountId }
         val shown = rows.filter { c.filter.matches(it) }
         LedgerUiState(
@@ -166,7 +170,7 @@ class LedgerViewModel(
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
                 with(app.container) {
-                    LedgerViewModel(transactionRepository, accountRepository, categoryRepository, preferences, clock)
+                    LedgerViewModel(transactionRepository, accountRepository, categoryRepository, iouRepository, preferences, clock)
                 }
             }
         }
@@ -176,6 +180,7 @@ class LedgerViewModel(
 private fun TransactionEntity.toRow(
     accounts: Map<String, LedgerAccountUi>,
     categories: Map<String, CategoryEntity>,
+    people: Map<String, String>,
 ): LedgerRowUi? {
     val from = accounts[accountId] ?: return null
     val category = categoryId?.let(categories::get)
@@ -194,5 +199,6 @@ private fun TransactionEntity.toRow(
         note = note,
         account = from,
         toAccount = toAccountId?.let(accounts::get),
+        personName = personId?.let(people::get),
     )
 }

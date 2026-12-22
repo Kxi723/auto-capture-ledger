@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CoverStore
+import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.InMemoryUiPreferences
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.domain.AccountDraft
@@ -48,6 +49,7 @@ class AccountsViewModelTest {
         viewModel = AccountsViewModel(
             accounts,
             CoverStore(ApplicationProvider.getApplicationContext()),
+            IouRepository(db, clock),
             preferences,
             clock,
         )

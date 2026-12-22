@@ -33,6 +33,8 @@ data class AccountsActions(
     val onRemoveCover: (accountId: String) -> Unit = {},
     /** Tapping a card: open the ledger filtered to this account. */
     val onOpenAccount: (accountId: String) -> Unit = {},
+    /** Tapping the IOUs bar at the bottom. */
+    val onOpenIous: () -> Unit = {},
 )
 
 /**
@@ -43,6 +45,7 @@ data class AccountsActions(
 @Composable
 fun AccountsRoute(
     onOpenAccount: (accountId: String) -> Unit,
+    onOpenIous: () -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AccountsViewModel = viewModel(factory = AccountsViewModel.Factory),
@@ -54,7 +57,7 @@ fun AccountsRoute(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { showMessage(it.text(resources, hide)) }
     }
-    val actions = remember(viewModel, onOpenAccount) {
+    val actions = remember(viewModel, onOpenAccount, onOpenIous) {
         AccountsActions(
             onToggleHideAmounts = viewModel::toggleHideAmounts,
             onCreate = viewModel::create,
@@ -64,6 +67,7 @@ fun AccountsRoute(
             onChangeCover = viewModel::changeCover,
             onRemoveCover = viewModel::removeCover,
             onOpenAccount = onOpenAccount,
+            onOpenIous = onOpenIous,
         )
     }
     AccountsScreen(state = state, actions = actions, modifier = modifier)

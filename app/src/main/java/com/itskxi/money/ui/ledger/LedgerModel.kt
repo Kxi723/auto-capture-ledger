@@ -39,6 +39,8 @@ data class LedgerRowUi(
     val account: LedgerAccountUi,
     /** "To" account of a transfer, else null. */
     val toAccount: LedgerAccountUi?,
+    /** Who an IOU is with, else null. */
+    val personName: String? = null,
 ) {
     val isPending: Boolean get() = status == TransactionStatus.PENDING
 }
