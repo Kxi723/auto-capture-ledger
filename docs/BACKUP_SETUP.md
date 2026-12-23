@@ -8,7 +8,7 @@
 | 项目 | 测试版（Money Dev） | 正式版（以后） |
 |---|---|---|
 | 包名 | `com.itskxi.money.dev` | `com.itskxi.money` |
-| SHA-1 签名指纹 | `DF:F1:4D:59:DA:94:2E:4B:B9:23:A5:1C:4B:A6:9C:BD:AA:93:37:7A`（这台电脑的 debug 签名） | 建立正式版签名密钥后再加 |
+| SHA-1 签名指纹 | `DF:F1:4D:59:DA:94:2E:4B:B9:23:A5:1C:4B:A6:9C:BD:AA:93:37:7A`（这台电脑的 debug 签名） | 执行 `tools/setup-signing.ps1` 后显示的 SHA1 |
 
 指纹是公开资料，不是密钥。换了电脑编译测试版，debug 签名会不同，要再加一组。查指纹的命令：
 
@@ -34,6 +34,11 @@
    - SHA-1 证书指纹：上表里的测试版指纹。
    - 建立。**不需要**下载或复制任何东西给 App。
 8. 回到手机：Me → **Connect Google Drive**，选你的账号并允许。第一次连接会立刻做一次备份。
+
+## 正式版的签名和 Google 客户端（一次性）
+1. 项目主人执行 `tools/setup-signing.ps1`，自己设定密码。钥匙放在 `%USERPROFILE%\.money-signing`（不在项目里），密码由 Windows 加密保存。钥匙文件要另外备份一份，密码记在密码管理器里：两样丢了任何一样，都不能再更新正式版。
+2. 在同一个 Google 项目里，照上面第 7 步再建立一个 **Android** 客户端：名称 `Money`，包名 `com.itskxi.money`，SHA-1 填第 1 步显示的指纹。
+3. 以后打包正式版用 `tools/build-release.ps1`，成品是 `app/build/outputs/apk/release/money.apk`。每次更新要把 `app/build.gradle.kts` 的 `versionCode` 加 1。
 
 ## 出问题时
 - 点 Connect 后提示失败、代码 10：包名或 SHA-1 填错，或者第 7 步的客户端还没建立好（有时要等几分钟生效）。

@@ -18,7 +18,7 @@ android {
         minSdk = 31
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
         // The text recognition library is large; the owner's phone needs only this kind.
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -34,7 +34,7 @@ android {
             isMinifyEnabled = false
             // Placeholder name until the owner picks one.
             resValue("string", "app_name", "Money")
-            // Release signing is added later; the keystore never goes into git.
+            // Built unsigned; tools/build-release.ps1 signs it, so Gradle never sees the key or password.
         }
     }
 
