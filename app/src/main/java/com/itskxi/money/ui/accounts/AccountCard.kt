@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -105,7 +107,8 @@ fun AccountCard(
 /**
  * Card face shared by the list and the settings sheet preview.
  *
- * @param name account name, shown upper case in the top-left mark.
+ * @param name account name, shown upper case in the top-left mark. A photo shows whose card it is by itself, so
+ *   there the name is only read out by screen readers.
  * @param coverImagePath app-private photo path, or null for [DefaultCardSkin].
  * @param balanceText formatted balance for the bottom-left, or null to leave it out.
  * @param onSettings click handler of the top-right gear, or null to hide the gear.
@@ -168,23 +171,27 @@ fun AccountCardFace(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .clip(CircleShape)
-                        .background(colors.onAccent.copy(alpha = 0.18f))
-                        .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 3.dp else 5.dp),
-                ) {
-                    Text(
-                        text = name.ifBlank { stringResource(R.string.accounts_editor_name_label) }.uppercase(),
-                        fontSize = if (compact) 9.sp else 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.06.em,
-                        lineHeight = if (compact) 11.sp else 13.sp,
-                        color = contentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (hasPhoto) {
+                    Spacer(Modifier.weight(1f).semantics { contentDescription = name })
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clip(CircleShape)
+                            .background(colors.onAccent.copy(alpha = 0.18f))
+                            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 3.dp else 5.dp),
+                    ) {
+                        Text(
+                            text = name.ifBlank { stringResource(R.string.accounts_editor_name_label) }.uppercase(),
+                            fontSize = if (compact) 9.sp else 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.06.em,
+                            lineHeight = if (compact) 11.sp else 13.sp,
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 if (onSettings != null) {
                     Spacer(Modifier.width(8.dp))

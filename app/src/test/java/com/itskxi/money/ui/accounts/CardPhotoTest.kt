@@ -1,0 +1,65 @@
+package com.itskxi.money.ui.accounts
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.itskxi.money.ui.theme.MoneySize
+import com.itskxi.money.ui.theme.MoneyTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w384dp-h832dp-xxhdpi")
+class CardPhotoTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private fun photo(): File = temp.newFile("card.jpg").also { file ->
+        val bitmap = Bitmap.createBitmap(793, 500, Bitmap.Config.ARGB_8888)
+        val paint = Paint().apply { shader = LinearGradient(0f, 0f, 793f, 500f, 0xFF7A2F8F.toInt(), 0xFF2F8FBF.toInt(), Shader.TileMode.CLAMP) }
+        Canvas(bitmap).drawPaint(paint)
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+    }
+
+    @Test
+    fun aPhotoStandsForTheName() {
+        val path = photo().absolutePath
+        compose.setContent {
+            MoneyTheme {
+                Column {
+                    val card = Modifier.fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO)
+                    AccountCardFace("Travel", path, "RM 12.00", card, onSettings = {})
+                    AccountCardFace("Savings", null, "RM 34.00", card, onSettings = {})
+                }
+            }
+        }
+        // The photo is read on another thread.
+        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Travel").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("TRAVEL").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Travel").assertExists()
+        compose.onNodeWithText("SAVINGS").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/card-photo.png")
+    }
+}
