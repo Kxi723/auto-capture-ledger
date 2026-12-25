@@ -33,23 +33,34 @@ class LedgerMonthSwipeTest {
     private val december = YearMonth.of(2026, 12)
     private var month by mutableStateOf(december)
     private val changed = mutableListOf<String>()
+    private val ledgerMonth get() = month
 
-    private fun page(month: YearMonth): LedgerUiState {
+    /** The ledger has not taken over the new month yet. */
+    private var slowLedger = false
+
+    private fun page(month: YearMonth): LedgerPageUi {
         val row = LedgerRowUi(
             id = "row-$month", type = TransactionType.EXPENSE, status = TransactionStatus.PENDING, source = EntrySource.NOTIFICATION,
             occurredAt = month.atDay(5).atTime(9, 0), amountSen = 500, feeSen = 0, categoryName = "Entry $month", parentCategoryName = null,
             categoryIconKey = "food", note = null, account = LedgerAccountUi("a", "Wallet", null, "MYR"), toAccount = null,
         )
-        return LedgerUiState(loading = false, month = month, days = listOf(LedgerDayUi(month.atDay(5), 500, listOf(row))))
+        return LedgerPageUi(month, month == december, LedgerCalendarUi(), LedgerSummary(), 1, listOf(LedgerDayUi(month.atDay(5), 500, listOf(row))))
     }
+
+    /** As the ViewModel gives it: the shown month and two on each side. */
+    private fun state(month: YearMonth) = LedgerUiState(
+        loading = false, month = month, days = page(month).days,
+        nearby = (-2L..2L).filter { it != 0L }.map { month.plusMonths(it) }.associateWith(::page),
+    )
 
     @Before
     fun setUp() {
         compose.setContent {
             MoneyTheme {
                 LedgerScreen(
-                    state = page(month),
+                    state = state(ledgerMonth),
                     actions = LedgerActions(
+                        onShowMonth = { changed += "shown $it"; if (!slowLedger) month = it },
                         onPreviousMonth = { month = month.minusMonths(1) },
                         onNextMonth = { month = month.plusMonths(1) },
                         onDelete = { changed += "deleted $it" },
@@ -85,7 +96,7 @@ class LedgerMonthSwipeTest {
         swipe(200f)
         assertEquals(december.minusMonths(1), month)
         // Rows are neither deleted nor confirmed by it.
-        assertEquals(emptyList<String>(), changed)
+        assertEquals(listOf("shown 2027-01", "shown 2026-12", "shown 2026-11"), changed)
     }
 
     @Test
@@ -105,12 +116,49 @@ class LedgerMonthSwipeTest {
     }
 
     @Test
-    fun everySwipeCountsOnce() {
-        // The second one comes while the page still moves.
-        compose.mainClock.autoAdvance = false
-        repeat(2) { compose.onRoot().performTouchInput { down(Offset(300f, 600f)); repeat(5) { moveBy(Offset(-50f, 0f)) }; up() } }
-        compose.mainClock.autoAdvance = true
+    fun theOtherMonthIsThereWhileTheFingerStillMoves() {
+        compose.onNodeWithText("Entry 2026-12").performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(-25f, 0f), delayMillis = 16) }
+        }
+        compose.waitForIdle()
+        // Not let go yet: both months are on the screen, and the title is ahead already.
+        compose.onNodeWithText("Entry 2027-01").assertIsDisplayed()
+        compose.onNodeWithText("January 2027").assertIsDisplayed()
+        assertEquals(emptyList<String>(), changed)
+        compose.onRoot().performTouchInput { up() }
         compose.waitForIdle()
         assertEquals(december.plusMonths(1), month)
+    }
+
+    @Test
+    fun nothingJumpsBackWhileTheLedgerCatchesUp() {
+        slowLedger = true
+        swipe(-250f)
+        compose.onNodeWithText("Entry 2027-01").assertIsDisplayed()
+        compose.onNodeWithText("January 2027").assertIsDisplayed()
+        slowLedger = false
+        month = december.plusMonths(1)
+        compose.waitForIdle()
+        compose.onNodeWithText("Entry 2027-01").assertIsDisplayed()
+    }
+
+    @Test
+    fun arrowsAndJumpsMoveThePagesToo() {
+        month = december.minusMonths(1)
+        compose.waitForIdle()
+        compose.onNodeWithText("Entry 2026-11").assertIsDisplayed()
+        // Two quick presses.
+        compose.mainClock.autoAdvance = false
+        month = december.minusMonths(2)
+        compose.mainClock.advanceTimeBy(60)
+        month = december.minusMonths(3)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Entry 2026-09").assertIsDisplayed()
+        month = YearMonth.of(2023, 5)
+        compose.waitForIdle()
+        compose.onNodeWithText("Entry 2023-05").assertIsDisplayed()
+        assertEquals(emptyList<String>(), changed)
     }
 }

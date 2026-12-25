@@ -17,6 +17,7 @@ import com.itskxi.money.R
 import com.itskxi.money.ui.split.PaidBackRoute
 import com.itskxi.money.ui.split.SplitRoute
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * Callbacks of the Ledger screen. Every one has a do-nothing default so previews and screenshot
@@ -24,9 +25,9 @@ import java.time.LocalDate
  */
 @Immutable
 data class LedgerActions(
-    /** The arrow, or swiping the list to the right. */
+    /** Swiping sideways ended on another month. */
+    val onShowMonth: (YearMonth) -> Unit = {},
     val onPreviousMonth: () -> Unit = {},
-    /** The arrow, or swiping the list to the left. */
     val onNextMonth: () -> Unit = {},
     /** Tapping the month title jumps back to the current month. */
     val onThisMonth: () -> Unit = {},
@@ -96,6 +97,7 @@ fun LedgerRoute(
 
     val actions = remember(viewModel, onClearAccountFilter, onEdit) {
         LedgerActions(
+            onShowMonth = viewModel::showMonth,
             onPreviousMonth = viewModel::previousMonth,
             onNextMonth = viewModel::nextMonth,
             onThisMonth = viewModel::thisMonth,

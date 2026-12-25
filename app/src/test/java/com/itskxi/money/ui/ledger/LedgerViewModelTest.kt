@@ -1,5 +1,6 @@
 package com.itskxi.money.ui.ledger
 
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,7 +19,10 @@ import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -76,6 +80,8 @@ class LedgerViewModelTest {
 
     @After
     fun tearDown() {
+        // It reads on another thread, so it has to stop before the database closes.
+        runBlocking { viewModel.viewModelScope.coroutineContext.job.cancelAndJoin() }
         db.close()
         Dispatchers.resetMain()
     }
@@ -108,6 +114,22 @@ class LedgerViewModelTest {
         val november = awaitState { it.month == YearMonth.of(2026, 11) && it.days.isNotEmpty() }
         assertEquals(999L, november.summary.spentSen)
         assertEquals(false, november.isCurrentMonth)
+    }
+
+    @Test
+    fun theMonthsAroundAreReadyForSwiping() = runTest {
+        val state = awaitState { !it.loading }
+        assertEquals((10..14).map { YearMonth.of(2026, 1).plusMonths(it - 1L) }.toSet() - state.month, state.nearby.keys)
+        val november = state.page(YearMonth.of(2026, 11))!!
+        assertEquals(999L to 1, november.summary.spentSen to november.days.size)
+        assertEquals(emptyList<LedgerDayUi>(), state.page(YearMonth.of(2027, 1))!!.days)
+        assertNull(state.page(YearMonth.of(2026, 9)))
+        // The same page, whether swiped past or shown.
+        viewModel.showMonth(november.month)
+        assertEquals(november, awaitState { it.month == november.month }.page(november.month))
+        // Far away: never an empty page that only waits for its entries.
+        viewModel.showMonth(YearMonth.of(2020, 1))
+        assertEquals(YearMonth.of(2020, 1), awaitState { it.month.year == 2020 }.month)
     }
 
     @Test

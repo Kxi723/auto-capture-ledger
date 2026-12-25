@@ -17,6 +17,8 @@ import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.data.inMyr
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.TransactionType
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -25,7 +27,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -34,6 +38,17 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
+
+/** One month of the ledger, as a page beside the shown one. */
+data class LedgerPageUi(
+    val month: YearMonth,
+    val isCurrentMonth: Boolean,
+    val calendar: LedgerCalendarUi,
+    val summary: LedgerSummary,
+    val pendingCount: Int,
+    /** After every filter; empty means show the empty state. */
+    val days: List<LedgerDayUi>,
+)
 
 /** Everything the Ledger tab shows. */
 data class LedgerUiState(
@@ -57,9 +72,18 @@ data class LedgerUiState(
     val pendingCount: Int = 0,
     /** Days to list, newest first, after every filter. Empty means show the empty state. */
     val days: List<LedgerDayUi> = emptyList(),
+    /** The months before and after, ready for swiping to them. */
+    val nearby: Map<YearMonth, LedgerPageUi> = emptyMap(),
     /** Show every amount as "****" (eye button on Accounts). */
     val hideAmounts: Boolean = false,
-)
+) {
+    /** What to show for [month]; null while it is not loaded. */
+    fun page(month: YearMonth): LedgerPageUi? = when {
+        loading -> null
+        month == this.month -> LedgerPageUi(month, isCurrentMonth, calendar, summary, pendingCount, days)
+        else -> nearby[month]
+    }
+}
 
 /** One-off results to show in a snackbar. */
 sealed interface LedgerEvent {
@@ -90,6 +114,8 @@ class LedgerViewModel(
     private val preferences: UiPreferences,
     fxRates: FxRates,
     private val clock: Clock,
+    /** Several months are put together here, off the main thread, so swiping stays smooth. */
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val controls = MutableStateFlow(Controls(month = YearMonth.now(clock)))
@@ -98,10 +124,17 @@ class LedgerViewModel(
     /** Results of the actions below, each delivered once. */
     val events: Flow<LedgerEvent> = eventChannel.receiveAsFlow()
 
-    private val monthEntries: Flow<Pair<Controls, List<TransactionEntity>>> =
+    /** Entries of the shown month and [NEARBY] months on both sides. */
+    private class Loaded(val center: YearMonth, val entries: List<TransactionEntity>) {
+        operator fun contains(month: YearMonth) = month in center.minusMonths(NEARBY)..center.plusMonths(NEARBY)
+    }
+
+    private val monthEntries: Flow<Pair<Controls, Loaded>> =
         controls.map { it.month }.distinctUntilChanged().flatMapLatest { month ->
-            transactions.observeMonth(month)
-        }.let { entries -> combine(controls, entries) { c, rows -> c to rows } }
+            transactions.observeMonths(month.minusMonths(NEARBY), month.plusMonths(NEARBY)).map { Loaded(month, it) }
+        }.let { loaded -> combine(controls, loaded, ::Pair) }
+            // After a jump far away the old months arrive once more; they have nothing to show for it.
+            .filter { (c, loaded) -> c.month in loaded }
 
     private val categoryNames: Flow<Map<String, CategoryEntity>> =
         combine(
@@ -117,42 +150,60 @@ class LedgerViewModel(
         categoryNames,
         ious.observePeople(),
         combine(combine(preferences.hideAmounts, preferences.countPending, ::Pair), preferences.calendarHintSeen, fxRates.state, ::Triple),
-    ) { (c, entries), accountList, cats, people, (show, hintSeen, fx) ->
+    ) { (c, loaded), accountList, cats, people, (show, hintSeen, fx) ->
         val (hide, countPending) = show
         val personNames = people.associate { it.id to it.name }
         val accountsById = accountList.associate {
             it.id to LedgerAccountUi(it.id, it.name, it.coverImagePath, it.currency)
         }
-        // Right after a month switch the old month's rows can arrive once more; drop them.
+        val entries = loaded.entries
         val splits = entries.filter { it.splitGroupId != null && it.type == TransactionType.LEND }
             .groupBy({ it.splitGroupId }, { LedgerSplitUi(personNames[it.personId].orEmpty(), it.amountSen) })
-        val rows = entries.filter { YearMonth.from(it.occurredAt) == c.month }
-            .mapNotNull { entry ->
+        val today = LocalDate.now(clock)
+        val rowsByMonth = entries.mapNotNull { entry ->
                 val split = if (entry.type == TransactionType.EXPENSE) entry.splitGroupId?.let(splits::get) else null
                 entry.toRow(accountsById, cats, personNames, fx.rateMicros)?.copy(split = split.orEmpty())
             }
             .filter { c.accountId == null || it.account.id == c.accountId || it.toAccount?.id == c.accountId }
-        val counted = rows.filter { countPending || !it.isPending }
-        val shown = rows.filter { c.filter.matches(it) && (c.day == null || it.occurredAt.toLocalDate() == c.day) }
+            .groupBy { YearMonth.from(it.occurredAt) }
+        fun page(month: YearMonth): LedgerPageUi {
+            val rows = rowsByMonth[month].orEmpty()
+            val counted = rows.filter { countPending || !it.isPending }
+            val day = c.day.takeIf { month == c.month }
+            val shown = rows.filter { c.filter.matches(it) && (day == null || it.occurredAt.toLocalDate() == day) }
+            return LedgerPageUi(
+                month = month,
+                isCurrentMonth = month == YearMonth.from(today),
+                calendar = ledgerCalendar(month, rows, today, c.accountId, countPending),
+                summary = summarize(counted, c.accountId),
+                pendingCount = rows.count { it.isPending },
+                days = groupByDay(shown, counted, c.accountId),
+            )
+        }
+        val current = page(c.month)
         LedgerUiState(
             loading = false,
             month = c.month,
-            isCurrentMonth = c.month == YearMonth.now(clock),
+            isCurrentMonth = current.isCurrentMonth,
             filter = c.filter,
             accountFilter = c.accountId?.let(accountsById::get),
             selectedDay = c.day,
-            calendar = ledgerCalendar(c.month, rows, LocalDate.now(clock), c.accountId, countPending),
+            calendar = current.calendar,
             showCalendarHint = !hintSeen,
-            summary = summarize(counted, c.accountId),
-            pendingCount = rows.count { it.isPending },
-            days = groupByDay(shown, counted, c.accountId),
+            summary = current.summary,
+            pendingCount = current.pendingCount,
+            days = current.days,
+            nearby = (-NEARBY..NEARBY).map { c.month.plusMonths(it) }.filter { it != c.month && it in loaded }.associateWith(::page),
             hideAmounts = hide,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LedgerUiState())
+    }.flowOn(dispatcher).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LedgerUiState(month = YearMonth.now(clock)))
 
     fun previousMonth() = controls.update { it.copy(month = it.month.minusMonths(1), day = null) }
 
     fun nextMonth() = controls.update { it.copy(month = it.month.plusMonths(1), day = null) }
+
+    /** Shows [month], e.g. after swiping to it. */
+    fun showMonth(month: YearMonth) = controls.update { if (it.month == month) it else it.copy(month = month, day = null) }
 
     /** Jumps back to the current month. */
     fun thisMonth() = controls.update { it.copy(month = YearMonth.now(clock), day = null) }
@@ -201,6 +252,9 @@ class LedgerViewModel(
     }
 
     companion object {
+        /** Months kept ready on each side: enough for two quick swipes in a row. */
+        private const val NEARBY = 2L
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication

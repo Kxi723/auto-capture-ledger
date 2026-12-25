@@ -190,7 +190,7 @@ class SplitBillTest {
     @Test
     fun theLedgerShowsTheSplitAndCanLeavePendingOut() = runTest {
         val prefs = InMemoryUiPreferences()
-        val viewModel = LedgerViewModel(ledger, accounts, CategoryRepository(db, clock), ious, prefs, testFxRates(clock), clock)
+        val viewModel = LedgerViewModel(ledger, accounts, CategoryRepository(db, clock), ious, prefs, testFxRates(clock), clock, Dispatchers.Main)
         assertEquals(1_000L, viewModel.state.first { it.pendingCount == 1 }.summary.spentSen)
         prefs.setCountPending(false)
         val without = viewModel.state.first { it.summary.spentSen == 0L && !it.loading }

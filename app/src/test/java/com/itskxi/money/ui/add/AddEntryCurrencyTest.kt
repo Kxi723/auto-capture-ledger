@@ -157,7 +157,7 @@ class AddEntryCurrencyTest {
         assertEquals(8_800L, home.cards.single { it.id == sgCash }.balanceSen)
         assertEquals(28_240L, home.totalAssetsSen) // 88.00 x 3.2091
 
-        val book = LedgerViewModel(ledger, accounts, categories, ious, prefs, rates, clock)
+        val book = LedgerViewModel(ledger, accounts, categories, ious, prefs, rates, clock, Dispatchers.Main)
         assertEquals(3851L, book.state.first { !it.loading }.summary.spentSen)
         book.setAccountFilter(sgCash)
         assertEquals(1200L, book.state.first { it.accountFilter != null }.summary.spentSen)

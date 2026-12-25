@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,19 +66,18 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
     val colors = MoneyTheme.colors
     var selectedEntryId by remember { mutableStateOf<String?>(null) }
 
-    val pendingShownCount = remember(state.days) {
-        state.days.sumOf { day -> day.rows.count { it.isPending } }
-    }
-    val daySections = remember(state.days) {
-        state.days.map { day -> day to segmentDayRows(day.rows) }
-    }
     val today = remember { LocalDate.now() }
     val summaryCurrency = state.accountFilter?.currency ?: "MYR"
 
-    // One list state per month and day, so each opens at its top.
-    val listState = remember(state.month, state.selectedDay) { LazyListState() }
-    val calendar = rememberLedgerCalendarState(listState)
-    val monthSwipe = rememberLedgerMonthSwipe(state.month, onPrevious = actions.onPreviousMonth, onNext = actions.onNextMonth)
+    val pager = rememberLedgerPager(state.month, onShowMonth = actions.onShowMonth)
+    val month = pager.month
+    val page = state.page(month)
+    val selectedDay = state.selectedDay.takeIf { month == state.month }
+    val pendingShownCount = remember(page) { page?.days.orEmpty().sumOf { day -> day.rows.count { it.isPending } } }
+    val calendar = rememberLedgerCalendarState(pager.listOf(month, selectedDay))
+    // While it is closed, the calendar can wait for the pages to come to rest.
+    val calendarShows by remember(calendar) { derivedStateOf { calendar.progress > 0f } }
+    val calendarPage = rememberSame(if (calendarShows) page else state.page(state.month))
     val currentOnOpened by rememberUpdatedState(actions.onCalendarOpened)
     LaunchedEffect(calendar.isOpen) { if (calendar.isOpen) currentOnOpened() }
     BackHandler(enabled = calendar.isOpen) { calendar.close() }
@@ -88,27 +89,27 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             .calendarGestures(calendar),
     ) {
         LedgerHeader(
-            month = state.month,
-            isCurrentMonth = state.isCurrentMonth,
+            month = month,
+            isCurrentMonth = page?.isCurrentMonth ?: state.isCurrentMonth,
             accountFilter = state.accountFilter,
-            summary = state.summary,
+            summary = page?.summary ?: LedgerSummary(),
             filter = state.filter,
-            pendingCount = state.pendingCount,
+            pendingCount = page?.pendingCount ?: 0,
             pendingShownCount = pendingShownCount,
             hideAmounts = state.hideAmounts,
             actions = actions,
             modifier = Modifier.onSizeChanged { calendar.headerHeightPx = it.height },
-            selectedDay = state.selectedDay,
+            selectedDay = selectedDay,
             calendar = {
                 LedgerCalendar(
-                    calendar = state.calendar,
-                    selectedDay = state.selectedDay,
+                    calendar = calendarPage?.calendar ?: LedgerCalendarUi(),
+                    selectedDay = state.selectedDay.takeIf { calendarPage?.month == state.month },
                     hideAmounts = state.hideAmounts,
                     onSelectDay = { day ->
                         actions.onSelectDay(day)
                         calendar.close()
                     },
-                    modifier = with(calendar) { Modifier.monthSwipeInput(monthSwipe).calendarReveal() },
+                    modifier = with(calendar) { Modifier.turnsPages(pager).calendarReveal() },
                 )
                 LedgerCalendarHandle(
                     open = calendar.isOpen,
@@ -118,63 +119,36 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             },
         )
 
-        Box(
-            Modifier
+        HorizontalPager(
+            state = pager.pages,
+            // Both neighbours are drawn already, so nothing has to be built while the finger moves.
+            beyondViewportPageCount = 1,
+            key = { it },
+            modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(colors.bgSurface)
-                .monthSwipeInput(monthSwipe)
-                .monthSwipeOffset(monthSwipe),
-        ) {
-            when {
-                state.loading -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(colors.bgSurface),
-                    )
-                }
-                daySections.isEmpty() -> {
-                    val hasFilter = state.filter != LedgerFilter.All || state.accountFilter != null || state.selectedDay != null
-                    val emptyText = if (hasFilter) {
-                        stringResource(R.string.ledger_empty_filtered)
-                    } else {
-                        stringResource(R.string.ledger_empty_month, state.month.format(MonthNameFormatter))
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(colors.bgSurface)
-                            .padding(horizontal = 24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = emptyText,
-                            style = MoneyTheme.type.rowTitle.copy(fontWeight = FontWeight.Normal),
-                            color = colors.inkMuted,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-                else -> {
-                    LedgerList(
-                        listState = listState,
-                        daySections = daySections,
-                        today = today,
-                        currency = summaryCurrency,
-                        hideAmounts = state.hideAmounts,
-                        onRowClick = { row -> selectedEntryId = row.id },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(colors.bgSurface),
-                    )
-                }
+                .background(colors.bgSurface),
+        ) { index ->
+            val pageMonth = pager.monthAt(index)
+            val pageDay = state.selectedDay.takeIf { pageMonth == state.month }
+            val needed by remember(pager, index) { derivedStateOf { pager.isNeeded(index) } }
+            // Nothing at all while it loads; the empty text would be wrong then.
+            rememberSame(if (needed) state.page(pageMonth) else null)?.let { shown ->
+                LedgerPage(
+                    page = shown,
+                    listState = pager.listOf(pageMonth, pageDay),
+                    filtered = state.filter != LedgerFilter.All || state.accountFilter != null || pageDay != null,
+                    today = today,
+                    currency = summaryCurrency,
+                    hideAmounts = state.hideAmounts,
+                    onRowClick = { row -> selectedEntryId = row.id },
+                )
             }
         }
     }
 
     val selectedRow = selectedEntryId?.let { id ->
-        state.days.asSequence().flatMap { it.rows.asSequence() }.firstOrNull { it.id == id }
+        page?.days.orEmpty().asSequence().flatMap { it.rows.asSequence() }.firstOrNull { it.id == id }
     }
     if (selectedRow != null) {
         EntryDetailSheet(
@@ -187,6 +161,45 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             onSplit = { actions.onSplit(selectedRow.id) },
             onPaidBack = { actions.onPaidBack(selectedRow.id) },
         )
+    }
+}
+
+/** The earlier of two equal values, so what is drawn from it is not drawn again after an unrelated change. */
+@Composable
+private fun <T> rememberSame(value: T): T {
+    val kept = remember { arrayOf<Any?>(value) }
+    if (kept[0] != value) kept[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return kept[0] as T
+}
+
+/** The entries of one month, or a line saying there are none. */
+@Composable
+private fun LedgerPage(
+    page: LedgerPageUi,
+    listState: LazyListState,
+    filtered: Boolean,
+    today: LocalDate,
+    currency: String,
+    hideAmounts: Boolean,
+    onRowClick: (LedgerRowUi) -> Unit,
+) {
+    val daySections = remember(page.days) { page.days.map { day -> day to segmentDayRows(day.rows) } }
+    if (daySections.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = if (filtered) {
+                    stringResource(R.string.ledger_empty_filtered)
+                } else {
+                    stringResource(R.string.ledger_empty_month, page.month.format(MonthNameFormatter))
+                },
+                style = MoneyTheme.type.rowTitle.copy(fontWeight = FontWeight.Normal),
+                color = MoneyTheme.colors.inkMuted,
+                textAlign = TextAlign.Center,
+            )
+        }
+    } else {
+        LedgerList(listState, daySections, today, currency, hideAmounts, onRowClick, Modifier.fillMaxSize())
     }
 }
 

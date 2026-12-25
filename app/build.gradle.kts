@@ -27,6 +27,8 @@ android {
         debug {
             // Test builds install next to the real app and never touch its data.
             applicationIdSuffix = ".dev"
+            // The owner uses this build every day, and a debuggable one draws far more slowly. Turn it on only to debug.
+            isDebuggable = false
             versionNameSuffix = "-dev"
             resValue("string", "app_name", "Money Dev")
         }
