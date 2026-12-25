@@ -11,6 +11,7 @@ import com.itskxi.money.data.InMemoryUiPreferences
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.testFxRates
 import com.itskxi.money.domain.AccountDraft
+import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.ui.theme.CardSkin
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +77,19 @@ class AccountsViewModelTest {
      */
     private suspend fun awaitState(predicate: (AccountsUiState) -> Boolean): AccountsUiState =
         viewModel.state.first(predicate)
+
+    @Test
+    fun keepsANewOrderAndTheShape() = runTest {
+        val ids = listOf("One", "Two", "Three").map { accounts.create(AccountDraft(it, AccountType.BANK, "bank")) }
+        val old = accounts.create(AccountDraft("Old", AccountType.BANK, "bank")).also { accounts.archive(it) }
+        // Two in the same place, as after an import.
+        accounts.save(accounts.byId(ids[1])!!.copy(sortOrder = 0))
+        viewModel.reorder(listOf(ids[2], ids[0], ids[1]))
+        awaitState { state -> state.cards.map { it.name } == listOf("Three", "One", "Two") }
+        assertEquals(3, accounts.byId(old)!!.sortOrder)
+        viewModel.update(ids[0], AccountDraft("One", AccountType.CASH, "bank", shape = AccountShape.NOTE))
+        awaitState { state -> state.cards[1].shape == AccountShape.NOTE }
+    }
 
     @Test
     fun startsLoadingThenShowsEmptyWheel() = runTest {

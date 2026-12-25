@@ -37,7 +37,6 @@ import com.itskxi.money.ui.export.ExportRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyTheme
 import com.itskxi.money.ui.theme.ThemePalette
-import com.itskxi.money.ui.trial.TrialSection
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -140,13 +139,12 @@ fun MeRoute(
             onSetSingaporeMode = container.fxRates::setSingaporeMode,
         ),
         modifier = modifier,
-        trial = { TrialSection(container.trial) },
     )
 }
 
 /** The Me tab: every setting on one line, in four groups. What needs more room opens as a page or sheet. */
 @Composable
-fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier, trial: @Composable () -> Unit = {}) {
+fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
     val on = stringResource(R.string.me_on)
     val off = stringResource(R.string.me_off)
@@ -159,7 +157,6 @@ fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(stringResource(R.string.me_title), style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)
-        trial()
 
         SettingsGroup(stringResource(R.string.me_section_tracking)) {
             PageRow(MoneyIcons.Tag, stringResource(R.string.me_categories)) { actions.onOpenPage(MePage.Categories) }

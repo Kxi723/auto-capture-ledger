@@ -8,7 +8,6 @@ import com.itskxi.money.data.FxState
 import com.itskxi.money.data.ai.AiModelInfo
 import com.itskxi.money.ui.theme.MoneyTheme
 import com.itskxi.money.ui.theme.ThemePalette
-import com.itskxi.money.ui.trial.TrialRows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,7 +41,7 @@ class MeScreenshotTest {
     )
 
     @Test
-    fun meLight() = shoot("me-light", ThemePalette.Light) { MeScreen(me(ThemePalette.Light), MeActions(), trial = { TrialRows(0, {}) }) }
+    fun meLight() = shoot("me-light", ThemePalette.Light) { MeScreen(me(ThemePalette.Light), MeActions()) }
 
     @Test
     fun meDark() = shoot("me-dark", ThemePalette.Dark) { MeScreen(me(ThemePalette.Dark), MeActions()) }

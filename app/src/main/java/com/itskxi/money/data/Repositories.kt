@@ -187,6 +187,7 @@ class AccountRepository(private val database: MoneyDatabase, private val clock: 
                     includeInTotal = clean.includeInTotal,
                     createdAt = now,
                     updatedAt = now,
+                    shape = clean.shape,
                 ),
             )
             if (openingBalanceSen != 0L) {
@@ -213,6 +214,7 @@ class AccountRepository(private val database: MoneyDatabase, private val clock: 
                 skinKey = clean.skinKey,
                 last4 = clean.last4,
                 includeInTotal = clean.includeInTotal,
+                shape = clean.shape,
                 updatedAt = LocalDateTime.now(clock),
             ),
         )
@@ -233,6 +235,15 @@ class AccountRepository(private val database: MoneyDatabase, private val clock: 
             transactions.upsert(adjustmentEntry(id, difference, LocalDateTime.now(clock), ADJUSTMENT_NOTE))
         }
         difference
+    }
+
+    /** Puts the accounts in the order of [ids]. Accounts that are not named, such as archived ones, keep their places. */
+    suspend fun reorder(ids: List<String>) = database.withTransaction {
+        val now = LocalDateTime.now(clock)
+        val places = ids.mapNotNull { dao.byId(it)?.sortOrder }.sorted()
+        // Accounts from a backup or an import can share a place; then the order would stay as it is.
+        val distinct = places.runningFold(Int.MIN_VALUE) { last, place -> maxOf(last + 1, place) }.drop(1)
+        if (places.size == ids.size) ids.zip(distinct).forEach { (id, place) -> dao.setSortOrder(id, place, now) }
     }
 
     /** Hides the account from the wheel; its entries and history stay. @return false if not found. */

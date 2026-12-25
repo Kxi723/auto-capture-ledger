@@ -17,8 +17,12 @@ OUTPUT = ROOT / "app" / "src" / "main" / "java" / "com" / "itskxi" / "money" / "
 
 
 # Icons added after the prototype was finalized, in the same 24 x 24 stroked style.
+# sort: arrows up and down, for changing an order (2026-12-26).
 # settings: the Feather "settings" gear (MIT licence), owner's request on 2026-12-21.
 EXTRA_ICONS = {
+    "sort": (
+        '<path d="M7 20V4"/><path d="M3 8l4-4 4 4"/><path d="M17 4v16"/><path d="M13 16l4 4 4-4"/>'
+    ),
     "settings": (
         '<circle cx="12" cy="12" r="3"/>'
         '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06'

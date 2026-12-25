@@ -15,7 +15,23 @@ data class AccountDraft(
     val last4: String? = null,
     val includeInTotal: Boolean = true,
     val currency: String = MYR,
+    val shape: AccountShape = AccountShape.CARD,
 )
+
+/** What an account looks like: its picture keeps the proportions of the real thing. */
+enum class AccountShape(val aspectRatio: Float) {
+    /** A bank card, 85.60 x 53.98 mm. */
+    CARD(1.586f),
+
+    /** A banknote, longer and slimmer; for cash. RM 1 is 120 x 65 mm. */
+    NOTE(1.85f),
+    ;
+
+    companion object {
+        /** [CARD] for null and for names this version does not know. */
+        fun of(name: String?): AccountShape = entries.firstOrNull { it.name == name } ?: CARD
+    }
+}
 
 /** Reasons an [AccountDraft] cannot be saved. */
 enum class AccountProblem { NameEmpty, NameTooLong, Last4Invalid }

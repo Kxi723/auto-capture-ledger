@@ -48,7 +48,6 @@ import java.time.Clock
 class AppContainer(
     val database: MoneyDatabase,
     val coverStore: CoverStore,
-    val trial: com.itskxi.money.ui.trial.Trial,
     val preferences: UiPreferences,
     val fxRates: FxRates,
     captureDatabase: () -> CaptureDatabase,
@@ -89,7 +88,6 @@ class AppContainer(
                 MoneyDatabase.FILE_NAME,
             ).build(),
             coverStore = CoverStore(context),
-            trial = com.itskxi.money.ui.trial.Trial(context),
             preferences = SharedPrefsUiPreferences(context),
             fxRates = FxRates.create(context),
             captureDatabase = { CaptureDatabase.create(context) },

@@ -15,6 +15,7 @@ import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountFlow
+import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.convertMoney
@@ -55,6 +56,7 @@ data class AccountCardUi(
     /** Money in and out during the current month (card back); adjustments excluded. */
     val monthInSen: Long,
     val monthOutSen: Long,
+    val shape: AccountShape = AccountShape.CARD,
 )
 
 /** Everything the Accounts screen shows. */
@@ -153,6 +155,11 @@ class AccountsViewModel(
         }
     }
 
+    /** Saves a new order; [ids] are all accounts on the page. */
+    fun reorder(ids: List<String>) {
+        viewModelScope.launch { accounts.reorder(ids) }
+    }
+
     /** Records an adjustment so the balance becomes [actualSen]. */
     fun adjustBalance(accountId: String, actualSen: Long) {
         viewModelScope.launch {
@@ -218,4 +225,5 @@ private fun AccountEntity.toCardUi(balanceSen: Long, flow: AccountFlow) = Accoun
     balanceSen = balanceSen,
     monthInSen = flow.inSen,
     monthOutSen = flow.outSen,
+    shape = shape,
 )

@@ -781,8 +781,9 @@ private fun AddSubcategoryRow(onClick: () -> Unit) {
     }
 }
 
+/** The three bars a row is dragged by. */
 @Composable
-private fun DragHandle(handle: Modifier) {
+internal fun DragHandle(handle: Modifier) {
     val colors = MoneyTheme.colors
     val dragDescription = stringResource(R.string.categories_drag_cd)
     Box(

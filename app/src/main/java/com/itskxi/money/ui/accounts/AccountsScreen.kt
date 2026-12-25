@@ -46,9 +46,6 @@ import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 
-/** How the accounts are laid out. */
-enum class AccountsLayout { Wheel, Fan }
-
 private val HeaderSideInset = 24.dp
 
 /**
@@ -60,24 +57,32 @@ private val HeaderSideInset = 24.dp
  * @param actions callbacks wired to the ViewModel and navigation.
  */
 @Composable
-fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: Modifier = Modifier, layout: AccountsLayout = AccountsLayout.Wheel) {
+fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: Modifier = Modifier) {
+    var ordering by remember { mutableStateOf(false) }
     var showCreateSheet by remember { mutableStateOf(false) }
     var editingAccountId by remember { mutableStateOf<String?>(null) }
     var adjustingAccountId by remember { mutableStateOf<String?>(null) }
     val callbacks = DeckCallbacks(actions.onOpenAccount, onSettings = { editingAccountId = it.id }, actions.onTransfer)
 
-    Column(modifier.fillMaxSize().background(MoneyTheme.colors.bgCanvas)) {
-        AccountsHeader(state = state, actions = actions, onAdd = { showCreateSheet = true })
-        when {
-            state.loading -> Unit
-            state.cards.isEmpty() -> AddAccountCard(
-                onClick = { showCreateSheet = true },
-                modifier = Modifier.padding(horizontal = HeaderSideInset).fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO),
-            )
-            layout == AccountsLayout.Fan -> AccountFan(state.cards, state.hideAmounts, callbacks)
-            else -> AccountWheel(state.cards, state.hideAmounts, callbacks)
+    val header = @Composable {
+        AccountsHeader(state = state, actions = actions, onAdd = { showCreateSheet = true }, onOrder = { ordering = true })
+    }
+    Box(modifier.fillMaxSize().background(MoneyTheme.colors.bgCanvas)) {
+        if (state.loading || state.cards.isEmpty()) {
+            Column {
+                header()
+                if (!state.loading) {
+                    AddAccountCard(
+                        onClick = { showCreateSheet = true },
+                        modifier = Modifier.padding(horizontal = HeaderSideInset).fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO),
+                    )
+                }
+            }
+        } else {
+            AccountFan(state.cards, state.hideAmounts, callbacks, header = header)
         }
     }
+    if (ordering) AccountOrderSheet(state.cards, actions.onReorder, onDismiss = { ordering = false })
 
     val editingCard = editingAccountId?.let { id -> state.cards.firstOrNull { it.id == id } }
     if (showCreateSheet) {
@@ -123,7 +128,7 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
 
 /** The total and the IOUs, written on the page itself. */
 @Composable
-private fun AccountsHeader(state: AccountsUiState, actions: AccountsActions, onAdd: () -> Unit, modifier: Modifier = Modifier) {
+private fun AccountsHeader(state: AccountsUiState, actions: AccountsActions, onAdd: () -> Unit, onOrder: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
     Column(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = HeaderSideInset, end = HeaderSideInset - 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -142,6 +147,7 @@ private fun AccountsHeader(state: AccountsUiState, actions: AccountsActions, onA
                 stringResource(if (state.hideAmounts) R.string.accounts_show_amounts_cd else R.string.accounts_hide_amounts_cd),
                 actions.onToggleHideAmounts,
             )
+            if (state.cards.size > 1) HeaderButton(MoneyIcons.Sort, stringResource(R.string.accounts_order_title), onOrder)
             HeaderButton(MoneyIcons.Plus, stringResource(R.string.accounts_add_card_title), onAdd)
         }
         if (!state.loading) IousLine(state.iouTotals, state.hideAmounts, actions.onOpenIous)

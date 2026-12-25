@@ -20,8 +20,8 @@ import androidx.room.TypeConverters
     ],
     version = MoneyDatabase.VERSION,
     exportSchema = true,
-    // 2 only adds the recurring_rules table and 3 the budgets table; nothing existing is touched (see MigrationTest).
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    // 2 only adds the recurring_rules table and 3 the budgets table; 4 adds accounts.shape. No row is touched (see MigrationTest).
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 @TypeConverters(Converters::class)
 abstract class MoneyDatabase : RoomDatabase() {
@@ -35,7 +35,7 @@ abstract class MoneyDatabase : RoomDatabase() {
     abstract fun budgetDao(): BudgetDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val FILE_NAME = "money.db"
     }
 }

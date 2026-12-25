@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.IouTotals
 import com.itskxi.money.ui.theme.CardSkin
@@ -58,18 +60,18 @@ class AccountsScreenshotTest {
     }
 
     /** Nine accounts, some with a photo, like the owner has. */
-    private fun many(name: String, palette: ThemePalette, layout: AccountsLayout, turnTo: String? = null) {
+    private fun many(name: String, palette: ThemePalette, open: String? = null) {
         val names = listOf("Savings", "E-wallet", "Travel", "Cash", "Joint", "Transit", "Fixed", "Bonus", "Spare")
         val base = sampleAccountsState(hideAmounts = false)
         val cards = names.mapIndexed { i, n ->
-            base.cards[i % 4].copy(id = n, name = n, coverImagePath = if (i % 3 == 0) null else photo(i))
+            base.cards[i % 4].copy(id = n, name = n, coverImagePath = if (i % 3 == 0) null else photo(i), shape = if (n == "Cash") AccountShape.NOTE else AccountShape.CARD)
         }
-        compose.setContent { MoneyTheme(palette) { AccountsScreen(base.copy(cards = cards), AccountsActions(), layout = layout) } }
+        compose.setContent { MoneyTheme(palette) { AccountsScreen(base.copy(cards = cards), AccountsActions()) } }
         // The photos are read on another thread.
         Thread.sleep(400)
         compose.waitForIdle()
-        if (turnTo != null) {
-            compose.onNodeWithContentDescription(turnTo, substring = true).performSemanticsAction(SemanticsActions.OnClick)
+        if (open != null) {
+            compose.onNodeWithContentDescription(open, substring = true).performSemanticsAction(SemanticsActions.OnClick)
             compose.waitForIdle()
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
@@ -92,13 +94,36 @@ class AccountsScreenshotTest {
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }.absolutePath
 
-    @Test fun wheel() = many("accounts-wheel", ThemePalette.Light, AccountsLayout.Wheel)
+    @Test fun fan() = many("accounts-fan", ThemePalette.Light)
 
-    @Test fun wheelDark() = many("accounts-wheel-dark", ThemePalette.Dark, AccountsLayout.Wheel, turnTo = "Travel")
+    @Test fun fanMiddle() = many("accounts-fan-middle", ThemePalette.Light, open = "Joint")
 
-    @Test fun fan() = many("accounts-fan", ThemePalette.Light, AccountsLayout.Fan)
+    @Test fun fanEndDark() = many("accounts-fan-end-dark", ThemePalette.Dark, open = "Spare")
 
-    @Test fun fanDark() = many("accounts-fan-dark", ThemePalette.Dark, AccountsLayout.Fan, turnTo = "Travel")
+    @Test
+    fun order() {
+        val cards = sampleAccountsState(hideAmounts = false).cards.mapIndexed { i, c -> c.copy(shape = if (i == 2) AccountShape.NOTE else AccountShape.CARD) }
+        compose.setContent { MoneyTheme { AccountOrderContent(cards, {}, Modifier.background(MoneyTheme.colors.bgSurface)) } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts-order.png")
+    }
+
+    @Test
+    fun editorBanknote() {
+        compose.setContent {
+            MoneyTheme {
+                AccountEditorContent(
+                    existing = sampleAccountsState(hideAmounts = false).cards[2].copy(shape = AccountShape.NOTE),
+                    onCreate = { _, _, _ -> },
+                    onUpdate = { _, _ -> },
+                    onArchive = {},
+                    onChangeCover = { _, _ -> },
+                    onRemoveCover = {},
+                    modifier = Modifier.background(MoneyTheme.colors.bgSurface),
+                )
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts-editor-note.png")
+    }
 
     @Test
     fun accountsHidden() {

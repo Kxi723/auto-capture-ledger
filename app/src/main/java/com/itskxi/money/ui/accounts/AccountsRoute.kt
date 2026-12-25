@@ -9,11 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.itskxi.money.MoneyApplication
 import com.itskxi.money.R
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.ui.formatMoney
@@ -37,6 +35,8 @@ data class AccountsActions(
     val onOpenAccount: (accountId: String) -> Unit = {},
     /** Tapping the IOUs bar at the bottom. */
     val onOpenIous: () -> Unit = {},
+    /** Accounts were put in a new order; [ids] are all of them. */
+    val onReorder: (ids: List<String>) -> Unit = {},
     /** One card was dropped on another: start a transfer between them. */
     val onTransfer: (fromId: String, toId: String) -> Unit = { _, _ -> },
 )
@@ -69,6 +69,7 @@ fun AccountsRoute(
             onCreate = viewModel::create,
             onUpdate = viewModel::update,
             onArchive = viewModel::archive,
+            onReorder = viewModel::reorder,
             onAdjust = viewModel::adjustBalance,
             onChangeCover = viewModel::changeCover,
             onRemoveCover = viewModel::removeCover,
@@ -77,9 +78,7 @@ fun AccountsRoute(
             onTransfer = { from, to -> transfer(from, to) },
         )
     }
-    val container = (LocalContext.current.applicationContext as MoneyApplication).container
-    val layout by container.trial.accountsLayout.collectAsStateWithLifecycle()
-    AccountsScreen(state = state, actions = actions, modifier = modifier, layout = AccountsLayout.entries[layout])
+    AccountsScreen(state = state, actions = actions, modifier = modifier)
 }
 
 private fun AccountsMessage.text(resources: Resources, hideAmounts: Boolean): String = when (this) {

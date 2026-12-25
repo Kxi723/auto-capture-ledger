@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.itskxi.money.data.capture.CaptureDatabase
 import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.domain.AccountShape
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
@@ -26,6 +27,10 @@ class MigrationTest {
     /** The version on the owner's phone before budgets. */
     @Test
     fun version2KeepsEveryRow() = keepsEveryRow(2)
+
+    /** The version on the owner's phone before accounts had a shape. */
+    @Test
+    fun version3KeepsEveryRow() = keepsEveryRow(3)
 
     @Test
     fun capturesVersion1KeepsEveryRow() = runTest {
@@ -79,6 +84,7 @@ class MigrationTest {
             assertEquals("Lunch 7", rows.single { it.id == "t7" }.note)
             assertEquals("p", rows.single { it.id == "iou" }.personId)
             assertEquals(listOf("Bank"), db.backupDao().accounts().map { it.name })
+            assertEquals(AccountShape.CARD, db.backupDao().accounts().single().shape)
             assertEquals(listOf("Alex"), db.backupDao().persons().map { it.name })
             assertEquals(1, db.backupDao().categories().size)
             assertTrue(db.recurringDao().observeActive().first().isEmpty())

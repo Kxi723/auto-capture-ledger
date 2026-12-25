@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -50,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +65,7 @@ import com.itskxi.money.R
 import com.itskxi.money.domain.ACCOUNT_NAME_MAX
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountProblem
+import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.SGD
@@ -76,7 +74,6 @@ import com.itskxi.money.domain.problems
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.CardSkin
 import com.itskxi.money.ui.theme.MoneyRadius
-import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 
 private val SwatchWidth = 48.dp
@@ -187,6 +184,7 @@ fun AccountEditorContent(
     var currency by remember(existing?.id) { mutableStateOf(existing?.currency ?: MYR) }
     var pickedCoverUri by remember(existing?.id) { mutableStateOf<Uri?>(null) }
     var openingText by remember(existing?.id) { mutableStateOf("") }
+    var shape by remember(existing?.id) { mutableStateOf(existing?.shape ?: AccountShape.CARD) }
     var includeInTotal by remember(existing?.id) { mutableStateOf(existing?.includeInTotal ?: true) }
     var showArchiveConfirm by remember(existing?.id) { mutableStateOf(false) }
 
@@ -208,6 +206,7 @@ fun AccountEditorContent(
         last4 = null,
         includeInTotal = includeInTotal,
         currency = existing?.currency ?: currency,
+        shape = shape,
     )
     val draftProblems = draft.problems()
     val openingSen: Long? = when {
@@ -253,7 +252,7 @@ fun AccountEditorContent(
                 compact = true,
                 modifier = Modifier
                     .fillMaxWidth(PreviewCardWidthFraction)
-                    .aspectRatio(MoneySize.CARD_ASPECT_RATIO),
+                    .aspectRatio(shape.aspectRatio),
             )
         }
 
@@ -278,8 +277,12 @@ fun AccountEditorContent(
         )
 
         if (!isEdit) {
-            AccountCurrencyToggle(
-                selectedCurrency = currency,
+            SegmentToggle(
+                options = listOf(
+                    MYR to stringResource(R.string.accounts_editor_currency_myr),
+                    SGD to stringResource(R.string.accounts_editor_currency_sgd),
+                ),
+                selected = currency,
                 onSelect = { currency = it },
             )
         }
@@ -303,6 +306,18 @@ fun AccountEditorContent(
                     }
                 }
             }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditorSectionLabel(stringResource(R.string.accounts_editor_shape_label))
+            SegmentToggle(
+                options = listOf(
+                    AccountShape.CARD to stringResource(R.string.accounts_editor_shape_card),
+                    AccountShape.NOTE to stringResource(R.string.accounts_editor_shape_note),
+                ),
+                selected = shape,
+                onSelect = { shape = it },
+            )
         }
 
         if (!isEdit) {
@@ -450,24 +465,11 @@ fun AccountEditorContent(
     }
 }
 
-/**
- * Two-segment toggle for picking a new account's currency (MYR or SGD), matching the segmented
- * controls used in the app's bottom-sheet forms.
- *
- * @param selectedCurrency currently selected currency code ("MYR" or "SGD").
- * @param onSelect called with the tapped currency code.
- */
+/** Segmented control of the form: one of [options], each a value and its label. */
 @Composable
-private fun AccountCurrencyToggle(
-    selectedCurrency: String,
-    onSelect: (String) -> Unit,
-) {
+private fun <T> SegmentToggle(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val colors = MoneyTheme.colors
     val containerShape = RoundedCornerShape(MoneyRadius.Tile)
-    val options = listOf(
-        MYR to stringResource(R.string.accounts_editor_currency_myr),
-        SGD to stringResource(R.string.accounts_editor_currency_sgd),
-    )
 
     Row(
         modifier = Modifier
@@ -477,8 +479,8 @@ private fun AccountCurrencyToggle(
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        options.forEach { (code, label) ->
-            val active = code == selectedCurrency
+        options.forEach { (value, label) ->
+            val active = value == selected
             val pillShape = RoundedCornerShape(10.dp)
             Box(
                 modifier = Modifier
@@ -498,8 +500,8 @@ private fun AccountCurrencyToggle(
                     )
                     .clip(pillShape)
                     .background(if (active) colors.bgSurface else colors.bgSubtle)
-                    .semantics { selected = active }
-                    .clickable(role = Role.Tab) { onSelect(code) }
+                    .semantics { this.selected = active }
+                    .clickable(role = Role.Tab) { onSelect(value) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {

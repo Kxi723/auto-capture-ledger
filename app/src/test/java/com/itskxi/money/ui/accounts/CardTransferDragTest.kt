@@ -1,5 +1,6 @@
 package com.itskxi.money.ui.accounts
 
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
@@ -8,19 +9,22 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.ui.theme.CardSkin
 import com.itskxi.money.ui.theme.MoneyTheme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w384dp-h832dp-xxhdpi")
@@ -46,16 +51,15 @@ class CardTransferDragTest {
         currency = "MYR", includeInTotal = true, balanceSen = 12_345, monthInSen = 0, monthOutSen = 0,
     )
 
-    private fun show(layout: AccountsLayout) {
+    private fun show(more: List<String> = emptyList()) {
         compose.setContent {
             MoneyTheme {
                 AccountsScreen(
                     state = AccountsUiState(
                         loading = false,
-                        cards = listOf("a" to "Savings", "b" to "Wallet", "c" to "Cash", "d" to "Travel", "e" to "Spare").map { (id, name) -> card(id, name) },
+                        cards = listOf("a" to "Savings", "b" to "Wallet", "c" to "Cash", "d" to "Travel", "e" to "Spare").plus(more.map { it to it }).map { (id, name) -> card(id, name) },
                     ),
                     actions = AccountsActions(onOpenAccount = { opened += it }, onTransfer = { from, to -> transfers += from to to }),
-                    layout = layout,
                 )
             }
         }
@@ -82,91 +86,30 @@ class CardTransferDragTest {
     private fun text(name: String) = compose.onNode(hasText(name) and hasClickAction(), useUnmergedTree = false)
 
     @Test
-    fun wheelDropsOnTheNextCard() {
-        show(AccountsLayout.Wheel)
-        val next = cardMiddle("Wallet")
-        dropOn(cardMiddle("Savings").center, Offset(next.center.x, next.bottom - 30), "accounts-wheel-drag")
-        assertEquals(listOf("a" to "b"), transfers)
-        assertEquals(emptyList<String>(), opened)
-    }
-
-    @Test
     fun fanDropsOnAStrip() {
-        show(AccountsLayout.Fan)
+        show()
         dropOn(cardMiddle("Savings").center, edge("Travel"), "accounts-fan-drag")
         assertEquals(listOf("a" to "d"), transfers)
     }
 
     @Test
     fun droppingOnItselfDoesNothing() {
-        show(AccountsLayout.Wheel)
+        show()
         val at = cardMiddle("Savings").center
-        dropOn(at, at + Offset(20f, 20f), "accounts-wheel-drag-self")
+        dropOn(at, at + Offset(20f, 20f), "accounts-fan-drag-self")
         assertEquals(emptyList<Pair<String, String>>(), transfers)
         assertEquals(emptyList<String>(), opened)
     }
 
     @Test
-    fun holdingAtTheEdgeReachesCardsFurtherDown() {
-        show(AccountsLayout.Wheel)
-        val from = cardMiddle("Savings").center
-        val area = compose.onNodeWithTag(CARD_DECK_TEST_TAG).fetchSemanticsNode().boundsInRoot
-        compose.mainClock.autoAdvance = false
-        compose.onRoot().performTouchInput { down(from); advanceEventTime(700); move() }
-        compose.mainClock.advanceTimeByFrame()
-        compose.onRoot().performTouchInput { moveTo(Offset(from.x, area.bottom - 20)) }
-        repeat(4) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
-        compose.mainClock.advanceTimeBy(4_000)
-        compose.waitForIdle()
-        compose.onRoot().performTouchInput { moveTo(area.center) }
-        repeat(60) { compose.mainClock.advanceTimeByFrame() }
-        compose.waitForIdle()
-        compose.onRoot().performTouchInput { up() }
-        compose.mainClock.advanceTimeBy(500)
-        assertEquals(listOf("a" to "e"), transfers)
-    }
-
-    @Test
-    fun wheelTurnsByTapAndBySwipe() {
-        show(AccountsLayout.Wheel)
-        compose.onRoot().performTouchInput { click(cardMiddle("Savings").center) }
-        assertEquals(listOf("a"), opened)
-        val next = cardMiddle("Wallet")
-        compose.onRoot().performTouchInput { click(Offset(next.center.x, next.bottom - 30)) }
-        compose.waitForIdle()
-        assertEquals(listOf("a"), opened)
-        compose.onNodeWithTag(CARD_DECK_TEST_TAG).performTouchInput { click(center) }
-        assertEquals(listOf("a", "b"), opened)
-        compose.onNodeWithTag(CARD_DECK_TEST_TAG).performTouchInput { swipe(center, center - Offset(0f, 130.dp.toPx()), 600) }
-        compose.waitForIdle()
-        compose.onNodeWithTag(CARD_DECK_TEST_TAG).performTouchInput { click(center) }
-        assertEquals("c", opened.last())
-        assertEquals(emptyList<Pair<String, String>>(), transfers)
-    }
-
-    @Test
-    fun fanOpensTheLedgerFromTheTextAtOnce() {
-        show(AccountsLayout.Fan)
-        text("Cash").performClick()
-        assertEquals(listOf("c"), opened)
-        val before = cardMiddle("Travel").top
-        compose.onRoot().performTouchInput { click(edge("Wallet")) }
-        compose.waitForIdle()
-        assertEquals(listOf("c"), opened)
-        assertEquals(before, cardMiddle("Travel").top, 1f)
-        compose.onRoot().performTouchInput { click(cardMiddle("Wallet").center) }
-        assertEquals(listOf("c", "b"), opened)
-    }
-
-    @Test
     fun slidingDoesNotComposeTheCardsAgain() {
         // What made the first wheel stutter.
-        show(AccountsLayout.Wheel)
+        show()
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         val spinning = compose.onNodeWithTag(CARD_DECK_TEST_TAG)
-        spinning.performTouchInput { down(center); moveBy(Offset(0f, -40f)) }
-        compose.mainClock.advanceTimeBy(100)
+        spinning.performTouchInput { down(center); moveBy(Offset(0f, -70f)) }
+        compose.mainClock.advanceTimeBy(600)
         val before = compositions
         repeat(10) {
             // Less than what brings the next card to the front.
@@ -179,23 +122,84 @@ class CardTransferDragTest {
     }
 
     @Test
-    fun theEndlessWheelGoesTheShortWayRound() {
-        val spin = CardSpin(0f, 9, CoroutineScope(Dispatchers.Unconfined)).apply { endless = true }
-        assertEquals(-1f, spin.distance(8), 0.001f)
-        assertEquals(4f, spin.distance(4), 0.001f)
-        spin.drag(-1f)
-        assertEquals(8, spin.front)
-        assertEquals(0f, spin.distance(8), 0.001f)
-        val ends = CardSpin(0f, 4, CoroutineScope(Dispatchers.Unconfined))
-        repeat(50) { ends.drag(-1f) }
-        assertTrue("${ends.position}", ends.position > -4f)
+    fun aClosedCardAndItsTextOnlyOpenTheCard() {
+        show()
+        text("Cash").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), opened)
+        text("Cash").performClick()
+        assertEquals(listOf("c"), opened)
+        compose.onRoot().performTouchInput { click(edge("Wallet")) }
+        compose.waitForIdle()
+        assertEquals(listOf("c"), opened)
+        compose.onRoot().performTouchInput { click(cardMiddle("Wallet").center) }
+        assertEquals(listOf("c", "b"), opened)
     }
 
     @Test
-    fun theFanShowsAStripOfEveryCard() {
-        val tops = (0..3).map { fanTop(it, 1f, strip = 50f, opensBy = 100f) }
-        assertEquals(listOf(0f, 50f, 200f, 250f), tops)
-        val between = (0..3).map { fanTop(it, 1.5f, strip = 50f, opensBy = 100f) }
-        assertEquals(listOf(0f, 50f, 150f, 250f), between)
+    fun aFarCardOpensInTheSameTimeAndTheOnesBetweenStayClosed() {
+        val frames = BroadcastFrameClock()
+        val clock = TestScope(frames)
+        val spin = CardSpin(0f, 9, clock)
+        spin.bring(8)
+        assertEquals(8, spin.front)
+        fun frameAt(millis: Long) {
+            clock.runCurrent()
+            frames.sendFrame(millis * 1_000_000)
+            clock.runCurrent()
+        }
+        frameAt(0)
+        frameAt(CardSpin.JUMP_MILLIS / 2L)
+        assertTrue(spin.openness(0) in 0.05f..0.95f && spin.openness(8) in 0.05f..0.95f)
+        for (i in 1..7) assertEquals(0f, spin.openness(i), 0.001f)
+        frameAt(CardSpin.JUMP_MILLIS + 1L)
+        assertEquals(1f, spin.openness(8), 0.001f)
+        assertEquals(8f, spin.position, 0.001f)
+        assertFalse(spin.jumping)
+    }
+
+    @Test
+    fun theSettingsButtonWaitsUntilTheCardsRest() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Edit account").assertExists()
+        compose.mainClock.autoAdvance = false
+        val area = compose.onNodeWithTag(CARD_DECK_TEST_TAG)
+        area.performTouchInput { down(center) }
+        repeat(20) {
+            area.performTouchInput { moveBy(Offset(0f, -12.dp.toPx())) }
+            compose.mainClock.advanceTimeByFrame()
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        // Held still by the finger, which is no rest yet.
+        compose.onNodeWithContentDescription("Edit account").assertDoesNotExist()
+        area.performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Edit account").assertExists()
+    }
+
+    @Test
+    fun thePageMovesAlongToTheLastCard() {
+        show(more = listOf("Joint", "Fixed", "Bonus", "Final"))
+        val page = compose.onNodeWithTag(CARD_DECK_TEST_TAG).fetchSemanticsNode().boundsInRoot
+        val total = compose.onNodeWithText("Total assets")
+        assertEquals(page.bottom, cardMiddle("Fixed").bottom, 1f)
+        text("Fixed").performClick()
+        compose.waitForIdle()
+        text("Final").performClick()
+        compose.waitForIdle()
+        assertTrue("${cardMiddle("Final")} in $page", cardMiddle("Final").bottom < page.bottom - 30 && cardMiddle("Final").height > 300)
+        assertTrue(total.fetchSemanticsNode().positionInRoot.y < 0)
+    }
+
+    @Test
+    fun coveredCardsShowSixtyPercent() {
+        val fan = FanLayout(listOf(100f, 50f, 100f, 100f), gap = 10f)
+        fun tops(vararg open: Float) = (0..3).map { fan.top(it) { i -> open[i] }.roundToInt().toFloat() }
+        assertEquals(listOf(0f, 60f, 90f, 150f), tops(0f, 0f, 0f, 1f))
+        assertEquals(listOf(0f, 110f, 140f, 200f), tops(1f, 0f, 0f, 0f))
+        assertEquals(listOf(0f, 60f, 120f, 180f), tops(0f, 1f, 0f, 0f))
+        assertEquals(250f, fan.height, 0.01f)
     }
 }

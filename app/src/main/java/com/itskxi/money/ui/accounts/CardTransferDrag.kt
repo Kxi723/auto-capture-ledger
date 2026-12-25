@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.itskxi.money.ui.theme.MoneyRadius
-import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 
 /**
@@ -120,7 +119,7 @@ internal fun SpinWhileDragging(drag: CardTransferDrag, spin: CardSpin, height: F
                 val now = withFrameNanos { it }
                 val next = spin.position + direction * CARDS_PER_SECOND * (now - last) / 1e9f
                 last = now
-                if (!spin.endless && (next < 0f || next > spin.count - 1)) break
+                if (next < 0f || next > spin.count - 1) break
                 spin.drag(next - spin.position)
             }
         } finally {
@@ -163,7 +162,7 @@ internal fun DraggedCard(drag: CardTransferDrag, cards: List<AccountCardUi>, car
         card = card,
         modifier = Modifier
             .width(cardWidth)
-            .aspectRatio(MoneySize.CARD_ASPECT_RATIO)
+            .aspectRatio(card.shape.aspectRatio)
             .graphicsLayer {
                 val scale = DRAGGED_WIDTH_DP.dp.toPx() / size.width
                 scaleX = scale

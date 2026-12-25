@@ -11,6 +11,7 @@ import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.db.RecurringRuleEntity
 import com.itskxi.money.domain.RepeatUnit
 import com.itskxi.money.domain.AccountDraft
+import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.TransactionType
@@ -75,7 +76,7 @@ class BackupManagerTest {
     @Test
     fun roundTripRestoresEveryRowAndPhoto() = runTest {
         CategoryRepository(db, clock).seedDefaultsIfEmpty()
-        val wallet = accounts.create(AccountDraft("Wallet", AccountType.EWALLET, "bank"), 10000)
+        val wallet = accounts.create(AccountDraft("Wallet", AccountType.EWALLET, "bank", shape = AccountShape.NOTE), 10000)
         val bank = accounts.create(AccountDraft("Bank", AccountType.BANK, "bank"), 50000)
         val photo = File(covers, "$bank-1.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
         accounts.setCover(bank, photo.absolutePath)

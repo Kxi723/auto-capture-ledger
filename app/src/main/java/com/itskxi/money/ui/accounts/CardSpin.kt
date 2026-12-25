@@ -1,7 +1,9 @@
 package com.itskxi.money.ui.accounts
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -10,75 +12,111 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * Which card is in front while the owner slides through them. [position] counts cards: 2.5 is half way
+ * Which card is open while the owner slides through them. [position] counts cards: 2.5 is half way
  * between the third and the fourth.
  *
- * Only layout and drawing may read [position]. Reading it in a composable would compose the cards again on
- * every frame, which is what made the first card wheel stutter.
+ * Only layout and drawing may read [position] and [openness]. Reading them in a composable would compose the
+ * cards again on every frame, which is what made the first card wheel stutter.
  */
 internal class CardSpin(start: Float, count: Int, private val scope: CoroutineScope) {
     private var raw by mutableFloatStateOf(start)
     private var motion: Job? = null
 
-    var count by mutableIntStateOf(count)
+    /** A tap opens its card straight away, without opening the ones between. */
+    private class Jump(val from: FloatArray, val to: Int)
 
-    /** Few cards have an end; more go round for ever. */
-    var endless = false
+    private var jump by mutableStateOf<Jump?>(null)
+    private var jumped by mutableFloatStateOf(0f)
+
+    var count by mutableIntStateOf(count)
 
     val position: Float get() = raw
 
-    /** Index of the card in front. Changes only when another card takes over. */
-    val front: Int by derivedStateOf { if (this.count == 0) 0 else Math.floorMod(raw.roundToInt(), this.count) }
+    /** Index of the open card. Changes only when another one takes over. */
+    val front: Int by derivedStateOf { jump?.to ?: raw.roundToInt().coerceIn(0, (this.count - 1).coerceAtLeast(0)) }
 
+    /** True while the cards move by themselves. */
     var moving by mutableStateOf(false)
         private set
 
-    /** How far card [index] is behind the front, in cards: negative above, positive below. */
-    fun distance(index: Int, from: Float = raw): Float {
-        val straight = index - from
-        return if (endless) straight - count * floor(straight / count + 0.5f) else straight
+    /** True once the cards have come to rest; false as soon as they are touched. */
+    var resting by mutableStateOf(true)
+        private set
+
+    val jumping: Boolean get() = jump != null
+
+    /** How far card [index] is open, from 0 to 1. */
+    fun openness(index: Int): Float {
+        val now = jump ?: return (1f - abs(index - raw)).coerceIn(0f, 1f)
+        val before = now.from.getOrElse(index) { 0f }
+        return before + ((if (index == now.to) 1f else 0f) - before) * jumped
     }
 
     /** Follows the finger by [cards]; past the ends it follows less and less. */
     fun drag(cards: Float) {
+        if (jumping) return
         motion?.cancel()
-        val beyond = if (endless) 0f else maxOf(-raw, raw - (count - 1), 0f)
+        resting = false
+        val beyond = maxOf(-raw, raw - (count - 1), 0f)
         raw += if (beyond > 0f) cards * 0.35f / (1f + beyond * 3f) else cards
     }
 
-    /** Lets go at [velocity] cards a second: glides on and stops with one card in front. */
+    /** Lets go at [velocity] cards a second: glides on and stops with one card open. */
     fun release(velocity: Float) {
+        if (jumping) return
         val glide = (velocity * GLIDE_SECONDS).coerceIn(-MAX_GLIDE, MAX_GLIDE)
-        settle((raw + glide).roundToInt(), velocity.coerceIn(-MAX_SPEED, MAX_SPEED))
+        val end = (raw + glide).roundToInt().coerceIn(0, (count - 1).coerceAtLeast(0)).toFloat()
+        // A long glide is softer than a short step.
+        val stiffness = if (abs(end - raw) > 1.5f) 110f else 210f
+        move {
+            animate(raw, end, velocity.coerceIn(-MAX_SPEED, MAX_SPEED), spring(0.86f, stiffness, visibilityThreshold = 0.0008f)) { value, _ -> raw = value }
+        }
     }
 
-    /** Brings card [index] to the front, the shorter way round. */
-    fun bring(index: Int) = settle((raw + distance(index)).roundToInt(), 0f)
-
-    private fun settle(target: Int, velocity: Float) {
-        val end = (if (endless) target else target.coerceIn(0, (count - 1).coerceAtLeast(0))).toFloat()
-        motion?.cancel()
-        motion = scope.launch {
-            moving = true
+    /** Opens card [index]. It takes the same short time however far away the card is. */
+    fun bring(index: Int) {
+        val from = raw
+        val next = Jump(FloatArray(count, ::openness), index)
+        jumped = 0f
+        jump = next
+        move {
             try {
-                // A long glide is softer than a short step.
-                val stiffness = if (abs(end - raw) > 1.5f) 110f else 210f
-                animate(raw, end, velocity, spring(dampingRatio = 0.86f, stiffness = stiffness, visibilityThreshold = 0.0008f)) { value, _ -> raw = value }
+                animate(0f, 1f, animationSpec = tween(JUMP_MILLIS, easing = FastOutSlowInEasing)) { value, _ ->
+                    jumped = value
+                    raw = from + (index - from) * value
+                }
             } finally {
-                moving = false
+                if (jump === next) {
+                    raw = index.toFloat()
+                    jump = null
+                }
             }
         }
     }
 
-    private companion object {
-        const val GLIDE_SECONDS = 0.16f
-        const val MAX_GLIDE = 5f
-        const val MAX_SPEED = 22f
+    private fun move(animation: suspend () -> Unit) {
+        motion?.cancel()
+        resting = false
+        moving = true
+        motion = scope.launch {
+            animation()
+            moving = false
+            delay(REST_MILLIS)
+            resting = true
+        }
+    }
+
+    companion object {
+        const val JUMP_MILLIS = 320
+        private const val REST_MILLIS = 150L
+        private const val GLIDE_SECONDS = 0.16f
+        private const val MAX_GLIDE = 5f
+        private const val MAX_SPEED = 22f
     }
 }

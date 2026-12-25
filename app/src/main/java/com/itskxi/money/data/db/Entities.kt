@@ -1,9 +1,11 @@
 package com.itskxi.money.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.EntrySource
@@ -40,6 +42,8 @@ data class AccountEntity(
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime,
     val deletedAt: LocalDateTime? = null,
+    /** Proportions of its picture. Added in version 4. */
+    @ColumnInfo(defaultValue = "CARD") val shape: AccountShape = AccountShape.CARD,
 )
 
 /** A two-level category; [parentId] is null for top-level ones. */

@@ -489,6 +489,16 @@ object MoneyIcons {
         )
     }
 
+    val Sort: ImageVector by lazy {
+        strokeIcon(
+            "sort",
+            "M7 20V4",
+            "M3 8l4-4 4 4",
+            "M17 4v16",
+            "M13 16l4 4 4-4",
+        )
+    }
+
     val Settings: ImageVector by lazy {
         strokeIcon(
             "settings",
@@ -554,12 +564,13 @@ object MoneyIcons {
         "navUser" -> NavUser
         "eye" -> Eye
         "eyeOff" -> EyeOff
+        "sort" -> Sort
         "settings" -> Settings
         else -> Other
     }
 
     /** Every key this object knows, in prototype order. */
-    val keys: List<String> = listOf("food", "transport", "home", "bills", "shopping", "entertainment", "dating", "social", "health", "edu", "finance", "other", "salary", "family", "interest", "cashback", "angpau", "transfer", "bell", "receipt", "mic", "link", "camera", "sparkles", "image", "tag", "repeat", "download", "cloud", "lock", "card", "wallet", "bank", "cash", "train", "gem", "globe", "clock", "check", "x", "edit", "play", "pause", "calendar", "info", "plus", "backspace", "chevronUp", "chevronDown", "chevronLeft", "navLedger", "navStats", "navUser", "eye", "eyeOff", "settings")
+    val keys: List<String> = listOf("food", "transport", "home", "bills", "shopping", "entertainment", "dating", "social", "health", "edu", "finance", "other", "salary", "family", "interest", "cashback", "angpau", "transfer", "bell", "receipt", "mic", "link", "camera", "sparkles", "image", "tag", "repeat", "download", "cloud", "lock", "card", "wallet", "bank", "cash", "train", "gem", "globe", "clock", "check", "x", "edit", "play", "pause", "calendar", "info", "plus", "backspace", "chevronUp", "chevronDown", "chevronLeft", "navLedger", "navStats", "navUser", "eye", "eyeOff", "sort", "settings")
 }
 
 private fun strokeIcon(name: String, vararg paths: String): ImageVector =

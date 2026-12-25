@@ -1,5 +1,9 @@
 package com.itskxi.money.ui.accounts
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,13 +15,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -34,7 +38,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -45,6 +48,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -54,7 +58,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -64,17 +67,14 @@ import com.itskxi.money.R
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
-import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 import kotlinx.coroutines.flow.drop
-import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.sign
 
 /** Test tag on the area the cards slide in, used by UI and screenshot tests. */
 internal const val CARD_DECK_TEST_TAG = "accounts_cards"
 
-/** What the two ways to show the cards need. */
+/** What the page of the cards asks for. */
 internal data class DeckCallbacks(
     val onOpenAccount: (String) -> Unit,
     val onSettings: (AccountCardUi) -> Unit,
@@ -82,13 +82,12 @@ internal data class DeckCallbacks(
 )
 
 @Composable
-private fun rememberCardSpin(cards: List<AccountCardUi>, endless: Boolean): CardSpin {
+private fun rememberCardSpin(cards: List<AccountCardUi>): CardSpin {
     val scope = rememberCoroutineScope()
     var saved by rememberSaveable { mutableIntStateOf(0) }
     val spin = remember { CardSpin(saved.coerceIn(0, cards.lastIndex).toFloat(), cards.size, scope) }
-    spin.endless = endless
     SideEffect { spin.count = cards.size }
-    LaunchedEffect(cards.size) { if (!endless && spin.position > cards.lastIndex) spin.bring(cards.lastIndex) }
+    LaunchedEffect(cards.size) { if (spin.position > cards.lastIndex) spin.bring(cards.lastIndex) }
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(spin) {
         snapshotFlow { spin.front }.drop(1).collect {
@@ -104,148 +103,75 @@ private fun rememberCardSpin(cards: List<AccountCardUi>, endless: Boolean): Card
 private fun Modifier.slides(spin: CardSpin, step: Float): Modifier = draggable(
     state = rememberDraggableState { spin.drag(-it / step) },
     orientation = Orientation.Vertical,
-    startDragImmediately = spin.moving,
+    startDragImmediately = spin.moving && !spin.jumping,
     onDragStopped = { spin.release(-it / step) },
 )
 
-/**
- * Places the card without composing or measuring it again while the cards slide.
- *
- * @param order cards with a higher one lie on top.
- */
-private fun Modifier.slidingLayer(order: () -> Float, block: GraphicsLayerScope.() -> Unit): Modifier = layout { measurable, constraints ->
+/** Draws the content at its place without composing or measuring it again while the cards slide. */
+private fun Modifier.slidingLayer(block: GraphicsLayerScope.() -> Unit): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    layout(placeable.width, placeable.height) { placeable.placeWithLayer(0, 0, zIndex = order(), layerBlock = block) }
+    layout(placeable.width, placeable.height) { placeable.placeWithLayer(0, 0, layerBlock = block) }
 }
 
 /**
- * The accounts on a wheel that turns up and down. One card is in front, whole; its name, balance and
- * settings are under the wheel, so nothing is written over a card. Tapping the front card opens its ledger,
- * tapping another brings it to the front.
+ * Where the cards of the fan lie, in pixels.
+ *
+ * @param heights of the whole cards, which differ: a banknote is slimmer than a card.
+ * @param gap air under the open card.
  */
-@Composable
-internal fun AccountWheel(cards: List<AccountCardUi>, hideAmounts: Boolean, callbacks: DeckCallbacks, modifier: Modifier = Modifier) {
-    val spin = rememberCardSpin(cards, endless = cards.size >= WHEEL_ENDLESS_FROM)
-    val drag = remember { CardTransferDrag() }
-    val front by remember(spin) { derivedStateOf { spin.front } }
-    Column(modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            val density = LocalDensity.current
-            // As large as fits with two cards behind it on both sides.
-            val cardWidth = min(maxWidth - 72.dp, (maxHeight - 24.dp) / WHEEL_CARDS_HIGH * MoneySize.CARD_ASPECT_RATIO)
-            val height = with(density) { maxHeight.toPx() }
-            val cardHeight = with(density) { cardWidth.toPx() } / MoneySize.CARD_ASPECT_RATIO
-            val cardWidthPx = cardHeight * MoneySize.CARD_ASPECT_RATIO
-            val left = with(density) { (maxWidth.toPx() - cardWidthPx) / 2 }
-            val list by rememberUpdatedState(cards)
-            drag.cardAt = { at ->
-                list.indices.filter { abs(spin.distance(it)) < WHEEL_HIDDEN }.sortedBy { abs(spin.distance(it)) }.firstOrNull { i ->
-                    val d = spin.distance(i)
-                    val scale = wheelScale(d)
-                    abs(at.y - height / 2 - wheelOffset(d) * cardHeight) < cardHeight * scale / 2 && abs(at.x - left - cardWidthPx / 2) < cardWidthPx * scale / 2
-                }?.let { list[it].id }
-            }
-            SpinWhileDragging(drag, spin, height)
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .testTag(CARD_DECK_TEST_TAG)
-                    .slides(spin, step = cardHeight * WHEEL_STEP)
-                    .cardTransferArea(drag, enabled = cards.size > 1, onTransfer = callbacks.onTransfer),
-                contentAlignment = Alignment.Center,
-            ) {
-                cards.forEachIndexed { index, card ->
-                    key(card.id) {
-                        PlainCard(
-                            card = card,
-                            balance = formatMoney(card.balanceSen, card.currency, hide = hideAmounts),
-                            opens = index == front,
-                            onClick = { if (index == spin.front) callbacks.onOpenAccount(card.id) else spin.bring(index) },
-                            modifier = Modifier
-                                .slidingLayer(order = { -abs(spin.distance(index, spin.position)) }) {
-                                    val d = spin.distance(index)
-                                    val scale = wheelScale(d)
-                                    translationY = wheelOffset(d) * cardHeight
-                                    scaleX = scale
-                                    scaleY = scale
-                                    // Leans back like the rim of a wheel.
-                                    rotationX = (-d * WHEEL_LEAN).coerceIn(-WHEEL_LEAN * 2, WHEEL_LEAN * 2)
-                                    cameraDistance = 14f * density.density
-                                    alpha = ((WHEEL_HIDDEN - abs(d)) / 0.5f).coerceIn(0f, 1f)
-                                }
-                                .size(cardWidth, cardWidth / MoneySize.CARD_ASPECT_RATIO)
-                                .cardTransferLook(drag, card.id),
-                        )
-                    }
-                }
-            }
-            Box(Modifier.fillMaxSize()) { DraggedCard(drag, cards, cardWidth) }
-        }
-        cards.getOrNull(front)?.let { card ->
-            Row(
-                Modifier.fillMaxWidth().padding(start = 72.dp, end = 24.dp, top = 4.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(card.name, fontSize = 14.sp, lineHeight = 18.sp, color = MoneyTheme.colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        formatMoney(card.balanceSen, card.currency, hide = hideAmounts),
-                        style = MoneyTheme.type.cardBalance.copy(fontSize = 28.sp),
-                        color = MoneyTheme.colors.inkPrimary,
-                        maxLines = 1,
-                    )
-                }
-                SettingsButton { callbacks.onSettings(card) }
-            }
-        }
+internal class FanLayout(private val heights: List<Float>, private val gap: Float) {
+    private val strips = heights.map { it * SHOWN }
+
+    /** Height with the last card open, which is when the end of the page shows. */
+    val height: Float = if (heights.isEmpty()) 0f else strips.dropLast(1).sum() + heights.last()
+
+    fun strip(index: Int): Float = strips[index]
+
+    /** Top of card [index]: the cards before it show a strip, and an open one all of itself. */
+    fun top(index: Int, openness: (Int) -> Float): Float {
+        var top = 0f
+        for (i in 0 until index) top += strips[i] + (heights[i] + gap - strips[i]) * openness(i)
+        return top
+    }
+
+    companion object {
+        /** The part of a covered card that shows; the next one lies on the rest (the owner's choice, 2026-12-26). */
+        const val SHOWN = 0.6f
     }
 }
 
-private const val WHEEL_ENDLESS_FROM = 6
-
-/** Height of the wheel in cards, from the top of the second card above to the bottom of the second below. */
-private const val WHEEL_CARDS_HIGH = 2.55f
-
-/** Finger travel for one card, in card heights. */
-private const val WHEEL_STEP = 0.62f
-private const val WHEEL_HIDDEN = 2.9f
-private const val WHEEL_LEAN = 9f
-
-/** Middle of a card [d] cards away, in card heights from the middle of the wheel. */
-internal fun wheelOffset(d: Float): Float {
-    val far = abs(d)
-    return sign(d) * if (far <= 1f) far * 0.56f else 0.56f + (far - 1f) * 0.33f
-}
-
-internal fun wheelScale(d: Float): Float = max(0.6f, 1f - 0.1f * abs(d))
-
 /**
- * The accounts as cards fanned out on the left, with name and balance of each beside it. Sliding opens one
- * card after the other. Tapping the text opens the ledger at once; tapping a covered card opens the card
- * first.
+ * The page of the accounts: cards fanned out on the left, with name and balance of each beside it. Sliding
+ * opens one card after the other, and the page with its [header] moves along when there are more cards than fit.
+ * Tapping a closed card or its text opens the card; tapping the open one opens its ledger.
  */
 @Composable
-internal fun AccountFan(cards: List<AccountCardUi>, hideAmounts: Boolean, callbacks: DeckCallbacks, modifier: Modifier = Modifier) {
-    val spin = rememberCardSpin(cards, endless = false)
+internal fun AccountFan(
+    cards: List<AccountCardUi>,
+    hideAmounts: Boolean,
+    callbacks: DeckCallbacks,
+    modifier: Modifier = Modifier,
+    header: @Composable () -> Unit = {},
+) {
+    val spin = rememberCardSpin(cards)
     val drag = remember { CardTransferDrag() }
     val front by remember(spin) { derivedStateOf { spin.front } }
     val colors = MoneyTheme.colors
+    var headerHeight by remember { mutableIntStateOf(0) }
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val density = LocalDensity.current
-        val cardWidth = maxWidth * 0.52f
-        val cardHeight = cardWidth / MoneySize.CARD_ASPECT_RATIO
-        val strip: Dp = if (cards.size < 2) FanStripMax else ((maxHeight - cardHeight - FanGap - 8.dp) / (cards.size - 1)).coerceIn(FanStripMin, FanStripMax)
-        val stripPx = with(density) { strip.toPx() }
-        val opensBy = with(density) { (cardHeight + FanGap).toPx() } - stripPx
-        val total = stripPx * cards.size + opensBy
-        val height = with(density) { maxHeight.toPx() }
-        // With more cards than fit, the fan moves up as the front goes down.
-        val hidden = max(0f, total - height)
-        fun top(index: Int): Float {
-            val last = (cards.size - 1).coerceAtLeast(1)
-            val at = spin.position.coerceIn(0f, last.toFloat())
-            return fanTop(index, spin.position, stripPx, opensBy) - hidden * at / last
+        val cardWidth = maxWidth * FAN_CARD_WIDTH
+        val fan = remember(cards.map { it.shape }, cardWidth, density) {
+            with(density) { FanLayout(cards.map { cardWidth.toPx() / it.shape.aspectRatio }, FanGap.toPx()) }
         }
+        val height = with(density) { maxHeight.toPx() }
+        val last = (cards.size - 1).coerceAtLeast(1)
+        // What does not fit on the screen.
+        val rest = max(0f, headerHeight + fan.height + with(density) { FanBottom.toPx() } - height)
+        val step = max(with(density) { FanStep.toPx() }, rest / last)
+        fun scrolled() = rest * (spin.position / last).coerceIn(0f, 1f)
+        fun top(index: Int) = headerHeight + fan.top(index, spin::openness) - scrolled()
+
         val list by rememberUpdatedState(cards)
         drag.cardAt = { at -> list.indices.lastOrNull { at.y >= top(it) }?.let { list[it].id } }
         SpinWhileDragging(drag, spin, height)
@@ -253,56 +179,65 @@ internal fun AccountFan(cards: List<AccountCardUi>, hideAmounts: Boolean, callba
             Modifier
                 .fillMaxSize()
                 .testTag(CARD_DECK_TEST_TAG)
-                .slides(spin, step = with(density) { FanStep.toPx() })
+                .slides(spin, step)
                 .cardTransferArea(drag, enabled = cards.size > 1, onTransfer = callbacks.onTransfer),
         ) {
+            Box(Modifier.slidingLayer { translationY = -scrolled() }.onSizeChanged { headerHeight = it.height }) { header() }
             cards.forEachIndexed { index, card ->
                 key(card.id) {
                     val open = index == front
                     val balance = formatMoney(card.balanceSen, card.currency, hide = hideAmounts)
+                    val onClick = { if (index == spin.front) callbacks.onOpenAccount(card.id) else spin.bring(index) }
                     PlainCard(
                         card = card,
                         balance = balance,
                         opens = open,
-                        onClick = { if (index == spin.front) callbacks.onOpenAccount(card.id) else spin.bring(index) },
+                        onClick = onClick,
                         modifier = Modifier
-                            .padding(start = 24.dp)
-                            .slidingLayer(order = { index.toFloat() }) {
-                                val near = (1f - abs(index - spin.position)).coerceIn(0f, 1f)
+                            .padding(start = FanInset)
+                            .slidingLayer {
                                 translationY = top(index)
-                                // The open card comes a little forward, the others lie back.
-                                val scale = 0.95f + 0.05f * near
+                                // The open card comes forward on both sides, the others lie back.
+                                val scale = FAN_CLOSED_SCALE + (1f - FAN_CLOSED_SCALE) * spin.openness(index)
                                 scaleX = scale
                                 scaleY = scale
-                                transformOrigin = TransformOrigin(0f, 0f)
+                                transformOrigin = TransformOrigin(0.5f, 0f)
                             }
-                            .size(cardWidth, cardHeight)
+                            .size(cardWidth, cardWidth / card.shape.aspectRatio)
                             .cardTransferLook(drag, card.id),
                     )
                     Column(
                         Modifier
-                            .padding(start = 24.dp + cardWidth + 8.dp, end = 12.dp)
-                            .slidingLayer(order = { index.toFloat() }) { translationY = top(index) }
+                            .padding(start = FanInset + cardWidth + 6.dp, end = 6.dp)
+                            .slidingLayer { translationY = top(index) }
                             .fillMaxWidth(),
                     ) {
                         Column(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(MoneyRadius.Tile))
-                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.accounts_open_ledger_action)) { callbacks.onOpenAccount(card.id) }
-                                .height(strip.coerceIn(FanStripMin, 56.dp))
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = stringResource(if (open) R.string.accounts_open_ledger_action else R.string.accounts_draw_action),
+                                    onClick = onClick,
+                                )
+                                .height(min(FanTextHeight, with(density) { fan.strip(index).toDp() }))
                                 .padding(horizontal = 8.dp),
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Text(card.name, fontSize = 12.sp, lineHeight = 15.sp, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(card.name, fontSize = 12.5.sp, lineHeight = 16.sp, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 balance,
-                                style = MoneyTheme.type.cardBalance.copy(fontSize = 17.sp, lineHeight = 21.sp),
+                                style = MoneyTheme.type.cardBalance.copy(fontSize = 17.sp, lineHeight = 22.sp),
+                                autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 17.sp, stepSize = 0.5.sp),
                                 color = if (open) colors.accentInk else colors.inkPrimary,
                                 maxLines = 1,
                             )
                         }
-                        if (open && !spin.moving) SettingsButton { callbacks.onSettings(card) }
+                        // Only once the cards rest: it would flash by on every card they pass.
+                        AnimatedVisibility(open && spin.resting, enter = fadeIn(tween(160)), exit = fadeOut(tween(60))) {
+                            SettingsButton { callbacks.onSettings(card) }
+                        }
                     }
                 }
             }
@@ -311,17 +246,18 @@ internal fun AccountFan(cards: List<AccountCardUi>, hideAmounts: Boolean, callba
     }
 }
 
-private val FanStripMin = 44.dp
-private val FanStripMax = 72.dp
+/** Width of a card as a part of the screen. */
+private const val FAN_CARD_WIDTH = 0.6f
+private const val FAN_CLOSED_SCALE = 0.92f
+private val FanInset = 14.dp
+private val FanTextHeight = 64.dp
 
-/** Air under the open card. */
+/** Air under the open card, and under the last one. */
 private val FanGap = 14.dp
+private val FanBottom = 24.dp
 
-/** Finger travel for one card. */
-private val FanStep = 64.dp
-
-/** Top of card [index] when [position] is open: every card shows a strip, and the open one [opensBy] more. */
-internal fun fanTop(index: Int, position: Float, strip: Float, opensBy: Float): Float = index * strip + opensBy * (index - position).coerceIn(0f, 1f)
+/** Finger travel for one card, unless the page has to move further. */
+private val FanStep = 60.dp
 
 @Composable
 private fun SettingsButton(onClick: () -> Unit) {
@@ -372,6 +308,15 @@ internal fun PlainCard(card: AccountCardUi, modifier: Modifier = Modifier, balan
         }
         // A thin light edge tells dark cards apart where they overlap.
         Box(Modifier.fillMaxSize().border(1.dp, colors.onAccent.copy(alpha = 0.16f), shape))
+    }
+}
+
+/** The face of a card alone, small, for lists. */
+@Composable
+internal fun CardPicture(card: AccountCardUi, modifier: Modifier = Modifier) {
+    val photo = rememberCoverBitmap(card.coverImagePath)
+    Box(modifier.clip(RoundedCornerShape(6.dp)).drawBehind { if (photo == null) drawRect(DefaultCardSkin.brush(size.width, size.height)) }) {
+        if (photo != null) Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 

@@ -33,6 +33,9 @@ interface AccountDao {
     @Query("UPDATE accounts SET archived = :archived, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
     suspend fun setArchived(id: String, archived: Boolean, now: LocalDateTime): Int
 
+    @Query("UPDATE accounts SET sortOrder = :sortOrder, updatedAt = :now WHERE id = :id")
+    suspend fun setSortOrder(id: String, sortOrder: Int, now: LocalDateTime)
+
     @Query("UPDATE accounts SET coverImagePath = :path, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
     suspend fun setCover(id: String, path: String?, now: LocalDateTime): Int
 }

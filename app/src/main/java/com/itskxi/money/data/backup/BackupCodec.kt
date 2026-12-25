@@ -6,6 +6,7 @@ import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.PersonEntity
 import com.itskxi.money.data.db.RecurringRuleEntity
 import com.itskxi.money.data.db.TransactionEntity
+import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.EntrySource
@@ -59,6 +60,7 @@ object BackupCodec {
         .put("id", a.id).put("name", a.name).put("type", a.type.name).put("currency", a.currency)
         .put("skinKey", a.skinKey).putOpt("coverImagePath", a.coverImagePath).putOpt("last4", a.last4)
         .put("sortOrder", a.sortOrder).put("archived", a.archived).put("includeInTotal", a.includeInTotal)
+        .put("shape", a.shape.name)
         .times(a.createdAt, a.updatedAt, a.deletedAt)
 
     private fun account(o: JSONObject) = AccountEntity(
@@ -75,6 +77,8 @@ object BackupCodec {
         createdAt = o.time("createdAt")!!,
         updatedAt = o.time("updatedAt")!!,
         deletedAt = o.time("deletedAt"),
+        // Not in backups made before accounts had a shape.
+        shape = AccountShape.of(o.optStringOrNull("shape")),
     )
 
     private fun category(c: CategoryEntity) = JSONObject()
