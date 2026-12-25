@@ -16,13 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -174,16 +170,12 @@ internal fun segmentDayRows(rows: List<LedgerRowUi>): List<LedgerSegment> {
  * @param segment pre-grouped block of one or more rows.
  * @param hideAmounts true when every amount should render as "****".
  * @param onRowClick called when the user taps a row to open its detail sheet.
- * @param onDelete called when the user swipes a row left to delete it.
- * @param onConfirm called when the user swipes a pending row right to confirm it.
  */
 @Composable
 internal fun LedgerSegmentItem(
     segment: LedgerSegment,
     hideAmounts: Boolean,
     onRowClick: (LedgerRowUi) -> Unit,
-    onDelete: (String) -> Unit,
-    onConfirm: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (segment) {
@@ -191,22 +183,18 @@ internal fun LedgerSegmentItem(
             group = segment,
             hideAmounts = hideAmounts,
             onRowClick = onRowClick,
-            onDelete = onDelete,
             modifier = modifier,
         )
         is LedgerSegment.Transfer -> TransferRowBlock(
             row = segment.row,
             hideAmounts = hideAmounts,
             onClick = { onRowClick(segment.row) },
-            onDelete = { onDelete(segment.row.id) },
             modifier = modifier,
         )
         is LedgerSegment.Pending -> PendingRowBlock(
             segment = segment,
             hideAmounts = hideAmounts,
             onClick = { onRowClick(segment.row) },
-            onDelete = { onDelete(segment.row.id) },
-            onConfirm = { onConfirm(segment.row.id) },
             modifier = modifier,
         )
     }
@@ -217,7 +205,6 @@ private fun AccountGroupBlock(
     group: LedgerSegment.AccountGroup,
     hideAmounts: Boolean,
     onRowClick: (LedgerRowUi) -> Unit,
-    onDelete: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
@@ -236,13 +223,11 @@ private fun AccountGroupBlock(
             Column(modifier = Modifier.fillMaxWidth()) {
                 group.rows.forEachIndexed { index, row ->
                     key(row.id) {
-                        SwipeableLedgerRow(
+                        LedgerRowForeground(
                             row = row,
                             isPending = false,
                             hideAmounts = hideAmounts,
                             onClick = { onRowClick(row) },
-                            onDelete = { onDelete(row.id) },
-                            onConfirm = {},
                         )
                         if (index < group.rows.lastIndex) {
                             HorizontalDivider(
@@ -264,7 +249,6 @@ private fun TransferRowBlock(
     row: LedgerRowUi,
     hideAmounts: Boolean,
     onClick: () -> Unit,
-    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
@@ -280,13 +264,11 @@ private fun TransferRowBlock(
                 toAccount = row.toAccount,
                 modifier = Modifier.matchParentSize(),
             )
-            SwipeableLedgerRow(
+            LedgerRowForeground(
                 row = row,
                 isPending = false,
                 hideAmounts = hideAmounts,
                 onClick = onClick,
-                onDelete = onDelete,
-                onConfirm = {},
             )
         }
         HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
@@ -298,8 +280,6 @@ private fun PendingRowBlock(
     segment: LedgerSegment.Pending,
     hideAmounts: Boolean,
     onClick: () -> Unit,
-    onDelete: () -> Unit,
-    onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
@@ -338,113 +318,14 @@ private fun PendingRowBlock(
                     modifier = Modifier.matchParentSize(),
                 )
             }
-            SwipeableLedgerRow(
+            LedgerRowForeground(
                 row = row,
                 isPending = true,
                 hideAmounts = hideAmounts,
                 onClick = onClick,
-                onDelete = onDelete,
-                onConfirm = onConfirm,
             )
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SwipeableLedgerRow(
-    row: LedgerRowUi,
-    isPending: Boolean,
-    hideAmounts: Boolean,
-    onClick: () -> Unit,
-    onDelete: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    val colors = MoneyTheme.colors
-    val currentOnDelete by rememberUpdatedState(onDelete)
-    val currentOnConfirm by rememberUpdatedState(onConfirm)
-    val dismissState = rememberSwipeToDismissBoxState()
-
-    LaunchedEffect(dismissState.currentValue) {
-        when (dismissState.currentValue) {
-            SwipeToDismissBoxValue.EndToStart -> {
-                currentOnDelete()
-                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
-            }
-            SwipeToDismissBoxValue.StartToEnd -> {
-                if (isPending) currentOnConfirm()
-                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
-            }
-            SwipeToDismissBoxValue.Settled -> Unit
-        }
-    }
-
-    val swipeDirection = dismissState.dismissDirection
-
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = isPending,
-        enableDismissFromEndToStart = true,
-        backgroundContent = {
-            when (swipeDirection) {
-                SwipeToDismissBoxValue.StartToEnd -> if (isPending) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(colors.pendingAccent)
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = MoneyIcons.Check,
-                            contentDescription = null,
-                            tint = colors.onAccent,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.ledger_swipe_confirm),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onAccent,
-                        )
-                    }
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(colors.swipeDelete)
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ledger_swipe_delete),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onAccent,
-                        )
-                    }
-                }
-                SwipeToDismissBoxValue.Settled -> Unit
-            }
-        },
-        content = {
-            val dragging = swipeDirection != SwipeToDismissBoxValue.Settled
-            val rowBackground = when {
-                dragging && isPending -> colors.pendingBg
-                dragging -> colors.bgSurface
-                else -> colors.bgSurface.copy(alpha = 0f)
-            }
-            LedgerRowForeground(
-                row = row,
-                isPending = isPending,
-                hideAmounts = hideAmounts,
-                onClick = onClick,
-                modifier = Modifier.background(rowBackground),
-            )
-        },
-    )
 }
 
 @Composable
@@ -824,8 +705,6 @@ private fun LedgerRowsPreview() {
                     segment = segment,
                     hideAmounts = false,
                     onRowClick = {},
-                    onDelete = {},
-                    onConfirm = {},
                 )
             }
         }

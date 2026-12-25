@@ -31,9 +31,11 @@ class FakeBox(var otherPhone: Boolean = false) : SecretBox {
 
 class FakeModel(var answer: () -> String) : AiModel {
     var asked = 0
-    override suspend fun ask(key: String, prompt: String, mimeType: String, bytes: ByteArray): String = answer().also { asked++ }
-    override suspend fun check(key: String) {
+    var used: String? = null
+    override suspend fun ask(key: String, model: String, prompt: String, mimeType: String, bytes: ByteArray): String = answer().also { asked++; used = model }
+    override suspend fun models(key: String): List<AiModelInfo> {
         answer()
+        return listOf(AiModelInfo("gemini-sample", "Sample"))
     }
 }
 
@@ -102,6 +104,7 @@ class AiReaderTest {
             { """{"entries":[]}""" } to AiResult.Nothing,
             { throw AiHttpException(429) } to AiResult.LimitReached,
             { throw AiHttpException(400) } to AiResult.Failed,
+            { throw AiHttpException(404) } to AiResult.ModelGone,
             { throw AiHttpException(503) } to AiResult.Failed,
             { throw AiHttpException(403, badKey = true) } to AiResult.KeyRefused,
             { throw IOException("no network") } to AiResult.Offline,
@@ -110,6 +113,42 @@ class AiReaderTest {
             model.answer = answer
             assertEquals(expected, read())
         }
+    }
+
+    @Test
+    fun usesTheChosenModelAndRemembersIt() = runTest {
+        assertNull(reader.models())
+        key.set(sample)
+        read()
+        assertEquals(AiKey.DEFAULT_MODEL, model.used)
+        val offered = reader.models()!!.single().id
+        key.setModel(offered)
+        read()
+        assertEquals(offered, model.used)
+        // Removing the key keeps the choice.
+        key.clear()
+        assertEquals(offered, AiKey(prefs, box).model.value)
+        key.set(sample)
+        model.answer = { throw IOException() }
+        assertNull(reader.models())
+    }
+
+    @Test
+    fun listsOnlyModelsThatSuit() {
+        fun row(id: String, methods: String = "\"generateContent\",\"countTokens\"") =
+            """{"name":"models/$id","displayName":"Name of $id","supportedGenerationMethods":[$methods]}"""
+        val ids = listOf(
+            "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-helium", "gemini-9-flash", "gemini-9-flash-image", "gemini-9-pro-preview",
+            "gemini-9-flash-001", "gemini-9-live", "gemini-embedding-2", "gemma-4", "gemini-flash-lite-latest",
+        )
+        val answer = """{"models":[${ids.joinToString(",") { row(it) }},${row("gemini-count-only", "\"countTokens\"")}]}"""
+        val models = GeminiClient.suitableModels(answer)
+        assertEquals(
+            listOf("gemini-3.5-flash-lite", "gemini-helium", "gemini-flash-lite-latest", "gemini-9-flash", "gemini-3.1-flash-lite"),
+            models.map { it.id },
+        )
+        assertEquals("Name of gemini-helium", models[1].name)
+        assertEquals(emptyList<AiModelInfo>(), GeminiClient.suitableModels("{}"))
     }
 
     @Test
@@ -123,7 +162,7 @@ class AiReaderTest {
     @Test
     fun googleUnderstandsTheRequest() = runTest {
         org.junit.Assume.assumeTrue(System.getenv("MM_ONLINE") == "1")
-        val error = runCatching { GeminiClient().ask("not-a-real-key-000000000000", "Hello", "audio/aac", byteArrayOf(1)) }.exceptionOrNull()
+        val error = runCatching { GeminiClient().ask("not-a-real-key-000000000000", AiKey.DEFAULT_MODEL, "Hello", "audio/aac", byteArrayOf(1)) }.exceptionOrNull()
         assertEquals(400 to true, (error as AiHttpException).let { it.code to it.badKey })
     }
 }

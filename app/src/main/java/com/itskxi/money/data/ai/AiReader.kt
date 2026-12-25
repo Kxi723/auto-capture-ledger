@@ -26,8 +26,11 @@ sealed interface AiResult {
     /** There is no key, or Google does not accept it. */
     data object KeyRefused : AiResult
 
-    /** The free uses are gone for now. */
+    /** This key has no uses of the model left for now, or none at all without paying. */
     data object LimitReached : AiResult
+
+    /** Google no longer offers the chosen model. */
+    data object ModelGone : AiResult
     data object Offline : AiResult
     data object Failed : AiResult
 }
@@ -47,7 +50,7 @@ class AiReader(
         val now = LocalDateTime.now(clock)
         val choices = choices()
         return guarded {
-            val entries = parseAiEntries(model.ask(secret, aiPrompt(input, choices, now), mimeType, bytes), choices, now)
+            val entries = parseAiEntries(model.ask(secret, key.model.value, aiPrompt(input, choices, now), mimeType, bytes), choices, now)
             if (entries.isEmpty()) AiResult.Nothing else AiResult.Entries(entries)
         }
     }
@@ -55,7 +58,7 @@ class AiReader(
     /** Tries [newKey] and keeps it unless Google refuses it. Without a network it is kept untried. */
     suspend fun setKey(newKey: String): AiResult {
         val result = guarded {
-            model.check(newKey)
+            model.models(newKey)
             AiResult.Nothing
         }
         if (result != AiResult.KeyRefused) key.set(newKey)
@@ -64,12 +67,25 @@ class AiReader(
 
     fun removeKey() = key.clear()
 
+    /** What Google offers this key right now, so new models appear without a new app; null when it cannot be asked. */
+    suspend fun models(): List<AiModelInfo>? {
+        val secret = key.get() ?: return null
+        return try {
+            model.models(secret)
+        } catch (_: IOException) {
+            null
+        } catch (_: JSONException) {
+            null
+        }
+    }
+
     private suspend fun guarded(ask: suspend () -> AiResult): AiResult = try {
         ask()
     } catch (e: AiHttpException) {
         when {
             e.badKey -> AiResult.KeyRefused
             e.code == 429 -> AiResult.LimitReached
+            e.code == 404 -> AiResult.ModelGone
             else -> AiResult.Failed
         }
     } catch (_: IOException) {

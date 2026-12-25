@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.data.FxState
+import com.itskxi.money.data.ai.AiModelInfo
 import com.itskxi.money.ui.theme.MoneyTheme
 import com.itskxi.money.ui.theme.ThemePalette
 import org.junit.Rule
@@ -41,7 +42,18 @@ class MeScreenshotTest {
     @Test
     fun aiKey() {
         compose.setContent {
-            MoneyTheme { AiKeyContent(isSet = true, checking = false, onSave = {}, onRemove = {}, Modifier.background(MoneyTheme.colors.bgSurface)) }
+            MoneyTheme { AiKeyContent(
+                    isSet = true,
+                    checking = false,
+                    models = AiModelsUi(
+                        "gemini-helium",
+                        listOf(AiModelInfo("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"), AiModelInfo("gemini-helium", "Gemini Helium"), AiModelInfo("gemini-3.8-flash", "Gemini 3.8 Flash")),
+                    ),
+                    onSelectModel = {},
+                    onSave = {},
+                    onRemove = {},
+                    modifier = Modifier.background(MoneyTheme.colors.bgSurface),
+                ) }
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/me-ai-key.png")
     }

@@ -146,6 +146,7 @@ fun AddEntryRoute(
 private fun AddEntryEvent.NotRead.text(): Int = when (why) {
     AiResult.KeyRefused -> R.string.ai_key_refused
     AiResult.LimitReached -> R.string.ai_limit
+    AiResult.ModelGone -> R.string.ai_model_gone
     AiResult.Offline -> R.string.ai_offline
     AiResult.Nothing -> if (input == AiInput.Receipt) R.string.ai_nothing_receipt else R.string.ai_nothing_voice
     AiResult.Failed, is AiResult.Entries -> R.string.ai_failed

@@ -58,7 +58,7 @@ class KeystoreBox : SecretBox {
 }
 
 /**
- * The owner's own Gemini API key. It is typed in on the phone, stored encrypted, and left out of every
+ * The owner's own Gemini API key, and the model it is used with. The key is typed in on the phone, stored encrypted, and left out of every
  * backup. The app never shows it again.
  */
 class AiKey(private val prefs: SharedPreferences, private val box: SecretBox) {
@@ -85,6 +85,16 @@ class AiKey(private val prefs: SharedPreferences, private val box: SecretBox) {
         present.value = true
     }
 
+    private val chosenModel = MutableStateFlow(prefs.getString(MODEL, null) ?: DEFAULT_MODEL)
+
+    /** Id of the model that reads receipts and voice, as Google names it. */
+    val model: StateFlow<String> = chosenModel.asStateFlow()
+
+    fun setModel(id: String) {
+        prefs.edit { putString(MODEL, id) }
+        chosenModel.value = id
+    }
+
     fun clear() {
         prefs.edit { remove(KEY) }
         present.value = false
@@ -94,6 +104,10 @@ class AiKey(private val prefs: SharedPreferences, private val box: SecretBox) {
         /** Also named in res/xml/backup_rules.xml and data_extraction_rules.xml, which leave it out. */
         const val FILE_NAME = "ai_settings"
         private const val KEY = "gemini_key"
+        private const val MODEL = "model"
+
+        /** Fast, cheap, and has a free tier. */
+        const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
         /** [text] without the spaces a paste brings along, or null when it cannot be a key. */
         fun clean(text: String): String? = text.trim().takeIf { SHAPE.matches(it) }

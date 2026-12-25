@@ -144,8 +144,6 @@
     <string name="ledger_type_borrow">Borrowed</string>
     <string name="ledger_type_repay">Repaid</string>
     <string name="ledger_pending_badge">Pending</string>
-    <string name="ledger_swipe_delete">Delete</string>
-    <string name="ledger_swipe_confirm">Confirm</string>
     <string name="ledger_empty_month">No entries in %1$s</string>
     <string name="ledger_empty_filtered">Nothing matches this filter</string>
     <string name="ledger_detail_category_path">%1$s › %2$s</string>

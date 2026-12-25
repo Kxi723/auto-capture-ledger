@@ -76,6 +76,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
     // One list state per month and day, so each opens at its top.
     val listState = remember(state.month, state.selectedDay) { LazyListState() }
     val calendar = rememberLedgerCalendarState(listState)
+    val monthSwipe = rememberLedgerMonthSwipe(state.month, onPrevious = actions.onPreviousMonth, onNext = actions.onNextMonth)
     val currentOnOpened by rememberUpdatedState(actions.onCalendarOpened)
     LaunchedEffect(calendar.isOpen) { if (calendar.isOpen) currentOnOpened() }
     BackHandler(enabled = calendar.isOpen) { calendar.close() }
@@ -107,7 +108,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
                         actions.onSelectDay(day)
                         calendar.close()
                     },
-                    modifier = with(calendar) { Modifier.calendarReveal() },
+                    modifier = with(calendar) { Modifier.monthSwipeInput(monthSwipe).calendarReveal() },
                 )
                 LedgerCalendarHandle(
                     open = calendar.isOpen,
@@ -117,53 +118,57 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             },
         )
 
-        when {
-            state.loading -> {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(colors.bgSurface),
-                )
-            }
-            daySections.isEmpty() -> {
-                val hasFilter = state.filter != LedgerFilter.All || state.accountFilter != null || state.selectedDay != null
-                val emptyText = if (hasFilter) {
-                    stringResource(R.string.ledger_empty_filtered)
-                } else {
-                    stringResource(R.string.ledger_empty_month, state.month.format(MonthNameFormatter))
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(colors.bgSurface)
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = emptyText,
-                        style = MoneyTheme.type.rowTitle.copy(fontWeight = FontWeight.Normal),
-                        color = colors.inkMuted,
-                        textAlign = TextAlign.Center,
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(colors.bgSurface)
+                .monthSwipeInput(monthSwipe)
+                .monthSwipeOffset(monthSwipe),
+        ) {
+            when {
+                state.loading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(colors.bgSurface),
                     )
                 }
-            }
-            else -> {
-                LedgerList(
-                    listState = listState,
-                    daySections = daySections,
-                    today = today,
-                    currency = summaryCurrency,
-                    hideAmounts = state.hideAmounts,
-                    onRowClick = { row -> selectedEntryId = row.id },
-                    onDelete = actions.onDelete,
-                    onConfirm = actions.onConfirm,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(colors.bgSurface),
-                )
+                daySections.isEmpty() -> {
+                    val hasFilter = state.filter != LedgerFilter.All || state.accountFilter != null || state.selectedDay != null
+                    val emptyText = if (hasFilter) {
+                        stringResource(R.string.ledger_empty_filtered)
+                    } else {
+                        stringResource(R.string.ledger_empty_month, state.month.format(MonthNameFormatter))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(colors.bgSurface)
+                            .padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = emptyText,
+                            style = MoneyTheme.type.rowTitle.copy(fontWeight = FontWeight.Normal),
+                            color = colors.inkMuted,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                else -> {
+                    LedgerList(
+                        listState = listState,
+                        daySections = daySections,
+                        today = today,
+                        currency = summaryCurrency,
+                        hideAmounts = state.hideAmounts,
+                        onRowClick = { row -> selectedEntryId = row.id },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(colors.bgSurface),
+                    )
+                }
             }
         }
     }
@@ -194,8 +199,6 @@ private fun LedgerList(
     currency: String,
     hideAmounts: Boolean,
     onRowClick: (LedgerRowUi) -> Unit,
-    onDelete: (String) -> Unit,
-    onConfirm: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -221,8 +224,6 @@ private fun LedgerList(
                     segment = segment,
                     hideAmounts = hideAmounts,
                     onRowClick = onRowClick,
-                    onDelete = onDelete,
-                    onConfirm = onConfirm,
                 )
             }
         }

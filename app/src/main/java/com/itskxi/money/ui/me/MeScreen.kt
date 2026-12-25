@@ -71,6 +71,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.itskxi.money.ui.export.ExportRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.data.ai.AiResult
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.itskxi.money.ui.theme.MoneyRadius
@@ -186,10 +187,17 @@ fun MeRoute(
     var editingAiKey by rememberSaveable { mutableStateOf(false) }
     var checkingAiKey by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val aiModel by container.aiKey.model.collectAsStateWithLifecycle()
     if (editingAiKey) {
+        // Asked again each time the sheet opens, so the list is always Google's current one.
+        val models by produceState(AiModelsUi(aiModel), aiOn) {
+            if (aiOn) value = container.aiReader.models().let { AiModelsUi(aiModel, it, failed = it == null) }
+        }
         AiKeySheet(
             isSet = aiOn,
             checking = checkingAiKey,
+            models = models.copy(selectedId = aiModel),
+            onSelectModel = container.aiKey::setModel,
             onSave = { key ->
                 checkingAiKey = true
                 scope.launch {

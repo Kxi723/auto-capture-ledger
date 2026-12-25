@@ -24,7 +24,9 @@ import java.time.LocalDate
  */
 @Immutable
 data class LedgerActions(
+    /** The arrow, or swiping the list to the right. */
     val onPreviousMonth: () -> Unit = {},
+    /** The arrow, or swiping the list to the left. */
     val onNextMonth: () -> Unit = {},
     /** Tapping the month title jumps back to the current month. */
     val onThisMonth: () -> Unit = {},
@@ -33,9 +35,9 @@ data class LedgerActions(
     val onClearAccountFilter: () -> Unit = {},
     /** "Edit" in the detail sheet: opens the add sheet for this entry. */
     val onEdit: (entryId: String) -> Unit = {},
-    /** "Delete" in the detail sheet or swipe left on a row. */
+    /** "Delete" in the detail sheet. */
     val onDelete: (entryId: String) -> Unit = {},
-    /** "Confirm" in the detail sheet or swipe right on a pending row. */
+    /** "Confirm" in the detail sheet. */
     val onConfirm: (entryId: String) -> Unit = {},
     /** "Confirm all (N)" above the list when the Pending chip is selected. */
     val onConfirmAll: () -> Unit = {},
