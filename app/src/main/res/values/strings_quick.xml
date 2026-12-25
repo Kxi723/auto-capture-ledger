@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget, home screen shortcuts and the quick settings tile. -->
+    <string name="quick_expense">Add expense</string>
+    <string name="quick_income">Add income</string>
+    <string name="quick_transfer">Transfer</string>
+    <string name="quick_tile">Add expense</string>
+    <string name="widget_description">This month\'s spending, with a button to add an entry</string>
+    <string name="widget_spent">Spent in %1$s</string>
+    <string name="widget_left">%1$s left</string>
+    <string name="widget_over">%1$s over budget</string>
+</resources>

@@ -15,7 +15,9 @@ import com.itskxi.money.domain.EntryAmounts
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
+import com.itskxi.money.domain.HABIT_DAYS
 import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.PastEntry
 import com.itskxi.money.domain.MealTag
 import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.frequentTransfers
@@ -397,6 +399,9 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
 
     /** Account of the newest entry of [type], to preselect in the add sheet; null if none. */
     suspend fun lastAccountId(type: TransactionType): String? = dao.lastAccountId(type)
+
+    /** Entries of [type] in the [HABIT_DAYS] days before [at], to suggest categories and accounts from. */
+    suspend fun habits(type: TransactionType, at: LocalDateTime): List<PastEntry> = dao.habits(type, at.minusDays(HABIT_DAYS), at)
 
     /** Up to [limit] transfer routes the owner uses most, for one-tap chips. */
     suspend fun frequentTransfers(limit: Int = 3): List<TransferShortcut> =

@@ -1,6 +1,7 @@
 package com.itskxi.money.data.capture
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -25,6 +26,8 @@ data class CaptureEntity(
     /** The longest version of the message the notification carried. */
     val text: String,
     val postedAt: LocalDateTime,
+    /** Ledger entry that stands for this payment; null when there is none. Added in version 2. */
+    val entryId: String? = null,
 )
 
 @Dao
@@ -42,6 +45,15 @@ interface CaptureDao {
     )
     suspend fun existsSince(packageName: String, title: String, text: String, since: LocalDateTime): Boolean
 
+    @Query("SELECT * FROM captures WHERE id = :id")
+    suspend fun byId(id: String): CaptureEntity?
+
+    @Query("UPDATE captures SET entryId = :entryId WHERE id = :id")
+    suspend fun setEntry(id: String, entryId: String)
+
+    @Query("SELECT entryId FROM captures WHERE entryId IS NOT NULL")
+    suspend fun entryIds(): List<String>
+
     @Query("DELETE FROM captures WHERE postedAt < :before")
     suspend fun deleteBefore(before: LocalDateTime): Int
 
@@ -56,7 +68,7 @@ interface CaptureDao {
  * Captured notifications, in a file of their own: they are kept for 30 days only, never go into a
  * backup, and nothing that happens here can touch the ledger.
  */
-@Database(entities = [CaptureEntity::class], version = 1, exportSchema = true)
+@Database(entities = [CaptureEntity::class], version = 2, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2)])
 @TypeConverters(Converters::class)
 abstract class CaptureDatabase : RoomDatabase() {
     abstract fun captureDao(): CaptureDao

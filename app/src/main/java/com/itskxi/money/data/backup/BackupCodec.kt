@@ -1,6 +1,7 @@
 package com.itskxi.money.data.backup
 
 import com.itskxi.money.data.db.AccountEntity
+import com.itskxi.money.data.db.BudgetEntity
 import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.PersonEntity
 import com.itskxi.money.data.db.RecurringRuleEntity
@@ -25,6 +26,8 @@ data class BackupData(
     val transactions: List<TransactionEntity>,
     /** Empty in backups made before recurring entries existed. */
     val recurringRules: List<RecurringRuleEntity> = emptyList(),
+    /** Empty in backups made before budgets existed. */
+    val budgets: List<BudgetEntity> = emptyList(),
 )
 
 /**
@@ -40,6 +43,7 @@ object BackupCodec {
         .put("persons", JSONArray(data.persons.map(::person)))
         .put("transactions", JSONArray(data.transactions.map(::transaction)))
         .put("recurringRules", JSONArray(data.recurringRules.map(::recurringRule)))
+        .put("budgets", JSONArray(data.budgets.map(::budget)))
 
     /** @throws org.json.JSONException or IllegalArgumentException when the JSON is not a backup. */
     fun decode(json: JSONObject): BackupData = BackupData(
@@ -48,6 +52,7 @@ object BackupCodec {
         persons = json.getJSONArray("persons").objects().map(::person),
         transactions = json.getJSONArray("transactions").objects().map(::transaction),
         recurringRules = json.optJSONArray("recurringRules")?.objects().orEmpty().map(::recurringRule),
+        budgets = json.optJSONArray("budgets")?.objects().orEmpty().map(::budget),
     )
 
     private fun account(a: AccountEntity) = JSONObject()
@@ -164,6 +169,19 @@ object BackupCodec {
         nextOn = o.date("nextOn"),
         needsConfirm = o.getBoolean("needsConfirm"),
         paused = o.getBoolean("paused"),
+        createdAt = o.time("createdAt")!!,
+        updatedAt = o.time("updatedAt")!!,
+        deletedAt = o.time("deletedAt"),
+    )
+
+    private fun budget(b: BudgetEntity) = JSONObject()
+        .put("id", b.id).putOpt("categoryId", b.categoryId).put("amountSen", b.amountSen)
+        .times(b.createdAt, b.updatedAt, b.deletedAt)
+
+    private fun budget(o: JSONObject) = BudgetEntity(
+        id = o.getString("id"),
+        categoryId = o.optStringOrNull("categoryId"),
+        amountSen = o.getLong("amountSen"),
         createdAt = o.time("createdAt")!!,
         updatedAt = o.time("updatedAt")!!,
         deletedAt = o.time("deletedAt"),

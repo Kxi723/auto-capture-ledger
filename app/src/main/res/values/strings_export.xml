@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Export to Excel or CSV (task 023). -->
+    <string name="me_export">Export to Excel or CSV</string>
+    <string name="export_msg_done">Exported</string>
+    <string name="export_msg_failed">Could not save the file</string>
+</resources>

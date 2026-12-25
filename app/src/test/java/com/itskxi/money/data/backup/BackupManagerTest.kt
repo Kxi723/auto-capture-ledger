@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.itskxi.money.data.AccountRepository
+import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.db.MoneyDatabase
@@ -66,7 +67,7 @@ class BackupManagerTest {
     fun tearDown() = db.close()
 
     private suspend fun snapshot() = with(db.backupDao()) {
-        listOf(accounts().sortedBy { it.id }, categories().sortedBy { it.id }, persons(), transactions().sortedBy { it.id }, recurringRules())
+        listOf(accounts().sortedBy { it.id }, categories().sortedBy { it.id }, persons(), transactions().sortedBy { it.id }, recurringRules(), budgets())
     }
 
     private suspend fun backupBytes(): ByteArray = ByteArrayOutputStream().also { backups.write(it) }.toByteArray()
@@ -89,6 +90,7 @@ class BackupManagerTest {
                 needsConfirm = true, paused = true, createdAt = noon, updatedAt = noon,
             ),
         )
+        BudgetRepository(db, clock).run { set(null, 200_000); set("expense.food", 60_000); set("expense.home", 1); remove("expense.home") }
         val before = snapshot()
 
         val bytes = backupBytes()

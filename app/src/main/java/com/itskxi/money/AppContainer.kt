@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.room.Room
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.AppLock
+import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.CoverStore
 import com.itskxi.money.data.FxRates
@@ -21,13 +22,16 @@ import com.itskxi.money.data.backup.DriveFiles
 import com.itskxi.money.data.backup.DriveRestClient
 import com.itskxi.money.data.backup.GoogleDriveAuth
 import com.itskxi.money.data.backup.SharedPrefsBackupSettings
+import com.itskxi.money.data.capture.CaptureAccounts
 import com.itskxi.money.data.capture.CaptureDatabase
 import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.OnDeviceTextFinder
+import com.itskxi.money.data.capture.PaymentRecorder
 import com.itskxi.money.data.capture.ScreenshotImporter
 import com.itskxi.money.data.capture.TextFinder
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.importer.MoneyManagerImporter
+import com.itskxi.money.ui.budgets.BudgetAlerts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +50,7 @@ class AppContainer(
     captureDatabase: () -> CaptureDatabase,
     textFinder: TextFinder,
     captureSettings: SharedPreferences,
+    val budgetAlerts: BudgetAlerts,
     val backupSettings: BackupSettings,
     val driveAuth: DriveAuth,
     val driveFiles: DriveFiles = DriveRestClient(),
@@ -58,8 +63,11 @@ class AppContainer(
     val transactionRepository by lazy { TransactionRepository(database, clock) }
     val iouRepository by lazy { IouRepository(database, clock) }
     val recurringRepository by lazy { RecurringRepository(database, fxRates, clock) }
-    val captureRepository by lazy { CaptureRepository(captureDatabase(), clock) }
-    val screenshotImporter by lazy { ScreenshotImporter(database, transactionRepository, textFinder, captureSettings) }
+    val budgetRepository by lazy { BudgetRepository(database, clock) }
+    val captureAccounts by lazy { CaptureAccounts(captureSettings) }
+    private val paymentRecorder by lazy { PaymentRecorder(database, transactionRepository, captureAccounts) }
+    val captureRepository by lazy { CaptureRepository(captureDatabase(), paymentRecorder, clock) }
+    val screenshotImporter by lazy { ScreenshotImporter(paymentRecorder, textFinder) }
     val backupManager by lazy { BackupManager(database, coverStore.directory, clock) }
     val driveBackup by lazy { DriveBackup(backupManager, driveAuth, driveFiles, backupSettings, clock) }
     val moneyManagerImporter by lazy { MoneyManagerImporter(database, clock) }
@@ -79,7 +87,8 @@ class AppContainer(
             captureDatabase = { CaptureDatabase.create(context) },
             textFinder = OnDeviceTextFinder(context.applicationContext),
             captureSettings = context.applicationContext
-                .getSharedPreferences(ScreenshotImporter.FILE_NAME, Context.MODE_PRIVATE),
+                .getSharedPreferences(CaptureAccounts.FILE_NAME, Context.MODE_PRIVATE),
+            budgetAlerts = BudgetAlerts.create(context),
             backupSettings = SharedPrefsBackupSettings(context),
             driveAuth = GoogleDriveAuth(context),
         )

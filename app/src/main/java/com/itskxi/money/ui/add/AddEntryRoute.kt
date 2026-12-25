@@ -47,6 +47,7 @@ data class AddEntryActions(
  *
  * @param session changes every time the sheet opens, so the form starts clean.
  * @param entryId entry to edit, or null to add a new one.
+ * @param type kind of a new entry to start with.
  * @param onClose hides the sheet.
  * @param onMessage shows a one-line result (the app's snackbar).
  */
@@ -56,6 +57,7 @@ fun AddEntryRoute(
     entryId: String?,
     onClose: () -> Unit,
     onMessage: (String) -> Unit,
+    type: TransactionType = TransactionType.EXPENSE,
     modifier: Modifier = Modifier,
     viewModel: AddEntryViewModel = viewModel(factory = AddEntryViewModel.Factory),
 ) {
@@ -64,7 +66,7 @@ fun AddEntryRoute(
     val close by rememberUpdatedState(onClose)
     val showMessage by rememberUpdatedState(onMessage)
 
-    LaunchedEffect(session) { viewModel.open(session, entryId) }
+    LaunchedEffect(session) { viewModel.open(session, entryId, type) }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {

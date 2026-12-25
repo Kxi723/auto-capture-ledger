@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -24,15 +25,19 @@ data class StatsActions(
     val onToggleCategory: (categoryId: String) -> Unit = {},
     /** Account of the balance line; null for total assets. */
     val onSetBalanceAccount: (accountId: String?) -> Unit = {},
+    /** Tapping the budget card. */
+    val onOpenBudgets: () -> Unit = {},
 )
 
 /** The Stats tab wired to its [StatsViewModel]. */
 @Composable
 fun StatsRoute(
+    onOpenBudgets: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: StatsViewModel = viewModel(factory = StatsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val openBudgets by rememberUpdatedState(onOpenBudgets)
     val actions = remember(viewModel) {
         StatsActions(
             onPreviousMonth = viewModel::previousMonth,
@@ -42,6 +47,7 @@ fun StatsRoute(
             onSetKind = viewModel::setKind,
             onToggleCategory = viewModel::toggleCategory,
             onSetBalanceAccount = viewModel::setBalanceAccount,
+            onOpenBudgets = { openBudgets() },
         )
     }
     StatsScreen(state = state, actions = actions, modifier = modifier)

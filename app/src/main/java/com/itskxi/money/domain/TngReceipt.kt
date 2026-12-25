@@ -12,11 +12,13 @@ data class OcrLine(val text: String, val left: Int, val top: Int, val right: Int
     val centerY: Float get() = (top + bottom) / 2f
 }
 
-/** A payment read from the eWallet's "Details" page. */
+/** A payment, or money received, read from the eWallet's "Details" page. */
 data class TngReceipt(
     val amountSen: Long,
-    /** Shop name without company endings such as "Sdn Bhd"; empty when the page names none. */
-    val merchant: String,
+    /** [PaymentKind.PAID] or [PaymentKind.RECEIVED]. */
+    val kind: PaymentKind,
+    /** Who the money came from; null when paying, because shop names are not kept. */
+    val person: String?,
     val paidAt: LocalDateTime,
     /** The eWallet's own number for this payment: the same page always gives the same one. */
     val transactionNo: String,
@@ -26,7 +28,7 @@ data class TngReceipt(
 sealed interface TngResult {
     data class Payment(val receipt: TngReceipt) : TngResult
 
-    /** A Details page, but of a reload, a transfer or money received, which are not handled yet. */
+    /** A Details page, but of a reload or a transfer, which are not handled yet. */
     data object OtherKind : TngResult
 
     /** A Details page of a payment that did not go through. */
@@ -55,15 +57,18 @@ fun readTngDetails(lines: List<OcrLine>): TngResult {
     val paidAt = rows[Label.Time]?.let(::parseTime) ?: return TngResult.Unreadable
 
     if (!status.startsWith("Success", ignoreCase = true)) return TngResult.NotSuccessful
-    // The minus sign is easily lost in a picture, so the type decides; a plus is certainly not spending.
-    if (!type.equals("Payment", ignoreCase = true) || amount.groupValues[1] == "+") return TngResult.OtherKind
+    // The sign is easily lost in a picture, so the type decides; the opposite sign certainly rules it out.
+    // The small DuitNow logo can add its own word before or after the type.
+    val sign = amount.groupValues[1]
+    val kind = when {
+        RECEIVED_TYPE.containsMatchIn(type) && (sign == "+" || sign.isEmpty()) -> PaymentKind.RECEIVED
+        PAYMENT_TYPE.containsMatchIn(type) && sign != "+" -> PaymentKind.PAID
+        else -> return TngResult.OtherKind
+    }
+    val person = if (kind == PaymentKind.RECEIVED) rows[Label.From]?.trim() ?: return TngResult.Unreadable else null
     val sen = parseAmountSen(amount.groupValues[2])?.takeIf { it > 0 } ?: return TngResult.Unreadable
-    return TngResult.Payment(TngReceipt(sen, cleanMerchant(rows[Label.Merchant].orEmpty()), paidAt, number.uppercase()))
+    return TngResult.Payment(TngReceipt(sen, kind, person, paidAt, number.uppercase()))
 }
-
-/** A shop's everyday name: "Kopi Stall Sdn. Bhd." becomes "Kopi Stall". */
-internal fun cleanMerchant(name: String): String =
-    name.replace(COMPANY_ENDING, "").replace(Regex("\\s+"), " ").trim(' ', ',', '-', '.')
 
 private enum class Label(val text: String) {
     Type("Transaction Type"),
@@ -74,6 +79,9 @@ private enum class Label(val text: String) {
     WalletRef("Wallet Ref"),
     Status("Status"),
     Number("Transaction No."),
+    From("Receive From"),
+    Remarks("Remarks"),
+    DuitNowRef("DuitNow Ref No."),
 }
 
 private fun labelOf(text: String): Label? {
@@ -112,5 +120,6 @@ private fun parseTime(text: String): LocalDateTime? {
 private val AMOUNT = Regex("""([-+\u2212\u2013\u2014]?)\s*RM\s*(\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2})""")
 private val TIME = Regex("""(\d{2}/\d{2}/\d{4})\s*(\d{2}:\d{2}:\d{2})""")
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss", Locale.ENGLISH)
-private val COMPANY_ENDING = Regex("""[\s,]*\(?\b(sdn\.?\s*bhd|berhad|bhd|plt|enterprise)\b\.?\)?\s*$""", RegexOption.IGNORE_CASE)
+private val PAYMENT_TYPE = Regex("""^(DuitNow )?Payment( DuitNow)?$|\bDuitNow QR\b""", RegexOption.IGNORE_CASE)
+private val RECEIVED_TYPE = Regex("""\bDuitNow Received\b""", RegexOption.IGNORE_CASE)
 private const val MIN_NUMBER_LENGTH = 6

@@ -67,6 +67,8 @@ import com.itskxi.money.domain.rateText
 import com.itskxi.money.data.backup.BackupInfo
 import com.itskxi.money.data.backup.BackupManager
 import com.itskxi.money.data.backup.DriveFile
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.itskxi.money.ui.export.ExportRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -98,6 +100,7 @@ data class MeActions(
     val onImportMoneyManager: () -> Unit = {},
     val onUndoImport: () -> Unit = {},
     val onOpenPage: (MePage) -> Unit = {},
+    val onOpenExport: () -> Unit = {},
     val onSetAppLock: (Boolean) -> Unit = {},
     val onSetSingaporeMode: (Boolean) -> Unit = {},
 )
@@ -170,6 +173,9 @@ fun MeRoute(
         return
     }
 
+    var exporting by rememberSaveable { mutableStateOf(false) }
+    if (exporting) ExportRoute(onClose = { exporting = false }, onMessage = onMessage)
+
     MeScreen(
         state = state,
         importState = importState,
@@ -190,6 +196,7 @@ fun MeRoute(
             onImportMoneyManager = { moneyManager.launch(arrayOf(XLSX_TYPE, "application/octet-stream")) },
             onUndoImport = importViewModel::undoLast,
             onOpenPage = onOpenPage,
+            onOpenExport = { exporting = true },
             onSetAppLock = { on ->
                 // Confirmed both ways: turning it on proves it works, turning it off proves it is the owner.
                 if (activity == null || !DeviceAuth.isAvailable(activity)) {
@@ -273,6 +280,8 @@ private fun EntriesSection(fx: FxState, appLock: Boolean, actions: MeActions) {
         PageRow(MoneyIcons.Repeat, stringResource(R.string.me_recurring)) { actions.onOpenPage(MePage.Recurring) }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
         PageRow(MoneyIcons.Tag, stringResource(R.string.me_categories)) { actions.onOpenPage(MePage.Categories) }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
+        PageRow(MoneyIcons.byKey("bills"), stringResource(R.string.budgets_title)) { actions.onOpenPage(MePage.Budgets) }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
         PageRow(MoneyIcons.Bell, stringResource(R.string.me_captures)) { actions.onOpenPage(MePage.Captures) }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
@@ -389,6 +398,9 @@ private fun BackupSection(state: BackupUiState, actions: MeActions) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton(stringResource(R.string.backup_export), enabled = !busy, onClick = actions.onExport, modifier = Modifier.weight(1f))
             SecondaryButton(stringResource(R.string.backup_import), enabled = !busy, onClick = actions.onImport, modifier = Modifier.weight(1f))
+        }
+        TextButton(onClick = actions.onOpenExport, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text(stringResource(R.string.me_export), color = colors.accentInk)
         }
         if (state.driveConnected) {
             TextButton(onClick = actions.onDisconnect, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {

@@ -17,12 +17,15 @@ import com.itskxi.money.domain.ENTRY_NOTE_MAX
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntryProblem
 import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.PastEntry
 import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.convertMoney
+import com.itskxi.money.domain.guessAccount
 import com.itskxi.money.domain.involvesSgd
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.problems
+import com.itskxi.money.domain.suggestCategories
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +84,8 @@ data class AddEntryUiState(
     val showSum: Boolean = false,
     /** Top-level categories for the current tab (empty for Transfer), in grid order. */
     val categories: List<CategoryOption> = emptyList(),
+    /** Categories the owner most likely wants now, best first; empty until there are habits to go by. */
+    val suggestions: List<CategoryOption> = emptyList(),
     /** Highlighted top-level category; its children are the sub-category chips. */
     val selectedTopCategoryId: String? = null,
     /** Category that will be saved: the selected sub-category, or the top-level one. */
@@ -132,6 +137,10 @@ private data class Form(
     val occurredAt: LocalDateTime = LocalDateTime.MIN,
     val note: String = "",
     val shortcuts: List<TransferShortcut> = emptyList(),
+    /** Earlier entries, to suggest categories and the account from. */
+    val habits: Map<TransactionType, List<PastEntry>> = emptyMap(),
+    /** The owner picked the account (or is editing), so choosing a category leaves it alone. */
+    val accountChosen: Boolean = false,
     val started: Boolean = false,
     val currency: String = MYR,
     /** The owner pressed the currency button (or is editing), so choosing an account leaves it alone. */
@@ -183,6 +192,9 @@ class AddEntryViewModel(
             amountSen = draft.amountSen,
             showSum = AmountKeypad.hasSum(f.keypadText),
             categories = tree,
+            suggestions = suggestCategories(f.habits[f.type].orEmpty(), f.occurredAt).mapNotNull { id ->
+                tree.firstNotNullOfOrNull { top -> if (top.id == id) top else top.children.firstOrNull { it.id == id } }
+            },
             selectedTopCategoryId = f.categoryId?.let { id -> topOf(id, tree) },
             selectedCategoryId = f.categoryId,
             accounts = accountList.map { AccountOption(it.id, it.name, it.currency) },
@@ -215,21 +227,25 @@ class AddEntryViewModel(
      * [start]s once per opening of the sheet, so coming back to it (after the app lock or a rotation)
      * keeps what was typed.
      */
-    fun open(session: Int, entryId: String?) {
+    fun open(session: Int, entryId: String?, type: TransactionType = TransactionType.EXPENSE) {
         if (this.session == session) return
         this.session = session
-        start(entryId)
+        start(entryId, type)
     }
 
     /**
      * Opens the sheet with a clean form.
      *
-     * @param entryId entry to edit, or null for a new expense dated now in the last used account.
+     * @param entryId entry to edit, or null for a new one dated now, in the account usually used at this time
+     *   or else the last used one.
+     * @param type kind of a new entry.
      */
-    fun start(entryId: String? = null) {
+    fun start(entryId: String? = null, type: TransactionType = TransactionType.EXPENSE) {
         form.value = Form()
         viewModelScope.launch {
             val shortcuts = transactions.frequentTransfers()
+            val now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MINUTES)
+            val habits = listOf(TransactionType.EXPENSE, TransactionType.INCOME).associateWith { transactions.habits(it, now) }
             val existing = entryId?.let { transactions.byId(it) }
             form.value = if (existing != null) {
                 Form(
@@ -246,15 +262,21 @@ class AddEntryViewModel(
                     occurredAt = existing.occurredAt,
                     note = existing.note.orEmpty(),
                     shortcuts = shortcuts,
+                    habits = habits,
+                    accountChosen = true,
                     started = true,
                 )
             } else {
-                val account = defaultAccount(TransactionType.EXPENSE)
+                val active = accounts.observeActive().first().map { it.id }
+                val account = guessAccount(habits[type].orEmpty(), now)?.takeIf { it in active } ?: defaultAccount(type)
                 Form(
+                    type = type,
+                    toAccountId = if (type == TransactionType.TRANSFER) active.firstOrNull { it != account } else null,
                     accountId = account,
                     currency = if (fxRates.state.value.singaporeMode) SGD else currencyOf(account),
-                    occurredAt = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MINUTES),
+                    occurredAt = now,
                     shortcuts = shortcuts,
+                    habits = habits,
                     started = true,
                 )
             }
@@ -289,11 +311,21 @@ class AddEntryViewModel(
     fun selectCategory(categoryId: String) = form.update { f ->
         val tree = state.value.categories
         val isSelectedChild = f.categoryId == categoryId && tree.none { it.id == categoryId }
-        f.copy(categoryId = if (isSelectedChild) topOf(categoryId, tree) else categoryId)
+        f.copy(categoryId = if (isSelectedChild) topOf(categoryId, tree) else categoryId).withUsualAccount()
+    }
+
+    /** The account this category is nearly always paid from, unless the owner picked one. */
+    private fun Form.withUsualAccount(): Form {
+        if (accountChosen) return this
+        val top = state.value.categories.firstOrNull { it.id == categoryId }
+        val ids = (listOfNotNull(categoryId) + top?.children.orEmpty().map { it.id }).toSet()
+        val usual = guessAccount(habits[type].orEmpty(), occurredAt, ids) ?: return this
+        if (state.value.accounts.none { it.id == usual }) return this
+        return copy(accountId = usual).withAccountCurrency()
     }
 
     /** The amount follows the account's currency, unless the owner chose one or Singapore mode is on. */
-    fun selectAccount(accountId: String) = form.update { it.copy(accountId = accountId).withAccountCurrency() }
+    fun selectAccount(accountId: String) = form.update { it.copy(accountId = accountId, accountChosen = true).withAccountCurrency() }
 
     /** Switches between typing ringgit and Singapore dollars; the digits stay. */
     fun toggleCurrency() = form.update { it.copy(currency = if (it.currency == SGD) MYR else SGD, currencyChosen = true) }

@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.PastEntry
 import com.itskxi.money.domain.TransactionType
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDateTime
@@ -148,20 +149,28 @@ interface TransactionDao {
     )
     fun observeIous(): Flow<List<TransactionEntity>>
 
-    /** Spending of exactly this amount from this account around this time; to notice doubles. */
+    /** Entries of exactly this amount in or out of this account around this time; to notice doubles. */
     @Query(
-        "SELECT COUNT(*) FROM transactions WHERE deletedAt IS NULL AND type = 'EXPENSE' AND accountId = :accountId " +
+        "SELECT * FROM transactions WHERE deletedAt IS NULL AND (accountId = :accountId OR toAccountId = :accountId) " +
             "AND amountSen = :amountSen AND occurredAt BETWEEN :from AND :until",
     )
-    suspend fun countSimilar(accountId: String, amountSen: Long, from: LocalDateTime, until: LocalDateTime): Int
+    suspend fun withAmount(accountId: String, amountSen: Long, from: LocalDateTime, until: LocalDateTime): List<TransactionEntity>
 
-    /** Category of the newest confirmed expense with this note, unless it was archived since. */
+    /** What the owner confirmed between [from] and [until], for habits; made by hand or by paying, not by a rule. */
+    @Query(
+        "SELECT t.categoryId, t.accountId, t.occurredAt FROM transactions t JOIN categories c ON c.id = t.categoryId " +
+            "WHERE t.deletedAt IS NULL AND t.status = 'CONFIRMED' AND t.type = :type AND t.source != 'RECURRING' " +
+            "AND t.occurredAt BETWEEN :from AND :until AND c.archived = 0 AND c.deletedAt IS NULL",
+    )
+    suspend fun habits(type: TransactionType, from: LocalDateTime, until: LocalDateTime): List<PastEntry>
+
+    /** Category of the newest confirmed entry of [type] with this note, unless it was archived since. */
     @Query(
         "SELECT t.categoryId FROM transactions t JOIN categories c ON c.id = t.categoryId " +
-            "WHERE t.deletedAt IS NULL AND t.type = 'EXPENSE' AND t.status = 'CONFIRMED' AND t.note = :note COLLATE NOCASE " +
+            "WHERE t.deletedAt IS NULL AND t.type = :type AND t.status = 'CONFIRMED' AND t.note = :note COLLATE NOCASE " +
             "AND c.archived = 0 AND c.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 1",
     )
-    suspend fun lastCategoryForNote(note: String): String?
+    suspend fun lastCategoryForNote(type: TransactionType, note: String): String?
 
     /** Hands every entry of one person, deleted ones included, to another. */
     @Query("UPDATE transactions SET personId = :intoId, updatedAt = :now WHERE personId = :fromId")

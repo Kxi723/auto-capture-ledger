@@ -11,6 +11,7 @@ import com.itskxi.money.data.testFxRates
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.AmountKeypad
+import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntryProblem
 import com.itskxi.money.domain.TransactionType
 import kotlinx.coroutines.Dispatchers
@@ -122,6 +123,33 @@ class AddEntryViewModelTest {
         viewModel.swapAccounts()
         val swapped = awaitState { it.accountId == bank }
         assertEquals(wallet, swapped.toAccountId)
+    }
+
+    @Test
+    fun habitsSuggestCategoriesAndTheAccount() = runTest {
+        val now = LocalDateTime.of(2026, 12, 20, 13, 7)
+        for (week in 1L..4L) {
+            ledger.add(EntryDraft(TransactionType.EXPENSE, 900, "expense.food.meals", bank, occurredAt = now.minusWeeks(week)))
+            ledger.add(EntryDraft(TransactionType.EXPENSE, 6000, "expense.transport.fuel", wallet, occurredAt = now.minusWeeks(week).withHour(21)))
+        }
+        viewModel.start()
+        val state = awaitState { !it.loading && it.suggestions.isNotEmpty() && it.accounts.size == 2 }
+        assertEquals(listOf("Meals", "Fuel"), state.suggestions.map { it.name })
+        assertEquals(bank, state.accountId)
+
+        viewModel.selectCategory("expense.transport")
+        assertEquals(wallet, awaitState { it.selectedCategoryId == "expense.transport" }.accountId)
+        // Once the owner picks an account, it stays.
+        viewModel.selectAccount(wallet)
+        viewModel.selectCategory("expense.food.meals")
+        assertEquals(wallet, awaitState { it.selectedCategoryId == "expense.food.meals" }.accountId)
+    }
+
+    @Test
+    fun opensAsAnyKind() = runTest {
+        viewModel.open(1, null, TransactionType.TRANSFER)
+        val state = awaitState { !it.loading && it.accounts.size == 2 }
+        assertEquals(listOf(TransactionType.TRANSFER, wallet, bank), listOf(state.type, state.accountId, state.toAccountId))
     }
 
     @Test

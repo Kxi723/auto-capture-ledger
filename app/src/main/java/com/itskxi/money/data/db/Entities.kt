@@ -14,7 +14,7 @@ import com.itskxi.money.domain.TransactionType
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-// Schema v2 (docs/PLAN.md, section 6); v2 added recurring_rules. Rules for every table:
+// Schema v3 (docs/PLAN.md, section 6); v2 added recurring_rules, v3 budgets. Rules for every table:
 // - ids are UUID strings (built-in categories use their stable code as id);
 // - money is a whole number of sen in a Long, never a floating point number;
 // - times are local date-times without a time zone;
@@ -108,6 +108,28 @@ data class RecurringRuleEntity(
     val updatedAt: LocalDateTime,
     val deletedAt: LocalDateTime? = null,
 )
+
+/** What the owner wants to spend at most in every month. */
+@Entity(
+    tableName = "budgets",
+    foreignKeys = [ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["categoryId"])],
+    indices = [Index("categoryId")],
+)
+data class BudgetEntity(
+    /** The category's id, or [TOTAL_ID]: so each has one budget at most. */
+    @PrimaryKey val id: String,
+    /** Top-level expense category; null for all spending. */
+    val categoryId: String? = null,
+    /** In ringgit sen. */
+    val amountSen: Long,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime,
+    val deletedAt: LocalDateTime? = null,
+) {
+    companion object {
+        const val TOTAL_ID = "total"
+    }
+}
 
 /** One ledger entry. See [TransactionType] for how each type moves money. */
 @Entity(

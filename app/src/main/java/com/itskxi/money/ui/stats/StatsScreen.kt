@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.ui.formatMoney
+import com.itskxi.money.ui.budgets.BudgetStatsCard
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -103,6 +104,12 @@ fun StatsScreen(state: StatsUiState, actions: StatsActions, modifier: Modifier =
                         summary = state.summary,
                         hideAmounts = state.hideAmounts,
                     )
+                }
+
+                state.budget?.let { budget ->
+                    item(key = "budget") {
+                        BudgetStatsCard(budget = budget, hideAmounts = state.hideAmounts, onOpen = actions.onOpenBudgets)
+                    }
                 }
 
                 item(key = "categories") {

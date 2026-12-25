@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.itskxi.money.data.AccountRepository
+import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.CoverStore
 import com.itskxi.money.data.FxRates
@@ -161,7 +162,7 @@ class AddEntryCurrencyTest {
         book.setAccountFilter(sgCash)
         assertEquals(1200L, book.state.first { it.accountFilter != null }.summary.spentSen)
 
-        val stats = StatsViewModel(ledger, accounts, categories, prefs, rates, clock)
+        val stats = StatsViewModel(ledger, accounts, categories, prefs, rates, BudgetRepository(db, clock), clock)
         val all = stats.state.first { !it.loading }
         assertEquals(3851L, all.summary.spentSen)
         assertEquals(3851L, all.categories.single().amountSen)

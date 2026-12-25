@@ -61,7 +61,7 @@ class BackupManager(
     suspend fun write(out: OutputStream): BackupInfo = withContext(ioDispatcher) {
         // One read transaction, so the snapshot is consistent even if an entry is saved meanwhile.
         val data = database.withTransaction {
-            BackupData(dao.accounts(), dao.categories(), dao.persons(), dao.transactions(), dao.recurringRules())
+            BackupData(dao.accounts(), dao.categories(), dao.persons(), dao.transactions(), dao.recurringRules(), dao.budgets())
         }
         val coverFiles = data.accounts.mapNotNull { it.coverImagePath?.let(::File) }
             .filter { it.isFile && it.parentFile?.canonicalPath == coversDir.canonicalPath }
@@ -142,6 +142,7 @@ class BackupManager(
         // Parents before children, so the category foreign key holds while inserting.
         val categories = backup.data.categories.sortedBy { if (it.parentId == null) 0 else 1 }
         database.withTransaction {
+            dao.clearBudgets()
             dao.clearRecurringRules()
             dao.clearTransactions()
             dao.clearPersons()
@@ -152,6 +153,7 @@ class BackupManager(
             dao.insertPersons(backup.data.persons)
             dao.insertTransactions(backup.data.transactions)
             dao.insertRecurringRules(backup.data.recurringRules)
+            dao.insertBudgets(backup.data.budgets)
         }
         // Remove photos no account uses any more (from the ledger that was replaced).
         val keep = accounts.mapNotNull { it.coverImagePath }.toSet()

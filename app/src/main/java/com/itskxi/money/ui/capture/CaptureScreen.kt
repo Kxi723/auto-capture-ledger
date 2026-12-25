@@ -103,7 +103,7 @@ internal fun CaptureScreenContent(
     val colors = MoneyTheme.colors
     var selectedCaptureId by rememberSaveable { mutableStateOf<String?>(null) }
     var askClear by rememberSaveable { mutableStateOf(false) }
-    var chooseAccount by rememberSaveable { mutableStateOf(false) }
+    var chooseAccountFor by rememberSaveable { mutableStateOf<String?>(null) }
 
     val groupedCaptures = remember(state.captures) {
         state.captures.groupBy { it.postedAt.toLocalDate() }.entries.toList()
@@ -135,7 +135,7 @@ internal fun CaptureScreenContent(
                     )
                     if (state.accounts.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
-                        TngAccountRow(state.accounts, state.tngAccountId, onClick = { chooseAccount = true })
+                        PaymentAccounts(state.accounts, state.sources, onChoose = { chooseAccountFor = it })
                     }
                     if (state.allowed) {
                         Box(
@@ -172,8 +172,8 @@ internal fun CaptureScreenContent(
                     }
 
                     if (state.accounts.isNotEmpty()) {
-                        item(key = "tng-account") {
-                            TngAccountRow(state.accounts, state.tngAccountId, onClick = { chooseAccount = true })
+                        item(key = "accounts") {
+                            PaymentAccounts(state.accounts, state.sources, onChoose = { chooseAccountFor = it })
                         }
                     }
 
@@ -199,13 +199,13 @@ internal fun CaptureScreenContent(
         }
     }
 
-    if (chooseAccount) {
+    state.sources.firstOrNull { it.key == chooseAccountFor }?.let { source ->
         AccountPickerSheet(
-            title = stringResource(R.string.capture_tng_account),
+            title = source.label,
             accounts = state.accounts,
-            selectedAccountId = state.tngAccountId,
-            onSelect = actions.onChooseTngAccount,
-            onDismiss = { chooseAccount = false },
+            selectedAccountId = source.accountId,
+            onSelect = { actions.onChooseAccount(source.key, it) },
+            onDismiss = { chooseAccountFor = null },
         )
     }
 
@@ -227,6 +227,7 @@ internal fun CaptureScreenContent(
         CaptureDetailSheet(
             capture = selectedCapture,
             onCopy = actions.onCopy,
+            onAdd = { actions.onAddToLedger(selectedCapture.id) },
             onDelete = { actions.onDelete(selectedCapture.id) },
             onDismiss = { selectedCaptureId = null },
         )
@@ -294,36 +295,51 @@ private fun CaptureHeader(
     }
 }
 
-/** Which account shared TnG screenshots are recorded in; tap to change it. */
+/** Which account the payments of each source are recorded in; tap one to change it. */
 @Composable
-private fun TngAccountRow(accounts: List<AccountOption>, selectedId: String?, onClick: () -> Unit) {
+private fun PaymentAccounts(accounts: List<AccountOption>, sources: List<PaymentSourceUi>, onChoose: (sourceKey: String) -> Unit) {
     val colors = MoneyTheme.colors
     val shape = RoundedCornerShape(MoneyRadius.Card)
-    val name = accounts.firstOrNull { it.id == selectedId }?.name
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(colors.bgSurface)
-            .border(1.dp, colors.borderHairline, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .defaultMinSize(minHeight = 48.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .border(1.dp, colors.borderHairline, shape),
     ) {
-        Text(stringResource(R.string.capture_tng_account), fontSize = 13.5.sp, color = colors.inkSecondary)
-        Text(
-            text = name ?: stringResource(R.string.capture_tng_account_choose),
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (name == null) colors.accentInk else colors.inkPrimary,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(MoneyIcons.ChevronDown, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(16.dp))
+        sources.forEachIndexed { index, source ->
+            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
+            val name = accounts.firstOrNull { it.id == source.accountId }?.name
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { onChoose(source.key) }
+                    .defaultMinSize(minHeight = 48.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.capture_source_to, source.label),
+                    fontSize = 13.5.sp,
+                    color = colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = name ?: stringResource(R.string.capture_account_choose),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (name == null) colors.accentInk else colors.inkPrimary,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(MoneyIcons.ChevronDown, contentDescription = null, tint = colors.inkMuted, modifier = Modifier.size(16.dp))
+            }
+        }
     }
 }
 
@@ -490,6 +506,18 @@ private fun CaptureCard(
                     .weight(1f)
                     .padding(end = 8.dp),
             )
+            if (capture.status != CaptureStatus.NotRead) {
+                val added = capture.status == CaptureStatus.InLedger
+                Text(
+                    text = stringResource(if (added) R.string.capture_in_ledger else R.string.capture_not_added),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = if (added) FontWeight.Normal else FontWeight.SemiBold,
+                    color = if (added) colors.inkMuted else colors.pendingInk,
+                    maxLines = 1,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
             Text(
                 text = capture.postedAt.format(TimeFormatter),
                 style = MoneyTheme.type.rowMeta.copy(fontSize = 12.sp, lineHeight = 16.sp),

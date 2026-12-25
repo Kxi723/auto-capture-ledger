@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.data.capture.CaptureDatabase
 import com.itskxi.money.data.db.MoneyDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -15,18 +16,44 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Opens a database made exactly as version 1 made it, with rows in every table. */
+/** Opens databases made exactly as older versions made them, with rows in the tables. */
 @RunWith(AndroidJUnit4::class)
 class MigrationTest {
 
     @Test
-    fun version1KeepsEveryRow() = runTest {
+    fun version1KeepsEveryRow() = keepsEveryRow(1)
+
+    /** The version on the owner's phone before budgets. */
+    @Test
+    fun version2KeepsEveryRow() = keepsEveryRow(2)
+
+    @Test
+    fun capturesVersion1KeepsEveryRow() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "captures-migration-test.db"
+        context.deleteDatabase(name)
+        val file = context.getDatabasePath(name).also { it.parentFile!!.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            createOld(old, CaptureDatabase::class.java, 1)
+            old.execSQL("INSERT INTO captures (id,packageName,title,text,postedAt) VALUES ('c','app','Card','RM 1.00','2026-12-01T10:00:00')")
+        }
+        val db = Room.databaseBuilder(context, CaptureDatabase::class.java, name).allowMainThreadQueries().build()
+        try {
+            val row = db.captureDao().observeAll().first().single()
+            assertEquals("RM 1.00" to null, row.text to row.entryId)
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    private fun keepsEveryRow(version: Int) = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-test.db"
         context.deleteDatabase(name)
         val file = context.getDatabasePath(name).also { it.parentFile!!.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
-            createVersion1(old)
+            createOld(old, MoneyDatabase::class.java, version)
             val times = "'2024-05-01T10:00:00','2024-05-01T10:00:00'"
             old.execSQL("INSERT INTO accounts (id,name,type,currency,skinKey,sortOrder,archived,includeInTotal,createdAt,updatedAt) VALUES ('a','Bank','BANK','MYR','bank',0,0,1,$times)")
             old.execSQL("INSERT INTO categories (id,kind,code,name,iconKey,sortOrder,archived,createdAt,updatedAt) VALUES ('expense.food','EXPENSE','expense.food','Food','food',0,0,$times)")
@@ -55,15 +82,16 @@ class MigrationTest {
             assertEquals(listOf("Alex"), db.backupDao().persons().map { it.name })
             assertEquals(1, db.backupDao().categories().size)
             assertTrue(db.recurringDao().observeActive().first().isEmpty())
+            assertTrue(db.budgetDao().observeActive().first().isEmpty())
         } finally {
             db.close()
             context.deleteDatabase(name)
         }
     }
 
-    /** Runs the exported schema of version 1, the one on the owner's phone. */
-    private fun createVersion1(db: SQLiteDatabase) {
-        val file = File("schemas/${MoneyDatabase::class.java.name}/1.json")
+    /** Runs the exported schema of [version]. */
+    private fun createOld(db: SQLiteDatabase, type: Class<*>, version: Int) {
+        val file = File("schemas/${type.name}/$version.json")
         val schema = JSONObject(file.readText()).getJSONObject("database")
         val entities = schema.getJSONArray("entities")
         for (i in 0 until entities.length()) {
@@ -77,6 +105,6 @@ class MigrationTest {
         }
         val setup = schema.getJSONArray("setupQueries")
         for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
-        db.version = 1
+        db.version = version
     }
 }

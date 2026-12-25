@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Budgets (task 022). -->
+    <string name="budgets_title">Budgets</string>
+    <string name="budgets_total">All spending</string>
+    <string name="budgets_alert_80">80% of this month\'s budget is used</string>
+    <string name="budgets_alert_used_up">This month\'s budget is used up</string>
+    <string name="budgets_msg_no_permission">Allow notifications in the phone\'s settings to get alerts</string>
+</resources>

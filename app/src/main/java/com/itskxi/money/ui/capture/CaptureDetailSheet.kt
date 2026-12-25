@@ -56,6 +56,7 @@ private val DeleteButtonMinHeight = 40.dp
  *
  * @param capture captured notification to inspect.
  * @param onCopy copies the edited sample text without dismissing the sheet.
+ * @param onAdd records the payment and closes the sheet; offered only when it is not in the ledger.
  * @param onDelete deletes this captured notification and closes the sheet.
  * @param onDismiss closes the sheet.
  */
@@ -64,6 +65,7 @@ private val DeleteButtonMinHeight = 40.dp
 fun CaptureDetailSheet(
     capture: CaptureUi,
     onCopy: (text: String) -> Unit,
+    onAdd: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -76,6 +78,10 @@ fun CaptureDetailSheet(
         CaptureDetailContent(
             capture = capture,
             onCopy = onCopy,
+            onAdd = {
+                onAdd()
+                onDismiss()
+            },
             onDelete = {
                 onDelete()
                 onDismiss()
@@ -91,6 +97,7 @@ fun CaptureDetailSheet(
  * @param capture captured notification to display.
  * @param onCopy called with the current edited sample text when Copy sample is tapped.
  * @param onDelete called when Delete is tapped.
+ * @param onAdd called when Add to ledger is tapped.
  */
 @Composable
 fun CaptureDetailContent(
@@ -98,6 +105,7 @@ fun CaptureDetailContent(
     onCopy: (text: String) -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    onAdd: () -> Unit = {},
 ) {
     val colors = MoneyTheme.colors
     var sampleText by rememberSaveable(capture.id) { mutableStateOf(capture.sample) }
@@ -160,6 +168,17 @@ fun CaptureDetailContent(
                         color = colors.inkSecondary,
                     )
                 }
+            }
+        }
+
+        if (capture.status == CaptureStatus.CanAdd) {
+            Button(
+                onClick = onAdd,
+                shape = RoundedCornerShape(MoneyRadius.Tile),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                modifier = Modifier.fillMaxWidth().height(PrimaryButtonHeight),
+            ) {
+                Text(stringResource(R.string.capture_detail_add), fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
 

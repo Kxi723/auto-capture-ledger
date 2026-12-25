@@ -7,12 +7,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.data.AccountRepository
+import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.MYR
+import com.itskxi.money.ui.budgets.BudgetUi
+import com.itskxi.money.ui.budgets.monthBudgets
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +51,8 @@ data class StatsUiState(
     val balanceCurrency: String = MYR,
     /** One point per day over the same six months; empty for months in the future. */
     val balance: List<StatsBalancePoint> = emptyList(),
+    /** The overall budget of the shown month, or null when none is set or the month is not the current one. */
+    val budget: BudgetUi? = null,
     /** Show every amount as "****" (eye button on Accounts). */
     val hideAmounts: Boolean = false,
 ) {
@@ -71,6 +76,7 @@ class StatsViewModel(
     categories: CategoryRepository,
     preferences: UiPreferences,
     fxRates: FxRates,
+    budgets: BudgetRepository,
     private val clock: Clock,
     /** Years of entries are added up here, off the main thread. */
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -88,8 +94,8 @@ class StatsViewModel(
         transactions.observeAllActive(),
         accounts.observeAll(),
         categoriesById,
-        combine(preferences.hideAmounts, fxRates.state, ::Pair),
-    ) { c, entries, accountList, cats, (hide, fx) ->
+        combine(preferences.hideAmounts, fxRates.state, budgets.observe(), ::Triple),
+    ) { c, entries, accountList, cats, (hide, fx, budgetList) ->
         val current = YearMonth.now(clock)
         val end = chartEnd(c.month, current)
         val inMyr = entriesInMyr(entries, accountList, fx.rateMicros)
@@ -109,6 +115,7 @@ class StatsViewModel(
             balanceAccountId = accountId,
             balanceCurrency = accountList.firstOrNull { it.id == accountId }?.currency ?: MYR,
             balance = balanceLine(entries, accountList, accountId, end, LocalDate.now(clock), fx.rateMicros),
+            budget = if (c.month == current) monthBudgets(budgetList, inMyr, cats, c.month, LocalDate.now(clock)).total else null,
             hideAmounts = hide,
         )
     }.flowOn(dispatcher).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
@@ -138,7 +145,7 @@ class StatsViewModel(
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
                 with(app.container) {
-                    StatsViewModel(transactionRepository, accountRepository, categoryRepository, preferences, fxRates, clock)
+                    StatsViewModel(transactionRepository, accountRepository, categoryRepository, preferences, fxRates, budgetRepository, clock)
                 }
             }
         }

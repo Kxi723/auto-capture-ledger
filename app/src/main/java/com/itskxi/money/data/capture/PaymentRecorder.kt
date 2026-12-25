@@ -1,0 +1,180 @@
+package com.itskxi.money.data.capture
+
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import androidx.room.withTransaction
+import com.itskxi.money.data.TransactionRepository
+import com.itskxi.money.data.db.AccountEntity
+import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.data.db.TransactionEntity
+import com.itskxi.money.domain.ENTRY_NOTE_MAX
+import com.itskxi.money.domain.EntryDraft
+import com.itskxi.money.domain.EntrySource
+import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.PaymentKind
+import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.domain.guessCategory
+import com.itskxi.money.domain.paymentNote
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import java.time.Duration
+import java.time.LocalDateTime
+
+/** Something that pays: the eWallet's balance, or one card in Samsung Wallet. */
+data class PaymentSource(
+    /** Name of the setting that remembers its account. */
+    val key: String,
+    val label: String,
+) {
+    companion object {
+        val Tng = PaymentSource("tng_account", "TnG eWallet")
+
+        fun card(name: String) = PaymentSource("card:${name.lowercase()}", name)
+    }
+}
+
+/** Which account each [PaymentSource] belongs to: the owner's choice, or else the one whose name fits. */
+class CaptureAccounts(private val prefs: SharedPreferences) {
+    private val state = MutableStateFlow(prefs.all.mapNotNull { (key, value) -> (value as? String)?.let { key to it } }.toMap())
+
+    /** Account ids the owner chose, by [PaymentSource.key]. */
+    val chosen: StateFlow<Map<String, String>> = state.asStateFlow()
+
+    fun choose(sourceKey: String, accountId: String) {
+        prefs.edit { putString(sourceKey, accountId) }
+        state.value += sourceKey to accountId
+    }
+
+    fun accountFor(source: PaymentSource, accounts: List<AccountEntity>): AccountEntity? =
+        accountFor(source, accounts, state.value[source.key])
+
+    companion object {
+        const val FILE_NAME = "capture_settings"
+    }
+}
+
+/**
+ * The account [source] pays from: the [chosenId], or else the only MYR account whose name fits. Null when
+ * the owner has to choose.
+ */
+fun accountFor(source: PaymentSource, accounts: List<AccountEntity>, chosenId: String?): AccountEntity? {
+    val usable = accounts.filter { it.currency == MYR }
+    usable.firstOrNull { it.id == chosenId }?.let { return it }
+    val name = if (source == PaymentSource.Tng) TNG_NAMES else cardNames(source.label) ?: return null
+    return usable.filter { name.containsMatchIn(it.name) }.singleOrNull()
+}
+
+private val TNG_NAMES = Regex("""\btng\b|touch\s*['\u2019]?\s*n\s*['\u2019]?\s*go""", RegexOption.IGNORE_CASE)
+private val CARD_WORDS = setOf("debit", "credit", "card", "visa", "mastercard", "master", "platinum", "gold", "bank", "the")
+private val HONG_LEONG = setOf("hlb", "hong", "leong")
+
+/** The bank words of a card's name: "HLB Debit Card" fits accounts called HLB or Hong Leong. */
+private fun cardNames(card: String): Regex? {
+    val words = Regex("[a-z]{2,}").findAll(card.lowercase()).map { it.value }.filter { it !in CARD_WORDS }.toMutableSet()
+    if (words.any { it in HONG_LEONG }) {
+        words -= HONG_LEONG
+        words += listOf("hlb", """hong\s*leong""")
+    }
+    if (words.isEmpty()) return null
+    return Regex(words.joinToString("|", """\b(""", """)\b"""), RegexOption.IGNORE_CASE)
+}
+
+/** A payment that was read from a notification or a screenshot. */
+data class CapturedPayment(
+    /** Made from where it came from, so the same one is never recorded twice. */
+    val id: String,
+    val kind: PaymentKind,
+    val amountSen: Long,
+    val person: String?,
+    val source: PaymentSource,
+    val at: LocalDateTime,
+    val entrySource: EntrySource,
+)
+
+sealed interface RecordResult {
+    /** @property maybeTwice a similar entry was already there, so the owner should look before confirming. */
+    data class Added(val entryId: String, val maybeTwice: Boolean) : RecordResult
+
+    /** The ledger has this payment already, as [entryId]. */
+    data class AlreadyThere(val entryId: String) : RecordResult
+
+    /** The owner has to choose an account for this source first. */
+    data object NoAccount : RecordResult
+}
+
+/** Turns payments that were read by the app into entries waiting for confirmation. */
+class PaymentRecorder(
+    private val database: MoneyDatabase,
+    private val transactions: TransactionRepository,
+    val accounts: CaptureAccounts,
+) {
+    /**
+     * @param taken entries that already stand for another payment, so two equal payments minutes apart are
+     *   not taken for one.
+     */
+    suspend fun record(payment: CapturedPayment, taken: Set<String> = emptySet()): RecordResult = database.withTransaction {
+        val account = accounts.accountFor(payment.source, database.accountDao().observeActive().first())
+            ?: return@withTransaction RecordResult.NoAccount
+        if (transactions.byId(payment.id) != null) return@withTransaction RecordResult.AlreadyThere(payment.id)
+
+        val dao = database.transactionDao()
+        val similar = dao.withAmount(
+            account.id, payment.amountSen, payment.at.minusMinutes(SIMILAR_MINUTES), payment.at.plusMinutes(SIMILAR_MINUTES),
+        ).filter { it.movesLike(payment.kind, account.id) }
+        similar.filter { it.id !in taken && it.isSamePayment(payment) }
+            .minByOrNull { it.minutesFrom(payment.at) }
+            ?.let { return@withTransaction RecordResult.AlreadyThere(it.id) }
+
+        val type = payment.kind.type
+        val note = paymentNote(payment.kind, payment.person)?.take(ENTRY_NOTE_MAX)
+        val category = if (payment.kind == PaymentKind.PAID) {
+            guessCategory(transactions.habits(type, payment.at), payment.at, account.id)
+        } else {
+            // The same person goes where the owner put them last time.
+            note?.let { dao.lastCategoryForNote(type, it) }
+        }
+        transactions.addPending(
+            id = payment.id,
+            draft = EntryDraft(
+                type = type,
+                amountSen = payment.amountSen,
+                categoryId = category ?: if (type == TransactionType.INCOME) "income.other" else "expense.other",
+                accountId = account.id,
+                occurredAt = payment.at,
+                note = note,
+            ),
+            source = payment.entrySource,
+        )
+        RecordResult.Added(payment.id, maybeTwice = similar.isNotEmpty())
+    }
+
+    /** Entered by another way at nearly the same time: a notification and a screenshot, or typed by hand. */
+    private fun TransactionEntity.isSamePayment(payment: CapturedPayment): Boolean {
+        val minutes = when (source) {
+            payment.entrySource -> return false
+            EntrySource.NOTIFICATION, EntrySource.SCREENSHOT -> SAME_CAPTURE_MINUTES
+            // Only a notification is sure to arrive at the moment of paying.
+            EntrySource.MANUAL -> if (payment.entrySource == EntrySource.NOTIFICATION) SAME_MANUAL_MINUTES else return false
+            else -> return false
+        }
+        return minutesFrom(payment.at) <= minutes
+    }
+
+    private fun TransactionEntity.minutesFrom(at: LocalDateTime) = Duration.between(occurredAt, at).abs().toMinutes()
+
+    private fun TransactionEntity.movesLike(kind: PaymentKind, account: String): Boolean = when (type) {
+        TransactionType.EXPENSE, TransactionType.LEND, TransactionType.REPAY -> kind != PaymentKind.RECEIVED
+        TransactionType.INCOME, TransactionType.COLLECT, TransactionType.BORROW -> kind == PaymentKind.RECEIVED
+        TransactionType.TRANSFER -> (toAccountId == account) == (kind == PaymentKind.RECEIVED)
+        TransactionType.ADJUST_UP, TransactionType.ADJUST_DOWN -> false
+    }
+
+    private companion object {
+        /** An entry typed by hand is rarely timed to the minute. */
+        const val SIMILAR_MINUTES = 180L
+        const val SAME_CAPTURE_MINUTES = 3L
+        const val SAME_MANUAL_MINUTES = 10L
+    }
+}

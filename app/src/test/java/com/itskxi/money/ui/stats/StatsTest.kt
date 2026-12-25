@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.itskxi.money.data.AccountRepository
+import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.InMemoryUiPreferences
 import com.itskxi.money.data.TransactionRepository
@@ -68,7 +69,7 @@ class StatsTest {
         ledger.add(EntryDraft(TransactionType.INCOME, 50000, "income.salary", bank, occurredAt = noon.minusDays(5)))
         ledger.add(EntryDraft(TransactionType.TRANSFER, 20000, null, bank, wallet, 100, noon.minusDays(3)))
         accounts.adjustBalance(wallet, 99999)
-        viewModel = StatsViewModel(ledger, accounts, categories, InMemoryUiPreferences(), testFxRates(clock), clock)
+        viewModel = StatsViewModel(ledger, accounts, categories, InMemoryUiPreferences(), testFxRates(clock), BudgetRepository(db, clock), clock)
     }
 
     @After

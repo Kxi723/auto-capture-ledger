@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.data.capture.CaptureAccounts
+import com.itskxi.money.data.capture.PaymentRecorder
+import com.itskxi.money.data.capture.PaymentSource
 import com.itskxi.money.data.capture.ScreenshotImporter
 import com.itskxi.money.data.capture.ScreenshotResult
 import com.itskxi.money.data.db.MoneyDatabase
@@ -38,6 +41,7 @@ class ScreenshotImporterTest {
     private lateinit var accounts: AccountRepository
     private lateinit var ledger: TransactionRepository
     private lateinit var importer: ScreenshotImporter
+    private lateinit var choices: CaptureAccounts
     private var lines: () -> List<OcrLine> = { page("T000011112222") }
 
     private fun page(number: String) = listOf(
@@ -55,7 +59,8 @@ class ScreenshotImporterTest {
         accounts = AccountRepository(db, clock)
         ledger = TransactionRepository(db, clock)
         val prefs = context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
-        importer = ScreenshotImporter(db, ledger, { lines() }, prefs)
+        choices = CaptureAccounts(prefs)
+        importer = ScreenshotImporter(PaymentRecorder(db, ledger, choices)) { lines() }
         accounts.create(AccountDraft("Bank", AccountType.BANK, "bank"))
     }
 
@@ -75,7 +80,7 @@ class ScreenshotImporterTest {
         assertEquals(ScreenshotResult.AlreadyThere, share())
         val entry = entries().single()
         assertEquals(
-            listOf<Any?>(TransactionStatus.PENDING, EntrySource.SCREENSHOT, wallet, 1890L, "Kopi Stall", paidAt, "expense.other"),
+            listOf<Any?>(TransactionStatus.PENDING, EntrySource.SCREENSHOT, wallet, 1890L, null, paidAt, "expense.other"),
             with(entry) { listOf(status, source, accountId, amountSen, note, occurredAt, categoryId) },
         )
         // Deleted by mistake: sharing it again brings it back.
@@ -87,6 +92,9 @@ class ScreenshotImporterTest {
     @Test
     fun learnsTheCategoryAndNoticesDoubles() = runTest {
         val wallet = wallet()
+        for (day in 1L..3L) {
+            ledger.add(EntryDraft(TransactionType.EXPENSE, 500, "expense.food.drinks", wallet, occurredAt = paidAt.minusDays(day)))
+        }
         ledger.add(EntryDraft(TransactionType.EXPENSE, 1890, "expense.food.drinks", wallet, occurredAt = paidAt.plusMinutes(40), note = "kopi stall"))
         assertEquals(ScreenshotResult.Added(1890, maybeTwice = true), share())
         val added = entries().single { it.source == EntrySource.SCREENSHOT }
@@ -102,7 +110,7 @@ class ScreenshotImporterTest {
         assertEquals(ScreenshotResult.NoAccount, share())
         val spare = wallet("Spare")
         assertEquals(ScreenshotResult.NoAccount, share())
-        importer.chooseAccount(spare)
+        choices.choose(PaymentSource.Tng.key, spare)
         share()
         assertEquals(spare, entries().single().accountId)
     }

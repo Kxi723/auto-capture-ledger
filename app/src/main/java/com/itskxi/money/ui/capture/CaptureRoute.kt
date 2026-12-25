@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.R
 import com.itskxi.money.data.capture.PaymentNotificationListener
+import com.itskxi.money.data.capture.RecordResult
 
 /** Callbacks of the Payment notifications screen; do-nothing defaults for previews and screenshot tests. */
 @Immutable
@@ -32,8 +33,10 @@ data class CaptureActions(
     val onDelete: (id: String) -> Unit = {},
     /** Deletes every captured notification; confirm first. */
     val onClear: () -> Unit = {},
-    /** Account that shared TnG screenshots are recorded in. */
-    val onChooseTngAccount: (accountId: String) -> Unit = {},
+    /** Account that payments of a source (see PaymentSourceUi) are recorded in. */
+    val onChooseAccount: (sourceKey: String, accountId: String) -> Unit = { _, _ -> },
+    /** Adds a notification that is not in the ledger yet. */
+    val onAddToLedger: (id: String) -> Unit = {},
 )
 
 /** The Payment notifications screen wired to its [CaptureViewModel]. It takes the place of the Me tab's content. */
@@ -65,7 +68,17 @@ fun CaptureRoute(
             },
             onDelete = viewModel::delete,
             onClear = viewModel::clear,
-            onChooseTngAccount = viewModel::chooseTngAccount,
+            onChooseAccount = viewModel::chooseAccount,
+            onAddToLedger = { id ->
+                viewModel.addToLedger(id) { result ->
+                    val text = when (result) {
+                        is RecordResult.Added -> if (result.maybeTwice) R.string.capture_msg_added_similar else R.string.capture_msg_added
+                        is RecordResult.AlreadyThere -> R.string.share_already_there
+                        RecordResult.NoAccount -> R.string.capture_msg_choose_account
+                    }
+                    showMessage(context.getString(text))
+                }
+            },
         )
     }
     BackHandler(onBack = actions.onBack)

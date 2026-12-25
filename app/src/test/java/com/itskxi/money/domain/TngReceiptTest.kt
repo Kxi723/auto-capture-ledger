@@ -33,7 +33,7 @@ class TngReceiptTest {
         add(label("Transaction No.", 1376)); add(value(number, 1376))
     }
 
-    private val expected = TngReceipt(1890, "Kopi Stall", LocalDateTime.of(2026, 12, 20, 13, 7), "T000011112222")
+    private val expected = TngReceipt(1890, PaymentKind.PAID, null, LocalDateTime.of(2026, 12, 20, 13, 7), "T000011112222")
 
     @Test
     fun readsAPayment() {
@@ -54,11 +54,38 @@ class TngReceiptTest {
     }
 
     @Test
-    fun joinsNamesOverTwoLines() {
-        val result = readTngDetails(page(merchant = listOf("The Very Long Noodle", "House Sdn. Bhd.")))
-        assertEquals("The Very Long Noodle House", (result as TngResult.Payment).receipt.merchant)
-        assertEquals("Berhad Books", cleanMerchant("Berhad Books"))
-        assertEquals("Corner Mart", cleanMerchant("Corner Mart (M) Bhd".replace(" (M)", "")))
+    fun readsDuitNowPaymentsWhateverTheLogoAdds() {
+        // The logo beside the type carries the word DuitNow in small letters.
+        val logo = OcrLine("DuitNow", 590, 405, 645, 420)
+        assertEquals(TngResult.Payment(expected), readTngDetails(page(type = "DuitNow QR TNGD") + logo))
+        assertEquals(TngResult.Payment(expected), readTngDetails(page(type = "DuitNow DuitNow QR TNGD")))
+        assertEquals(TngResult.Payment(expected), readTngDetails(page() + logo))
+        assertEquals(TngResult.OtherKind, readTngDetails(page(type = "DuitNow QR TNGD", amount = "+RM18.90")))
+    }
+
+    private fun received(amount: String = "+RM45.60", from: String? = "TAN SAMPLE NAME", type: String = "DuitNow Received") = buildList {
+        add(OcrLine("Details", 140, 50, 300, 95))
+        add(OcrLine(amount, 43, 205, 425, 275))
+        add(OcrLine("0 points", 840, 225, 970, 258))
+        add(label("Transaction Type", 396)); add(value(type, 396)); add(OcrLine("DuitNow", 600, 405, 655, 420))
+        if (from != null) { add(label("Receive From", 523)); add(value(from, 523)) }
+        add(label("Date/Time", 650)); add(value("21/12/2026 09:15:02", 650))
+        add(label("Wallet Ref", 799)); add(value("2026122100000000000000000000", 776)); add(value("111", 822))
+        add(label("Status", 949)); add(value("Successful", 949))
+        add(label("Transaction No.", 1098)); add(value("20261221TESTMYKL0000QR1111", 1075)); add(value("2222", 1121))
+        add(label("Remarks", 1247)); add(value("QR11112222", 1247))
+        add(label("DuitNow Ref No.", 1396)); add(value("20261221TESTMYKL0000QR111", 1373)); add(value("12222", 1419))
+        add(OcrLine("Want to earn points?", 250, 1560, 640, 1600))
+        add(OcrLine("Ask your merchant for a DuitNow QR", 250, 1620, 860, 1660))
+    }
+
+    @Test
+    fun readsMoneyReceivedWithItsSender() {
+        val money = TngReceipt(4560, PaymentKind.RECEIVED, "TAN SAMPLE NAME", LocalDateTime.of(2026, 12, 21, 9, 15), "20261221TESTMYKL0000QR11112222")
+        assertEquals(TngResult.Payment(money), readTngDetails(received()))
+        assertEquals(TngResult.Payment(money), readTngDetails(received(amount = "RM45.60").shuffled()))
+        assertEquals(TngResult.OtherKind, readTngDetails(received(amount = "-RM45.60")))
+        assertEquals(TngResult.Unreadable, readTngDetails(received(from = null)))
     }
 
     @Test

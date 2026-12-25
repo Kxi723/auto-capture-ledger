@@ -78,7 +78,10 @@ class CaptureScreenshotTest {
                         allowed = true,
                         captures = sampleCaptures(),
                         accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
-                        tngAccountId = "acc-2",
+                        sources = listOf(
+                            PaymentSourceUi("tng_account", "TnG eWallet", "acc-2"),
+                            PaymentSourceUi("card:sample debit card", "Sample Debit Card", null),
+                        ),
                     ),
                     actions = CaptureActions(),
                     today = SampleToday,
@@ -120,6 +123,7 @@ private fun sampleCaptures(): List<CaptureUi> = listOf(
         title = "Payment successful",
         text = "You paid RM 4.50 to Kopi Stall via QR Pay.",
         postedAt = LocalDateTime.of(2026, 12, 21, 13, 7),
+        status = CaptureStatus.InLedger,
     ),
     CaptureUi(
         id = "cap-2",
@@ -127,6 +131,7 @@ private fun sampleCaptures(): List<CaptureUi> = listOf(
         title = "Card payment",
         text = "RM 12.80 at Morning Bakery with card ending 4321.",
         postedAt = LocalDateTime.of(2026, 12, 21, 9, 15),
+        status = CaptureStatus.CanAdd,
     ),
     CaptureUi(
         id = "cap-3",
@@ -157,4 +162,5 @@ private fun sampleDetailCapture(): CaptureUi = CaptureUi(
     title = "Payment successful",
     text = "You paid RM 4.50 to Kopi Stall on 20 Dec 2026 at 13:07. Ref 884210.",
     postedAt = LocalDateTime.of(2026, 12, 20, 13, 7),
+    status = CaptureStatus.CanAdd,
 )

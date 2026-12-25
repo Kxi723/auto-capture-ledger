@@ -28,6 +28,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +46,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.itskxi.money.R
+import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.accounts.AccountsRoute
 import com.itskxi.money.ui.add.AddEntryRoute
+import com.itskxi.money.ui.budgets.BudgetsRoute
 import com.itskxi.money.ui.capture.CaptureRoute
 import com.itskxi.money.ui.categories.CategoriesRoute
 import com.itskxi.money.ui.icons.MoneyIcons
@@ -77,15 +80,17 @@ enum class MainTab(@StringRes val label: Int) {
 }
 
 /** Screens opened from the Me tab. */
-enum class MePage { Recurring, Categories, Captures }
+enum class MePage { Recurring, Categories, Budgets, Captures }
 
 /**
  * App shell: the bottom navigation and one screen per tab.
  *
  * @param initialTab tab shown first; tests use it to capture each screen.
+ * @param quickAdd kind of entry to open the add sheet for right away, or null.
+ * @param onQuickAddOpened called once that sheet is open, so it does not open again.
  */
 @Composable
-fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
+fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = null, onQuickAddOpened: () -> Unit = {}) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -103,15 +108,24 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
     var addCount by rememberSaveable { mutableIntStateOf(0) }
     // Entry being edited in the add sheet, or null when adding a new one.
     var editEntryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var addType by rememberSaveable { mutableStateOf(TransactionType.EXPENSE) }
     // Account chosen by tapping its card on the Accounts tab; the Ledger shows only its entries.
     var ledgerAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     // The screen standing in for the Me page, and whether the IOUs screen stands in for the cards.
     var mePage by rememberSaveable { mutableStateOf<MePage?>(null) }
     var iousOpen by rememberSaveable { mutableStateOf(false) }
-    val openAddSheet: (String?) -> Unit = { entryId ->
+    var statsBudgetsOpen by rememberSaveable { mutableStateOf(false) }
+    val openAddSheet: (String?, TransactionType) -> Unit = { entryId, type ->
         editEntryId = entryId
+        addType = type
         addCount += 1
         addSession = addCount
+    }
+    LaunchedEffect(quickAdd) {
+        if (quickAdd != null) {
+            openAddSheet(null, quickAdd)
+            onQuickAddOpened()
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -125,9 +139,10 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                         // Tapping the same tab again goes back to its first page.
                         if (it == MainTab.Me && tab == it) mePage = null
                         if (it == MainTab.Accounts && tab == it) iousOpen = false
+                        if (it == MainTab.Stats && tab == it) statsBudgetsOpen = false
                         tab = it
                     },
-                    onAdd = { openAddSheet(null) },
+                    onAdd = { openAddSheet(null, TransactionType.EXPENSE) },
                 )
             },
         ) { padding ->
@@ -135,7 +150,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                 MainTab.Ledger -> LedgerRoute(
                     accountFilterId = ledgerAccountId,
                     onClearAccountFilter = { ledgerAccountId = null },
-                    onEdit = { entryId -> openAddSheet(entryId) },
+                    onEdit = { entryId -> openAddSheet(entryId, TransactionType.EXPENSE) },
                     onMessage = showMessage,
                     onUndoMessage = showUndo,
                     modifier = Modifier.padding(padding),
@@ -174,17 +189,27 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger) {
                             onUndoMessage = showUndo,
                             modifier = content,
                         )
+                        MePage.Budgets -> BudgetsRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
                         MePage.Captures -> CaptureRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
                         null -> MeRoute(onOpenPage = { mePage = it }, onMessage = showMessage, modifier = content)
                     }
                 }
-                MainTab.Stats -> StatsRoute(modifier = Modifier.padding(padding))
+                MainTab.Stats -> if (statsBudgetsOpen) {
+                    BudgetsRoute(
+                        onClose = { statsBudgetsOpen = false },
+                        onMessage = showMessage,
+                        modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                    )
+                } else {
+                    StatsRoute(onOpenBudgets = { statsBudgetsOpen = true }, modifier = Modifier.padding(padding))
+                }
             }
         }
         addSession?.let { session ->
             AddEntryRoute(
                 session = session,
                 entryId = editEntryId,
+                type = addType,
                 onClose = { addSession = null },
                 onMessage = showMessage,
             )
