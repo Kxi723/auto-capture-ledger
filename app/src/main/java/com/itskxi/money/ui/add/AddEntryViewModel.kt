@@ -27,6 +27,7 @@ import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.convertMoney
 import com.itskxi.money.domain.guessAccount
 import com.itskxi.money.domain.involvesSgd
+import com.itskxi.money.domain.isTimePrinted
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.problems
@@ -106,6 +107,10 @@ data class AddEntryUiState(
     val toAccountId: String? = null,
     val feeSen: Long = 0,
     val occurredAt: LocalDateTime = LocalDateTime.MIN,
+    /** The date of [occurredAt] could not be read from a receipt, so ask for it instead of showing it. */
+    val dateMissing: Boolean = false,
+    /** The same for its time. */
+    val timeMissing: Boolean = false,
     val note: String = "",
     /** Frequent transfer routes for the Transfer tab chips. */
     val transferShortcuts: List<TransferShortcutUi> = emptyList(),
@@ -156,6 +161,8 @@ private data class Form(
     val toAccountId: String? = null,
     val feeSen: Long = 0,
     val occurredAt: LocalDateTime = LocalDateTime.MIN,
+    val dateMissing: Boolean = false,
+    val timeMissing: Boolean = false,
     val note: String = "",
     val shortcuts: List<TransferShortcut> = emptyList(),
     /** Earlier entries, to suggest categories and the account from. */
@@ -232,6 +239,8 @@ class AddEntryViewModel(
             toAccountId = f.toAccountId,
             feeSen = f.feeSen,
             occurredAt = f.occurredAt,
+            dateMissing = f.dateMissing,
+            timeMissing = f.timeMissing,
             note = f.note,
             transferShortcuts = f.shortcuts.mapNotNull { s ->
                 val from = names[s.fromAccountId] ?: return@mapNotNull null
@@ -248,7 +257,7 @@ class AddEntryViewModel(
             rateDate = fx.rateDate.takeIf { f.ownRate == null },
             accountCurrency = accountCurrency,
             problems = draft.problems() + if (usesRate && draft.rateMicros == null) setOf(EntryProblem.RateMissing) else emptySet(),
-        )
+        ).let { if (f.dateMissing || f.timeMissing) it.copy(problems = it.problems + EntryProblem.WhenMissing) else it }
     }
 
     val state: StateFlow<AddEntryUiState> = combine(formState, aiReading, ai?.isReady ?: flowOf(false)) { state, reading, ready ->
@@ -410,7 +419,7 @@ class AddEntryViewModel(
     }
 
     fun setOccurredAt(occurredAt: LocalDateTime) =
-        form.update { it.copy(occurredAt = occurredAt.truncatedTo(ChronoUnit.MINUTES)) }
+        form.update { it.copy(occurredAt = occurredAt.truncatedTo(ChronoUnit.MINUTES), dateMissing = false, timeMissing = false) }
 
     /** Note text; anything past [ENTRY_NOTE_MAX] characters is cut off. */
     fun setNote(note: String) = form.update { it.copy(note = note.take(ENTRY_NOTE_MAX)) }
@@ -421,6 +430,7 @@ class AddEntryViewModel(
         val draft = f.toDraft(fxRates.state.value.rateMicros)
         val currencies = state.value.accounts.associate { it.id to it.currency }
         val needsRate = draft.involvesSgd(currencies[f.accountId] ?: MYR, currencies[f.toAccountId])
+        if (f.dateMissing || f.timeMissing) return
         if (!f.started || draft.problems().isNotEmpty() || (needsRate && draft.rateMicros == null)) return
         viewModelScope.launch {
             if (f.editingId != null) {
@@ -436,15 +446,20 @@ class AddEntryViewModel(
     /**
      * Reads a receipt photo or a recording. One entry fills in the form for the owner to check; several go
      * to the ledger to be confirmed there.
+     *
+     * @param printed what the phone itself read from the photo, to check the time against.
      */
-    fun read(input: AiInput, mimeType: String, bytes: ByteArray) {
+    fun read(input: AiInput, mimeType: String, bytes: ByteArray, printed: List<String> = emptyList()) {
         val reader = ai ?: return
         if (aiReading.value != null) return
         aiReading.value = input
         aiJob = viewModelScope.launch {
             try {
                 when (val result = reader.read(input, mimeType, bytes)) {
-                    is AiResult.Entries -> use(input, result.entries)
+                    is AiResult.Entries -> use(
+                        input,
+                        if (input == AiInput.Voice) result.entries else result.entries.map { it.withPrintedTime(printed) },
+                    )
                     else -> eventChannel.send(AddEntryEvent.NotRead(input, result))
                 }
             } finally {
@@ -456,6 +471,14 @@ class AddEntryViewModel(
     /** Gives up on what is being read, e.g. because the sheet was closed. */
     fun stopReading() {
         aiJob?.cancel()
+    }
+
+    private fun AiEntry.withPrintedTime(printed: List<String>) = if (time != null && isTimePrinted(time, printed)) this else copy(time = null)
+
+    /** When it happened, with the present for what is not known. Saying nothing about when means now. */
+    private fun AiEntry.at(): LocalDateTime {
+        val now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MINUTES)
+        return minOf(LocalDateTime.of(date ?: now.toLocalDate(), time ?: now.toLocalTime()), now)
     }
 
     private suspend fun use(input: AiInput, entries: List<AiEntry>) {
@@ -474,7 +497,7 @@ class AddEntryViewModel(
                 amountSen = entry.amountSen,
                 categoryId = entry.categoryId ?: if (entry.type == TransactionType.INCOME) "income.other" else "expense.other",
                 accountId = account,
-                occurredAt = entry.occurredAt,
+                occurredAt = entry.at(),
                 note = entry.note,
                 currency = entry.currency,
                 rateMicros = rate,
@@ -487,14 +510,14 @@ class AddEntryViewModel(
 
     private suspend fun usualAccount(entry: AiEntry): String? {
         val active = accounts.observeActive().first().map { it.id }
-        return guessAccount(form.value.habits[entry.type].orEmpty(), entry.occurredAt, entry.categoryId?.let(::setOf))
+        return guessAccount(form.value.habits[entry.type].orEmpty(), entry.at(), entry.categoryId?.let(::setOf))
             ?.takeIf { it in active } ?: defaultAccount(entry.type)
     }
 
     private suspend fun fill(entry: AiEntry, source: EntrySource) {
         // Paying already made an entry from the notification; the receipt completes that one.
         val captured = if (source == EntrySource.RECEIPT && entry.type == TransactionType.EXPENSE && entry.currency == MYR) {
-            transactions.capturedLike(entry.amountSen, entry.occurredAt)
+            transactions.capturedLike(entry.amountSen, entry.at())
         } else {
             null
         }
@@ -510,7 +533,10 @@ class AddEntryViewModel(
                 categoryId = entry.categoryId,
                 accountId = account,
                 accountChosen = true,
-                occurredAt = captured?.occurredAt ?: entry.occurredAt,
+                occurredAt = captured?.occurredAt ?: entry.at(),
+                // Someone talking means now unless they say otherwise; a receipt has its own time, so ask for it.
+                dateMissing = source == EntrySource.RECEIPT && captured == null && entry.date == null,
+                timeMissing = source == EntrySource.RECEIPT && captured == null && entry.time == null,
                 note = entry.note ?: it.note,
                 source = source,
             )

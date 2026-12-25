@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.itskxi.money.MoneyApplication
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -29,6 +31,16 @@ object ReceiptPhoto {
     /** Removes the camera's photo; only the copy in memory is needed. */
     fun deleteTarget(context: Context) {
         file(context).delete()
+    }
+
+    /** The words on the picture as this phone reads them, without a network; empty when it cannot. */
+    suspend fun lines(context: Context, picture: Uri): List<String> = try {
+        (context.applicationContext as MoneyApplication).container.textFinder.find(picture).map { it.text }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Whatever stops the text recognition, the owner fills in the time instead.
+        emptyList()
     }
 
     /** The picture upright, at most [MAX_SIDE] pixels long and without its hidden data such as the place; null when unreadable. */

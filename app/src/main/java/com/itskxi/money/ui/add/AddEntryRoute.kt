@@ -127,11 +127,12 @@ fun AddEntryRoute(
             onReceipt = { picture ->
                 scope.launch {
                     val photo = ReceiptPhoto.shrink(context, picture)
+                    val printed = ReceiptPhoto.lines(context, picture)
                     ReceiptPhoto.deleteTarget(context)
                     if (photo == null) {
                         showMessage(resources.getString(R.string.ai_photo_unreadable))
                     } else {
-                        viewModel.read(AiInput.Receipt, ReceiptPhoto.MIME_TYPE, photo)
+                        viewModel.read(AiInput.Receipt, ReceiptPhoto.MIME_TYPE, photo, printed)
                     }
                 }
             },

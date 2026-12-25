@@ -18,6 +18,7 @@ import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.AiInput
 import com.itskxi.money.domain.EntryDraft
+import com.itskxi.money.domain.EntryProblem
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
@@ -80,9 +81,11 @@ class AiEntryFormTest {
 
     private suspend fun state(predicate: (AddEntryUiState) -> Boolean) = viewModel.state.first(predicate)
 
+    private var printed = emptyList<String>()
+
     private suspend fun read(input: AiInput, vararg rows: String): AddEntryEvent {
         model.answer = { """{"entries":[${rows.joinToString(",")}]}""" }
-        viewModel.read(input, "x/y", byteArrayOf(1))
+        viewModel.read(input, "x/y", byteArrayOf(1), printed)
         return viewModel.events.first()
     }
 
@@ -118,6 +121,26 @@ class AiEntryFormTest {
         viewModel.events.first()
         val entry = ledger.observeAllActive().first().single()
         assertEquals(listOf("n1", "expense.food.groceries", TransactionStatus.CONFIRMED), listOf(entry.id, entry.categoryId, entry.status))
+    }
+
+    @Test
+    fun whatAReceiptDoesNotShowIsAskedFor() = runTest {
+        printed = listOf("Kopi Stall", "18/12/2026 08:45")
+        read(AiInput.Receipt, """{"type":"expense","amount":"5.00","category":"E2","date":"2026-12-18","time":"08:45"}""")
+        val sure = state { it.amountSen == 500L }
+        assertEquals(listOf(false, false, true, LocalDateTime.of(2026, 12, 18, 8, 45)), listOf(sure.dateMissing, sure.timeMissing, sure.canSave, sure.occurredAt))
+
+        // The phone reads another time than the AI, so it is left open, and saving waits for it.
+        read(AiInput.Receipt, """{"type":"expense","amount":"6.00","category":"E2","date":"2026-12-18","time":"09:45"}""")
+        val unsure = state { it.amountSen == 600L }
+        assertEquals(listOf(false, true, setOf(EntryProblem.WhenMissing)), listOf(unsure.dateMissing, unsure.timeMissing, unsure.problems))
+        viewModel.save()
+        assertEquals(0, ledger.observeAllActive().first().size)
+        viewModel.setOccurredAt(LocalDateTime.of(2026, 12, 18, 9, 50))
+        assertTrue(state { !it.timeMissing }.canSave)
+
+        read(AiInput.Receipt, """{"type":"expense","amount":"7.00","category":"E2"}""")
+        assertEquals(true to true, state { it.amountSen == 700L }.let { it.dateMissing to it.timeMissing })
     }
 
     @Test

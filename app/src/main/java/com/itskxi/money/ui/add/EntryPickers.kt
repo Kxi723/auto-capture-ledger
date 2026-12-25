@@ -211,6 +211,8 @@ fun AccountPickerSheet(
  * @param initialDateTime starting date and time to preselect.
  * @param onConfirm called with the chosen local date and time.
  * @param onDismiss called when either step is cancelled.
+ * @param dateMissing true to preselect no date.
+ * @param timeMissing true to start the clock at 12:00; when the date is known, only the time is asked.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -218,6 +220,8 @@ fun EntryDateTimePicker(
     initialDateTime: LocalDateTime,
     onConfirm: (LocalDateTime) -> Unit,
     onDismiss: () -> Unit,
+    dateMissing: Boolean = false,
+    timeMissing: Boolean = false,
 ) {
     val colors = MoneyTheme.colors
     val today = remember { LocalDate.now() }
@@ -228,7 +232,8 @@ fun EntryDateTimePicker(
             initialDateTime
         }
     }
-    var pickedDate by remember { mutableStateOf<LocalDate?>(null) }
+    // When only the time is missing, the date is right already and need not be asked again.
+    var pickedDate by remember { mutableStateOf(effectiveInitial.toLocalDate().takeIf { timeMissing && !dateMissing }) }
 
     val dateStep = pickedDate
     if (dateStep == null) {
@@ -242,7 +247,7 @@ fun EntryDateTimePicker(
             clamped.toEpochDay() * MILLIS_PER_DAY
         }
         val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialDateMillis,
+            initialSelectedDateMillis = initialDateMillis.takeUnless { dateMissing },
             selectableDates = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean =
                     Math.floorDiv(utcTimeMillis, MILLIS_PER_DAY) <= todayEpochDay
@@ -289,8 +294,8 @@ fun EntryDateTimePicker(
         }
     } else {
         val timePickerState = rememberTimePickerState(
-            initialHour = effectiveInitial.hour,
-            initialMinute = effectiveInitial.minute,
+            initialHour = if (timeMissing) 12 else effectiveInitial.hour,
+            initialMinute = if (timeMissing) 0 else effectiveInitial.minute,
             is24Hour = true,
         )
         AlertDialog(

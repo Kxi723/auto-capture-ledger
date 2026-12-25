@@ -107,6 +107,8 @@ private val NoteInputCornerRadius = 12.dp
 private const val TabularNumbers = "tnum"
 private val RateDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
+private val TimeOnlyFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+
 private enum class AccountPickerMode {
     Primary,
     TransferFrom,
@@ -312,6 +314,8 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                                 accountName = state.accountId?.let { accountNames[it] },
                                 accountCurrency = state.accountCurrency,
                                 occurredAt = state.occurredAt,
+                                dateMissing = state.dateMissing,
+                                timeMissing = state.timeMissing,
                                 feeSen = state.feeSen,
                                 onPickAccount = {
                                     focusManager.clearFocus()
@@ -390,6 +394,8 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
     if (showDateTimePicker) {
         EntryDateTimePicker(
             initialDateTime = state.occurredAt,
+            dateMissing = state.dateMissing,
+            timeMissing = state.timeMissing,
             onConfirm = { chosen ->
                 actions.onSetOccurredAt(chosen)
                 showDateTimePicker = false
@@ -791,6 +797,8 @@ private fun MetaRow(
     accountName: String?,
     accountCurrency: String,
     occurredAt: LocalDateTime,
+    dateMissing: Boolean,
+    timeMissing: Boolean,
     feeSen: Long,
     onPickAccount: () -> Unit,
     onPickDateTime: () -> Unit,
@@ -811,9 +819,14 @@ private fun MetaRow(
         }
 
         MetaPill(
-            text = entryDateTimeLabel(occurredAt),
+            text = when {
+                dateMissing && timeMissing -> stringResource(R.string.add_when_both)
+                dateMissing -> stringResource(R.string.add_when_date, occurredAt.format(TimeOnlyFormatter))
+                timeMissing -> stringResource(R.string.add_when_time, occurredAt.format(RateDateFormatter))
+                else -> entryDateTimeLabel(occurredAt)
+            },
             icon = MoneyIcons.Clock,
-            highlighted = false,
+            highlighted = dateMissing || timeMissing,
             tabular = true,
             onClick = onPickDateTime,
         )
@@ -945,6 +958,7 @@ private fun firstProblemMessage(problems: Set<EntryProblem>): String? = when {
     EntryProblem.AccountMissing in problems -> stringResource(R.string.add_problem_account)
     EntryProblem.ToAccountMissing in problems -> stringResource(R.string.add_problem_to_account)
     EntryProblem.SameAccount in problems -> stringResource(R.string.add_problem_same_account)
+    EntryProblem.WhenMissing in problems -> stringResource(R.string.add_problem_when)
     EntryProblem.RateMissing in problems -> stringResource(R.string.add_problem_rate)
     else -> null
 }

@@ -54,7 +54,8 @@ class SuggestionScreenshotTest {
                         accounts = sampleAccounts(),
                         accountId = "acc-ewallet",
                         occurredAt = LocalDateTime.of(LocalDate.now(), LocalTime.of(12, 35)),
-                        problems = emptySet(),
+                        timeMissing = true,
+                        problems = setOf(com.itskxi.money.domain.EntryProblem.WhenMissing),
                     ),
                     actions = AddEntryActions(),
                 )

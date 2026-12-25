@@ -18,6 +18,10 @@
     <string name="ai_limit">The free uses are gone for now. Try again later.</string>
     <string name="ai_offline">No internet connection</string>
     <string name="ai_failed">Google could not read it this time. Try again.</string>
+    <string name="add_when_both">Set date and time</string>
+    <string name="add_when_date">%1$s, set date</string>
+    <string name="add_when_time">%1$s, set time</string>
+    <string name="add_problem_when">Set when this was paid</string>
     <string name="ai_check_and_save">Check it, then save</string>
     <plurals name="ai_added_pending">
         <item quantity="one">%1$d entry added. Confirm it in the ledger.</item>

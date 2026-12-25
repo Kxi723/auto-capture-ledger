@@ -31,7 +31,7 @@ data class EntryDraft(
 )
 
 /** Reasons an [EntryDraft] cannot be saved. */
-enum class EntryProblem { UnsupportedType, AmountMissing, CategoryMissing, AccountMissing, ToAccountMissing, SameAccount, FeeInvalid, RateMissing }
+enum class EntryProblem { UnsupportedType, AmountMissing, CategoryMissing, AccountMissing, ToAccountMissing, SameAccount, FeeInvalid, RateMissing, WhenMissing }
 
 /** Longest note; it must fit on one ledger row. */
 const val ENTRY_NOTE_MAX = 60

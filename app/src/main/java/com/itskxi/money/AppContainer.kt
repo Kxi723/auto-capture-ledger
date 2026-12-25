@@ -53,7 +53,7 @@ class AppContainer(
     val fxRates: FxRates,
     val appLock: AppLock,
     captureDatabase: () -> CaptureDatabase,
-    textFinder: TextFinder,
+    val textFinder: TextFinder,
     captureSettings: SharedPreferences,
     val budgetAlerts: BudgetAlerts,
     val aiKey: AiKey,

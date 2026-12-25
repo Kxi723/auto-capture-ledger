@@ -28,7 +28,10 @@ data class AiEntry(
     val categoryId: String?,
     /** Null when none was named. */
     val accountId: String?,
-    val occurredAt: LocalDateTime,
+    /** Null when it was not given or could not be right; never guessed. */
+    val date: LocalDate?,
+    /** Null when it was not given or could not be right; never guessed. */
+    val time: LocalTime?,
     val note: String?,
 )
 
@@ -51,7 +54,11 @@ fun aiPrompt(input: AiInput, choices: AiChoices, now: LocalDateTime): String = b
     appendLine("type: expense or income.")
     appendLine("amount: digits with two decimals, as text. Leave the entry out if you cannot read the amount with certainty.")
     appendLine("currency: SGD only when it clearly says Singapore dollars, else MYR.")
-    appendLine("date and time: when it was paid, or null if not given. Dates on receipts are day first.")
+    appendLine(
+        "date and time: when it was paid. Dates on receipts are day first. Write time in 24 hours, so 1:05 PM is 13:05. " +
+            "Use null for each one that is not given or not clearly readable. Never guess, never use the current time instead, " +
+            "and never use opening hours, a booking time or a due date.",
+    )
     appendLine("note: what it was for in at most five words, or null. Never a shop's name.")
     appendLine("category: one code from this list that fits the type, the most exact one, or null if unsure.")
     choices.expense.forEachIndexed { i, c -> appendLine("E${i + 1} expense: ${c.name}") }
@@ -67,7 +74,7 @@ fun aiPrompt(input: AiInput, choices: AiChoices, now: LocalDateTime): String = b
 
 /**
  * Reads the AI's answer. Nothing in it is trusted: entries without a proper amount are left out, and
- * unknown codes or odd dates count as not given.
+ * unknown codes, odd dates and moments still to come count as not given.
  */
 fun parseAiEntries(answer: String, choices: AiChoices, now: LocalDateTime): List<AiEntry> {
     val rows = try {
@@ -87,13 +94,17 @@ private fun entry(row: JSONObject, choices: AiChoices, now: LocalDateTime): AiEn
     }
     val sen = text("amount")?.takeIf { AMOUNT_TEXT.matches(it) }?.let(::parseAmountSen)?.takeIf { it > 0 } ?: return null
     val (letter, list) = if (type == TransactionType.EXPENSE) 'E' to choices.expense else 'I' to choices.income
+    val today = now.toLocalDate()
+    val date = parse { LocalDate.parse(text("date").orEmpty()) }?.takeIf { it <= today && it > today.minusYears(1) }
+    val time = parse { LocalTime.parse(text("time").orEmpty()) }?.withSecond(0)?.withNano(0)
     return AiEntry(
         type = type,
         amountSen = sen,
         currency = if (text("currency").equals(SGD, ignoreCase = true)) SGD else MYR,
         categoryId = pick(text("category"), letter, list),
         accountId = pick(text("account"), 'A', choices.accounts),
-        occurredAt = time(text("date"), text("time"), now),
+        date = date,
+        time = time?.takeUnless { date == today && it > now.toLocalTime() },
         note = text("note")?.take(ENTRY_NOTE_MAX),
     )
 }
@@ -101,15 +112,22 @@ private fun entry(row: JSONObject, choices: AiChoices, now: LocalDateTime): AiEn
 private fun pick(code: String?, letter: Char, list: List<AiChoice>): String? =
     code?.takeIf { it.firstOrNull() == letter }?.drop(1)?.toIntOrNull()?.let { list.getOrNull(it - 1) }?.id
 
-private fun time(date: String?, time: String?, now: LocalDateTime): LocalDateTime {
-    val nowMinute = now.withSecond(0).withNano(0)
-    val day = parse { LocalDate.parse(date.orEmpty()) }
-        ?.takeIf { it <= now.toLocalDate() && it > now.toLocalDate().minusYears(1) }
-    // A time alone means today. A misread date makes its time worthless too.
-    if (date != null && day == null) return nowMinute
-    val clock = parse { LocalTime.parse(time.orEmpty()) }?.withSecond(0)?.withNano(0)
-    val at = LocalDateTime.of(day ?: now.toLocalDate(), clock ?: nowMinute.toLocalTime())
-    return minOf(at, nowMinute)
+/**
+ * True when [time] is printed in one of [lines], which the phone itself read from the picture. The AI can
+ * misread a time or make one up, so a receipt's time counts only when both agree.
+ */
+fun isTimePrinted(time: LocalTime, lines: List<String>): Boolean = lines.any { line ->
+    PRINTED_TIME.findAll(line).any { match ->
+        val hour = match.groupValues[1].toInt()
+        val half = match.groupValues[3].lowercase()
+        val hour24 = when {
+            half.isEmpty() -> hour
+            hour !in 1..12 -> -1
+            half == "p" -> hour % 12 + 12
+            else -> hour % 12
+        }
+        hour24 == time.hour && match.groupValues[2].toInt() == time.minute
+    }
 }
 
 private fun <T> parse(read: () -> T): T? = try {
@@ -119,4 +137,5 @@ private fun <T> parse(read: () -> T): T? = try {
 }
 
 private val AMOUNT_TEXT = Regex("""\d{1,9}(\.\d{1,2})?|\d{1,3}(,\d{3})+(\.\d{1,2})?""")
+private val PRINTED_TIME = Regex("""(?<![\d:.])(\d{1,2})\s?[:.]\s?(\d{2})(?:\s?[:.]\s?\d{2})?(?![\d])\s*(?:([ap])\.?m\b)?""", RegexOption.IGNORE_CASE)
 private const val MAX_ENTRIES = 20
