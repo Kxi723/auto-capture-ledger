@@ -152,4 +152,10 @@ enum class ThemePalette(val displayName: String, val colors: MoneyColors) {
     DustyBlue("Dusty Blue", DustyBlueColors),
     SkyBlue("Sky Blue", SkyBlueColors),
     PowderNavy("Powder & Navy", PowderNavyColors),
+    ;
+
+    companion object {
+        /** The palette stored as [name]; [DustyBlue] for null or an unknown one. */
+        fun of(name: String?): ThemePalette = entries.firstOrNull { it.name == name } ?: DustyBlue
+    }
 }

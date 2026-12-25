@@ -21,6 +21,7 @@ import com.itskxi.money.ui.MoneyApp
 import com.itskxi.money.ui.lock.LockRoute
 import com.itskxi.money.ui.quick.QuickAdd
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.ThemePalette
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -36,13 +37,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Not again after a rotation, when Android hands over the same intent.
         if (savedInstanceState == null) quickAdd = QuickAdd.typeOf(intent)
-        val lock = (application as MoneyApplication).container.appLock
+        val container = (application as MoneyApplication).container
+        val lock = container.appLock
         lifecycleScope.launch {
             // With the lock on, the recent apps list shows no picture of the ledger either.
             lock.enabled.collect { on -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!on) }
         }
         setContent {
-            MoneyTheme {
+            val palette by container.preferences.paletteName.collectAsStateWithLifecycle()
+            MoneyTheme(ThemePalette.of(palette)) {
                 val locked by lock.locked.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.CREATED)
                 // Removed, not covered, while locked: sheets and dialogs are windows of their own and would
                 // stay on top. The holder keeps the tab and open pages for when it comes back.

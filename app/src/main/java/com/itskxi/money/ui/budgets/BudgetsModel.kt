@@ -5,6 +5,7 @@ import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.data.db.BudgetEntity
 import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.TransactionEntity
+import com.itskxi.money.data.counted
 import com.itskxi.money.domain.BudgetProgress
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.budgetProgress
@@ -113,13 +114,13 @@ internal fun AppContainer.observeBudgetInput(): Flow<BudgetInput> = combine(
     transactionRepository.observeAllActive(),
     accountRepository.observeAll(),
     categoryRepository.observe(CategoryKind.EXPENSE, includeArchived = true),
-    fxRates.state,
-) { budgets, entries, accounts: List<AccountEntity>, categories, fx ->
-    BudgetInput(budgets, entriesInMyr(entries, accounts, fx.rateMicros), categories.associateBy { it.id })
+    combine(fxRates.state, preferences.countPending, ::Pair),
+) { budgets, entries, accounts: List<AccountEntity>, categories, (fx, countPending) ->
+    BudgetInput(budgets, entriesInMyr(entries.counted(countPending), accounts, fx.rateMicros), categories.associateBy { it.id })
 }
 
-/** This month's budgets, again after every change; for the widget and the alerts. */
-internal fun AppContainer.observeThisMonth(): Flow<MonthBudgets> = combine(observeBudgetInput(), preferences.hideAmounts) { input, _ ->
+/** This month's budgets, again after every change, also of how they are shown; for the widget and the alerts. */
+internal fun AppContainer.observeThisMonth(): Flow<MonthBudgets> = combine(observeBudgetInput(), preferences.hideAmounts, preferences.paletteName) { input, _, _ ->
     val today = LocalDate.now(clock)
     monthBudgets(input.budgets, input.entries, input.categories, YearMonth.from(today), today)
 }

@@ -16,6 +16,7 @@ import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.data.inMyr
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.TransactionType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -115,16 +116,23 @@ class LedgerViewModel(
         accounts.observeAll(),
         categoryNames,
         ious.observePeople(),
-        combine(preferences.hideAmounts, preferences.calendarHintSeen, fxRates.state, ::Triple),
-    ) { (c, entries), accountList, cats, people, (hide, hintSeen, fx) ->
+        combine(combine(preferences.hideAmounts, preferences.countPending, ::Pair), preferences.calendarHintSeen, fxRates.state, ::Triple),
+    ) { (c, entries), accountList, cats, people, (show, hintSeen, fx) ->
+        val (hide, countPending) = show
         val personNames = people.associate { it.id to it.name }
         val accountsById = accountList.associate {
             it.id to LedgerAccountUi(it.id, it.name, it.coverImagePath, it.currency)
         }
         // Right after a month switch the old month's rows can arrive once more; drop them.
+        val splits = entries.filter { it.splitGroupId != null && it.type == TransactionType.LEND }
+            .groupBy({ it.splitGroupId }, { LedgerSplitUi(personNames[it.personId].orEmpty(), it.amountSen) })
         val rows = entries.filter { YearMonth.from(it.occurredAt) == c.month }
-            .mapNotNull { it.toRow(accountsById, cats, personNames, fx.rateMicros) }
+            .mapNotNull { entry ->
+                val split = if (entry.type == TransactionType.EXPENSE) entry.splitGroupId?.let(splits::get) else null
+                entry.toRow(accountsById, cats, personNames, fx.rateMicros)?.copy(split = split.orEmpty())
+            }
             .filter { c.accountId == null || it.account.id == c.accountId || it.toAccount?.id == c.accountId }
+        val counted = rows.filter { countPending || !it.isPending }
         val shown = rows.filter { c.filter.matches(it) && (c.day == null || it.occurredAt.toLocalDate() == c.day) }
         LedgerUiState(
             loading = false,
@@ -133,11 +141,11 @@ class LedgerViewModel(
             filter = c.filter,
             accountFilter = c.accountId?.let(accountsById::get),
             selectedDay = c.day,
-            calendar = ledgerCalendar(c.month, rows, LocalDate.now(clock), c.accountId),
+            calendar = ledgerCalendar(c.month, rows, LocalDate.now(clock), c.accountId, countPending),
             showCalendarHint = !hintSeen,
-            summary = summarize(rows, c.accountId),
+            summary = summarize(counted, c.accountId),
             pendingCount = rows.count { it.isPending },
-            days = groupByDay(shown, rows, c.accountId),
+            days = groupByDay(shown, counted, c.accountId),
             hideAmounts = hide,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LedgerUiState())

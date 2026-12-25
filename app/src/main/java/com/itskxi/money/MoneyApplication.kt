@@ -5,6 +5,7 @@ import com.itskxi.money.data.backup.DailyBackupWorker
 import com.itskxi.money.ui.budgets.observeThisMonth
 import com.itskxi.money.ui.quick.MoneyWidget
 import com.itskxi.money.ui.quick.QuickAdd
+import com.itskxi.money.ui.theme.ThemePalette
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
@@ -23,7 +24,7 @@ class MoneyApplication : Application() {
         container.applicationScope.launch {
             container.observeThisMonth().conflate().collect { month ->
                 container.budgetAlerts.check(month)
-                MoneyWidget.show(this@MoneyApplication, month, container.preferences.hideAmounts.value)
+                with(container.preferences) { MoneyWidget.show(this@MoneyApplication, month, hideAmounts.value, ThemePalette.of(paletteName.value)) }
             }
         }
         QuickAdd.publishShortcuts(this)

@@ -179,6 +179,8 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             onEdit = { actions.onEdit(selectedRow.id) },
             onDelete = { actions.onDelete(selectedRow.id) },
             onDismiss = { selectedEntryId = null },
+            onSplit = { actions.onSplit(selectedRow.id) },
+            onPaidBack = { actions.onPaidBack(selectedRow.id) },
         )
     }
 }

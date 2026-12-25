@@ -74,6 +74,8 @@ private val ActionButtonHeight = 48.dp
  * @param onEdit opens the add sheet for this entry and dismisses the sheet.
  * @param onDelete deletes this entry (Route provides Undo) and dismisses the sheet.
  * @param onDismiss closes the sheet without taking an action.
+ * @param onSplit opens the Split bill sheet for this expense and dismisses the sheet.
+ * @param onPaidBack asks who paid the owner back with this income and dismisses the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,6 +86,8 @@ fun EntryDetailSheet(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    onSplit: () -> Unit = {},
+    onPaidBack: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -106,6 +110,14 @@ fun EntryDetailSheet(
                 onDelete()
                 onDismiss()
             },
+            onSplit = {
+                onSplit()
+                onDismiss()
+            },
+            onPaidBack = {
+                onPaidBack()
+                onDismiss()
+            },
         )
     }
 }
@@ -119,6 +131,8 @@ fun EntryDetailSheet(
  * @param onConfirm called when Confirm is tapped on a pending entry.
  * @param onEdit called when Edit is tapped on an editable entry.
  * @param onDelete called when Delete is tapped.
+ * @param onSplit called when Split bill is tapped on an expense.
+ * @param onPaidBack called when Someone paid me back is tapped on income.
  */
 @Composable
 fun EntryDetailContent(
@@ -128,6 +142,8 @@ fun EntryDetailContent(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    onSplit: () -> Unit = {},
+    onPaidBack: () -> Unit = {},
 ) {
     val colors = MoneyTheme.colors
     val canEdit = row.type in ADD_SHEET_TYPES
@@ -149,6 +165,24 @@ fun EntryDetailContent(
             }
         } else {
             add(DetailField(label = stringResource(R.string.ledger_detail_account), value = row.account.name))
+        }
+        if (row.split.isNotEmpty()) {
+            add(
+                DetailField(
+                    label = stringResource(R.string.split_total),
+                    value = formatMoney(row.totalPaidSen, hide = hideAmounts),
+                    tabular = true,
+                ),
+            )
+            row.split.forEach { part ->
+                add(
+                    DetailField(
+                        label = stringResource(R.string.split_with),
+                        value = stringResource(R.string.split_person_amount, part.personName, formatMoney(part.amountSen, hide = hideAmounts)),
+                        tabular = true,
+                    ),
+                )
+            }
         }
         val originalCurrency = row.originalCurrency
         val originalAmount = row.originalAmountMinor
@@ -349,6 +383,20 @@ fun EntryDetailContent(
                         text = stringResource(R.string.ledger_detail_edit),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
+                        color = colors.accentInk,
+                    )
+                }
+            }
+
+            if (row.canSplit || row.canBePaidBack) {
+                TextButton(
+                    onClick = if (row.canSplit) onSplit else onPaidBack,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(if (row.canSplit) R.string.split_title else R.string.split_paid_back),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = colors.accentInk,
                     )
                 }

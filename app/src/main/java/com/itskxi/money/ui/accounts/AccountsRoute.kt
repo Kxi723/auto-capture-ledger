@@ -35,6 +35,8 @@ data class AccountsActions(
     val onOpenAccount: (accountId: String) -> Unit = {},
     /** Tapping the IOUs bar at the bottom. */
     val onOpenIous: () -> Unit = {},
+    /** One card was dropped on another: start a transfer between them. */
+    val onTransfer: (fromId: String, toId: String) -> Unit = { _, _ -> },
 )
 
 /**
@@ -46,6 +48,7 @@ data class AccountsActions(
 fun AccountsRoute(
     onOpenAccount: (accountId: String) -> Unit,
     onOpenIous: () -> Unit,
+    onTransfer: (fromId: String, toId: String) -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AccountsViewModel = viewModel(factory = AccountsViewModel.Factory),
@@ -57,6 +60,7 @@ fun AccountsRoute(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { showMessage(it.text(resources, hide)) }
     }
+    val transfer by rememberUpdatedState(onTransfer)
     val actions = remember(viewModel, onOpenAccount, onOpenIous) {
         AccountsActions(
             onToggleHideAmounts = viewModel::toggleHideAmounts,
@@ -68,6 +72,7 @@ fun AccountsRoute(
             onRemoveCover = viewModel::removeCover,
             onOpenAccount = onOpenAccount,
             onOpenIous = onOpenIous,
+            onTransfer = { from, to -> transfer(from, to) },
         )
     }
     AccountsScreen(state = state, actions = actions, modifier = modifier)

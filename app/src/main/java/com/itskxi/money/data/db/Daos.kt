@@ -182,6 +182,21 @@ interface TransactionDao {
     @Query("UPDATE transactions SET status = 'CONFIRMED', updatedAt = :now WHERE id = :id AND status = 'PENDING'")
     suspend fun confirm(id: String, now: LocalDateTime): Int
 
+    /** Every piece of one split bill: the expense and the parts lent to others. */
+    @Query("SELECT * FROM transactions WHERE splitGroupId = :groupId AND deletedAt IS NULL ORDER BY createdAt, rowid")
+    suspend fun inSplitGroup(groupId: String): List<TransactionEntity>
+
+    /** A deleted entry; null when it is active. */
+    @Query("SELECT * FROM transactions WHERE id = :id AND deletedAt IS NOT NULL")
+    suspend fun deletedById(id: String): TransactionEntity?
+
+    /** Undoes the deletion of the pieces that were deleted together at [deletedAt]. */
+    @Query("UPDATE transactions SET deletedAt = NULL, updatedAt = :now WHERE splitGroupId = :groupId AND deletedAt = :deletedAt")
+    suspend fun restoreSplitGroup(groupId: String, deletedAt: LocalDateTime, now: LocalDateTime): Int
+
+    @Query("UPDATE transactions SET amountSen = amountSen + :deltaSen, updatedAt = :now WHERE id = :id")
+    suspend fun addToAmount(id: String, deltaSen: Long, now: LocalDateTime)
+
     @Query("UPDATE transactions SET deletedAt = :now, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
     suspend fun softDelete(id: String, now: LocalDateTime): Int
 

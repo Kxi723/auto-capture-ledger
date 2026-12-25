@@ -111,10 +111,7 @@ class IouRepository(private val database: MoneyDatabase, private val clock: Cloc
     private suspend fun personFor(draft: IouDraft, now: LocalDateTime): String {
         draft.personId?.let { return it }
         val name = requireNotNull(cleanPersonName(draft.personName))
-        people.byName(name)?.let { return it.id }
-        val id = UUID.randomUUID().toString()
-        people.upsert(PersonEntity(id = id, name = name, createdAt = now, updatedAt = now))
-        return id
+        return people.findOrCreate(name, now)
     }
 
     private fun cleanNote(note: String?): String? = note?.trim()?.take(ENTRY_NOTE_MAX)?.takeIf { it.isNotEmpty() }

@@ -12,6 +12,7 @@ import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.RecurringRepository
 import com.itskxi.money.data.SharedPrefsUiPreferences
+import com.itskxi.money.data.SplitRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.data.backup.BackupManager
@@ -62,6 +63,7 @@ class AppContainer(
     val accountRepository by lazy { AccountRepository(database, clock) }
     val transactionRepository by lazy { TransactionRepository(database, clock) }
     val iouRepository by lazy { IouRepository(database, clock) }
+    val splitRepository by lazy { SplitRepository(database, clock) }
     val recurringRepository by lazy { RecurringRepository(database, fxRates, clock) }
     val budgetRepository by lazy { BudgetRepository(database, clock) }
     val captureAccounts by lazy { CaptureAccounts(captureSettings) }

@@ -25,15 +25,17 @@ data class LedgerCalendarUi(
  * Builds the calendar of [month] from its [rows] (after the account filter, before the others).
  *
  * @param accountId the account filter, so a transfer fee counts only for the account that paid it.
+ * @param countPending false to leave entries to confirm out of the amounts; their mark stays.
  */
 internal fun ledgerCalendar(
     month: YearMonth,
     rows: List<LedgerRowUi>,
     today: LocalDate,
     accountId: String? = null,
+    countPending: Boolean = true,
 ): LedgerCalendarUi {
     val byDay = rows.groupBy { it.occurredAt.toLocalDate() }
-    val spent = byDay.mapValues { (_, own) -> summarize(own, accountId).spentSen }
+    val spent = byDay.mapValues { (_, own) -> summarize(own.filter { countPending || !it.isPending }, accountId).spentSen }
     val reference = heatReference(spent.values)
     return LedgerCalendarUi(
         leadingBlanks = month.atDay(1).dayOfWeek.value % 7,

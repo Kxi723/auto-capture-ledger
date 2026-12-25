@@ -12,6 +12,7 @@ import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
+import com.itskxi.money.data.counted
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.ui.budgets.BudgetUi
@@ -94,8 +95,10 @@ class StatsViewModel(
         transactions.observeAllActive(),
         accounts.observeAll(),
         categoriesById,
-        combine(preferences.hideAmounts, fxRates.state, budgets.observe(), ::Triple),
-    ) { c, entries, accountList, cats, (hide, fx, budgetList) ->
+        combine(combine(preferences.hideAmounts, preferences.countPending, ::Pair), fxRates.state, budgets.observe(), ::Triple),
+    ) { c, allEntries, accountList, cats, (shown, fx, budgetList) ->
+        val (hide, countPending) = shown
+        val entries = allEntries.counted(countPending)
         val current = YearMonth.now(clock)
         val end = chartEnd(c.month, current)
         val inMyr = entriesInMyr(entries, accountList, fx.rateMicros)

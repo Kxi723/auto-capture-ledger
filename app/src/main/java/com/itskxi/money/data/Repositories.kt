@@ -220,14 +220,14 @@ class AccountRepository(private val database: MoneyDatabase, private val clock: 
     }
 
     /**
-     * Records an adjustment so the account's balance (pending entries included) becomes
+     * Records an adjustment so the account's balance (pending entries as the owner sees it) becomes
      * [actualSen], e.g. what the bank app shows.
      *
      * @return the difference recorded in sen; 0 means the balance already matched and nothing
      *   was written.
      */
-    suspend fun adjustBalance(id: String, actualSen: Long): Long = database.withTransaction {
-        val current = accountBalances(transactions.allActive().map { it.toBalanceEntry() })[id] ?: 0L
+    suspend fun adjustBalance(id: String, actualSen: Long, includePending: Boolean = true): Long = database.withTransaction {
+        val current = accountBalances(transactions.allActive().map { it.toBalanceEntry() }, includePending)[id] ?: 0L
         val difference = Math.subtractExact(actualSen, current)
         if (difference != 0L) {
             transactions.upsert(adjustmentEntry(id, difference, LocalDateTime.now(clock), ADJUSTMENT_NOTE))
@@ -394,6 +394,12 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
                 updatedAt = LocalDateTime.now(clock),
             ),
         )
+        // The other parts of a split bill were paid at the same moment from the same account.
+        current.splitGroupId?.let { dao.inSplitGroup(it) }.orEmpty().filter { it.id != id }.forEach { part ->
+            dao.upsert(
+                part.copy(accountId = requireNotNull(clean.accountId), occurredAt = clean.occurredAt, updatedAt = LocalDateTime.now(clock)),
+            )
+        }
         return true
     }
 
@@ -433,10 +439,32 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
     suspend fun confirm(id: String): Boolean = dao.confirm(id, LocalDateTime.now(clock)) > 0
 
     /** Hides an entry everywhere without erasing it. @return true when it was deleted. */
-    suspend fun delete(id: String): Boolean = dao.softDelete(id, LocalDateTime.now(clock)) > 0
+    suspend fun delete(id: String): Boolean = database.withTransaction {
+        val entry = dao.byId(id) ?: return@withTransaction false
+        val now = LocalDateTime.now(clock)
+        val group = entry.splitGroupId?.let { dao.inSplitGroup(it) }.orEmpty()
+        when {
+            // The whole bill goes, or the parts of the others would stay without it.
+            entry.type == TransactionType.EXPENSE -> group.filter { it.id != id }.forEach { dao.softDelete(it.id, now) }
+            // The money was still paid, so what the other person no longer owes is the owner's own.
+            else -> group.firstOrNull { it.type == TransactionType.EXPENSE }?.let { dao.addToAmount(it.id, entry.amountSen, now) }
+        }
+        dao.softDelete(id, now) > 0
+    }
 
     /** Brings back an entry removed by [delete] (snackbar Undo). @return true when restored. */
-    suspend fun restore(id: String): Boolean = dao.restore(id, LocalDateTime.now(clock)) > 0
+    suspend fun restore(id: String): Boolean = database.withTransaction {
+        val entry = dao.deletedById(id) ?: return@withTransaction false
+        val now = LocalDateTime.now(clock)
+        val groupId = entry.splitGroupId
+        if (groupId != null && entry.type == TransactionType.EXPENSE) {
+            dao.restoreSplitGroup(groupId, requireNotNull(entry.deletedAt), now)
+        } else if (groupId != null) {
+            dao.inSplitGroup(groupId).firstOrNull { it.type == TransactionType.EXPENSE }
+                ?.let { dao.addToAmount(it.id, -entry.amountSen, now) }
+        }
+        dao.restore(id, now) > 0 || dao.byId(id) != null
+    }
 
     /** Confirms every pending entry in [ids]. @return how many were confirmed. */
     suspend fun confirmAll(ids: Collection<String>): Int = database.withTransaction {
@@ -454,6 +482,10 @@ internal fun TransactionEntity.inMyr(sen: Long, accountCurrency: String?, latest
     sen == amountSen && originalCurrency == MYR && originalAmountMinor != null -> originalAmountMinor
     else -> (fxRateMicros ?: latestRate)?.let { convertMoney(sen, accountCurrency, MYR, it) } ?: 0L
 }
+
+/** The entries that count in totals: all of them, or only confirmed ones when [countPending] is off. */
+internal fun List<TransactionEntity>.counted(countPending: Boolean): List<TransactionEntity> =
+    if (countPending) this else filter { it.status != TransactionStatus.PENDING }
 
 internal fun TransactionEntity.toBalanceEntry() = BalanceEntry(
     type = type,

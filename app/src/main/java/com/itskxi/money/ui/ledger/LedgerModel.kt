@@ -1,6 +1,7 @@
 package com.itskxi.money.ui.ledger
 
 import com.itskxi.money.domain.EntrySource
+import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import java.time.LocalDate
@@ -17,6 +18,9 @@ data class LedgerAccountUi(
     val coverImagePath: String?,
     val currency: String,
 )
+
+/** Another person's part of a split bill. */
+data class LedgerSplitUi(val personName: String, val amountSen: Long)
 
 /** One ledger row. Line one is "category · note", line two is "time · account". */
 data class LedgerRowUi(
@@ -51,7 +55,20 @@ data class LedgerRowUi(
     val toAmountSen: Long? = null,
     /** MYR per SGD times 1,000,000, when the entry used one. */
     val fxRateMicros: Long? = null,
+    /** What others owe for a split bill; [amountSen] is only the owner's part. */
+    val split: List<LedgerSplitUi> = emptyList(),
 ) {
+    /** What was paid in all, the parts of the others included. */
+    val totalPaidSen: Long get() = amountSen + split.sumOf { it.amountSen }
+
+    private val isPlainRinggit: Boolean get() = account.currency == MYR && originalCurrency == null
+
+    /** An expense that can be shared with others, or is already. */
+    val canSplit: Boolean get() = type == TransactionType.EXPENSE && isPlainRinggit
+
+    /** Income that may really be someone paying the owner back. */
+    val canBePaidBack: Boolean get() = type == TransactionType.INCOME && isPlainRinggit
+
     val isPending: Boolean get() = status == TransactionStatus.PENDING
 }
 
@@ -89,7 +106,7 @@ private fun LedgerRowUi.spentSen(accountId: String?): Long = when {
     else -> 0L
 }
 
-/** Spent and income over [rows] (pending included, like balances). */
+/** Spent and income over [rows]. */
 internal fun summarize(rows: Iterable<LedgerRowUi>, accountId: String? = null): LedgerSummary = rows.fold(LedgerSummary()) { sum, row ->
     when (row.type) {
         TransactionType.EXPENSE, TransactionType.TRANSFER ->
@@ -105,7 +122,7 @@ internal fun summarize(rows: Iterable<LedgerRowUi>, accountId: String? = null): 
  * header does not change when the owner filters.
  *
  * @param shownRows rows that pass the filter chip.
- * @param allRows every row of the month (after the account filter).
+ * @param allRows every row of the month that counts (after the account filter).
  * @param accountId the account filter, if any.
  */
 internal fun groupByDay(

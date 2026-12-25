@@ -1,6 +1,7 @@
 package com.itskxi.money.ui.accounts
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,7 @@ internal const val ACTIVE_CARD_TEST_TAG = "accounts_active_card"
  *   Add account card can scroll completely clear of it.
  * @param onOpenCreate opens the new-account sheet.
  * @param onOpenAccount opens the ledger of the tapped account.
+ * @param onTransfer called when a card was held, dragged and dropped on another one.
  * @param onSettings opens the settings sheet of the account whose gear was tapped.
  */
 @Composable
@@ -49,33 +51,41 @@ fun AccountCardList(
     onSettings: (AccountCardUi) -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = ListBottomInset,
+    onTransfer: (fromId: String, toId: String) -> Unit = { _, _ -> },
 ) {
     val cardModifier = Modifier.fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO)
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = ListSideInset,
-            end = ListSideInset,
-            top = topInset,
-            bottom = bottomInset,
-        ),
-        verticalArrangement = Arrangement.spacedBy(CardGap),
-    ) {
-        items(cards, key = { it.id }) { card ->
-            AccountCard(
-                card = card,
-                hideAmounts = hideAmounts,
-                onClick = { onOpenAccount(card.id) },
-                onSettings = { onSettings(card) },
-                modifier = if (card.id == cards.first().id) cardModifier.testTag(ACTIVE_CARD_TEST_TAG) else cardModifier,
-            )
+    val drag = rememberCardTransferDrag(cards)
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            state = drag.list,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = ListSideInset,
+                end = ListSideInset,
+                top = topInset,
+                bottom = bottomInset,
+            ),
+            verticalArrangement = Arrangement.spacedBy(CardGap),
+        ) {
+            items(cards, key = { it.id }) { card ->
+                AccountCard(
+                    card = card,
+                    hideAmounts = hideAmounts,
+                    onClick = { onOpenAccount(card.id) },
+                    onSettings = { onSettings(card) },
+                    modifier = (if (card.id == cards.first().id) cardModifier.testTag(ACTIVE_CARD_TEST_TAG) else cardModifier)
+                        .cardTransferLook(drag, card.id)
+                        .cardTransferSource(drag, card.id, enabled = cards.size > 1, onTransfer = onTransfer),
+                )
+            }
+            item(key = "add-account") {
+                AddAccountCard(
+                    onClick = onOpenCreate,
+                    modifier = if (cards.isEmpty()) cardModifier.testTag(ACTIVE_CARD_TEST_TAG) else cardModifier,
+                )
+            }
         }
-        item(key = "add-account") {
-            AddAccountCard(
-                onClick = onOpenCreate,
-                modifier = if (cards.isEmpty()) cardModifier.testTag(ACTIVE_CARD_TEST_TAG) else cardModifier,
-            )
-        }
+        DraggedCard(drag, cards, hideAmounts, topInset, bottomInset)
     }
 }
 

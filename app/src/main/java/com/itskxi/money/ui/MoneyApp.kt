@@ -109,6 +109,9 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
     // Entry being edited in the add sheet, or null when adding a new one.
     var editEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var addType by rememberSaveable { mutableStateOf(TransactionType.EXPENSE) }
+    // Accounts of a transfer started by dropping one card on another.
+    var addFromId by rememberSaveable { mutableStateOf<String?>(null) }
+    var addToId by rememberSaveable { mutableStateOf<String?>(null) }
     // Account chosen by tapping its card on the Accounts tab; the Ledger shows only its entries.
     var ledgerAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     // The screen standing in for the Me page, and whether the IOUs screen stands in for the cards.
@@ -118,6 +121,8 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
     val openAddSheet: (String?, TransactionType) -> Unit = { entryId, type ->
         editEntryId = entryId
         addType = type
+        addFromId = null
+        addToId = null
         addCount += 1
         addSession = addCount
     }
@@ -170,6 +175,11 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                             tab = MainTab.Ledger
                         },
                         onOpenIous = { iousOpen = true },
+                        onTransfer = { from, to ->
+                            openAddSheet(null, TransactionType.TRANSFER)
+                            addFromId = from
+                            addToId = to
+                        },
                         onMessage = showMessage,
                         modifier = Modifier.padding(padding),
                     )
@@ -211,6 +221,8 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                 session = session,
                 entryId = editEntryId,
                 type = addType,
+                accountId = addFromId,
+                toAccountId = addToId,
                 onClose = { addSession = null },
                 onMessage = showMessage,
             )

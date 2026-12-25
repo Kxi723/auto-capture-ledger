@@ -6,8 +6,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import com.itskxi.money.MainActivity
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.R
@@ -15,6 +17,7 @@ import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.budgets.MonthBudgets
 import com.itskxi.money.ui.budgets.observeThisMonth
 import com.itskxi.money.ui.formatMoney
+import com.itskxi.money.ui.theme.ThemePalette
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.format.TextStyle
@@ -29,7 +32,7 @@ class MoneyWidget : AppWidgetProvider() {
         val pending = goAsync()
         container.applicationScope.launch {
             try {
-                show(context, container.observeThisMonth().first(), container.preferences.hideAmounts.value)
+                show(context, container.observeThisMonth().first(), container.preferences.hideAmounts.value, ThemePalette.of(container.preferences.paletteName.value))
             } finally {
                 pending?.finish()
             }
@@ -38,15 +41,18 @@ class MoneyWidget : AppWidgetProvider() {
 
     companion object {
         /** Redraws every placed widget; does nothing when there is none. */
-        fun show(context: Context, month: MonthBudgets, hideAmounts: Boolean) {
+        fun show(context: Context, month: MonthBudgets, hideAmounts: Boolean, palette: ThemePalette) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val widget = ComponentName(context, MoneyWidget::class.java)
             if (manager.getAppWidgetIds(widget).isEmpty()) return
-            manager.updateAppWidget(widget, views(context, month, hideAmounts))
+            manager.updateAppWidget(widget, views(context, month, hideAmounts, palette))
         }
 
-        internal fun views(context: Context, month: MonthBudgets, hideAmounts: Boolean): RemoteViews {
+        internal fun views(context: Context, month: MonthBudgets, hideAmounts: Boolean, palette: ThemePalette = ThemePalette.DustyBlue): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_month)
+            val accent = ColorStateList.valueOf(palette.colors.accent.toArgb())
+            views.setColorStateList(R.id.widget_add, "setBackgroundTintList", accent)
+            views.setColorStateList(R.id.widget_bar, "setProgressTintList", accent)
             val name = month.month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
             views.setTextViewText(R.id.widget_amount, formatMoney(month.spentSen, hide = hideAmounts))
 

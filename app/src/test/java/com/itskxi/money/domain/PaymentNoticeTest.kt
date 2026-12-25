@@ -15,7 +15,7 @@ class PaymentNoticeTest {
         assertEquals(PaymentNotice(PaymentKind.PAID, 1250), readPaymentNotice(TNG, "DuitNow Payment", "You have paid RM12.50 to KOPI STALL SDN BHD 9"))
         assertEquals(PaymentNotice(PaymentKind.PAID, 123_400), readPaymentNotice(TNG, "Payment", "You have paid RM1,234.00 for CINEMA"))
         assertEquals(
-            PaymentNotice(PaymentKind.SENT, 2000, "TAN SAMPLE NAME"),
+            PaymentNotice(PaymentKind.SENT, 2000),
             readPaymentNotice(TNG, "Transfer Successful.", "RM 20.00 has been successfully transferred to TAN SAMPLE NAME."),
         )
         assertEquals(
@@ -51,9 +51,9 @@ class PaymentNoticeTest {
     }
 
     @Test
-    fun notesNameOnlyPeople() {
+    fun notesNameOnlyWhoSentMoney() {
         assertEquals("From Alex", paymentNote(PaymentKind.RECEIVED, "Alex"))
-        assertEquals("To Alex", paymentNote(PaymentKind.SENT, "Alex"))
+        assertNull(paymentNote(PaymentKind.SENT, "Alex"))
         assertNull(paymentNote(PaymentKind.PAID, "Shop"))
         assertNull(paymentNote(PaymentKind.RECEIVED, null))
     }

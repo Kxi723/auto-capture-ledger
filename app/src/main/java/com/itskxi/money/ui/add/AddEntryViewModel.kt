@@ -227,10 +227,16 @@ class AddEntryViewModel(
      * [start]s once per opening of the sheet, so coming back to it (after the app lock or a rotation)
      * keeps what was typed.
      */
-    fun open(session: Int, entryId: String?, type: TransactionType = TransactionType.EXPENSE) {
+    fun open(
+        session: Int,
+        entryId: String?,
+        type: TransactionType = TransactionType.EXPENSE,
+        accountId: String? = null,
+        toAccountId: String? = null,
+    ) {
         if (this.session == session) return
         this.session = session
-        start(entryId, type)
+        start(entryId, type, accountId, toAccountId)
     }
 
     /**
@@ -239,8 +245,15 @@ class AddEntryViewModel(
      * @param entryId entry to edit, or null for a new one dated now, in the account usually used at this time
      *   or else the last used one.
      * @param type kind of a new entry.
+     * @param fromId account of a new entry, instead of the usual one.
+     * @param toId "To" account of a new transfer.
      */
-    fun start(entryId: String? = null, type: TransactionType = TransactionType.EXPENSE) {
+    fun start(
+        entryId: String? = null,
+        type: TransactionType = TransactionType.EXPENSE,
+        fromId: String? = null,
+        toId: String? = null,
+    ) {
         form.value = Form()
         viewModelScope.launch {
             val shortcuts = transactions.frequentTransfers()
@@ -268,11 +281,12 @@ class AddEntryViewModel(
                 )
             } else {
                 val active = accounts.observeActive().first().map { it.id }
-                val account = guessAccount(habits[type].orEmpty(), now)?.takeIf { it in active } ?: defaultAccount(type)
+                val account = fromId?.takeIf { it in active } ?: guessAccount(habits[type].orEmpty(), now)?.takeIf { it in active } ?: defaultAccount(type)
                 Form(
                     type = type,
-                    toAccountId = if (type == TransactionType.TRANSFER) active.firstOrNull { it != account } else null,
+                    toAccountId = if (type == TransactionType.TRANSFER) toId?.takeIf { it in active } ?: active.firstOrNull { it != account } else null,
                     accountId = account,
+                    accountChosen = fromId != null,
                     currency = if (fxRates.state.value.singaporeMode) SGD else currencyOf(account),
                     occurredAt = now,
                     shortcuts = shortcuts,

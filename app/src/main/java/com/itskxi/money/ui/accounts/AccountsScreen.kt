@@ -91,6 +91,7 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
                 bottomInset = IouBarHeight + IouBarBottomPadding + IouBarListClearance,
                 onOpenCreate = { showCreateSheet = true },
                 onOpenAccount = actions.onOpenAccount,
+                onTransfer = actions.onTransfer,
                 onSettings = { card -> editingAccountId = card.id },
             )
         }

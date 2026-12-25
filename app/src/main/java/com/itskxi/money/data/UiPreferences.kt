@@ -17,6 +17,16 @@ interface UiPreferences {
     val calendarHintSeen: StateFlow<Boolean>
 
     fun setCalendarHintSeen()
+
+    /** False when entries that wait for confirmation are left out of balances, statistics and budgets. */
+    val countPending: StateFlow<Boolean>
+
+    fun setCountPending(count: Boolean)
+
+    /** Name of the chosen ui.theme.ThemePalette, or null for the default. */
+    val paletteName: StateFlow<String?>
+
+    fun setPaletteName(name: String)
 }
 
 /** [UiPreferences] stored in a private SharedPreferences file, so they survive restarts. */
@@ -41,7 +51,27 @@ class SharedPrefsUiPreferences(context: Context) : UiPreferences {
         hintSeen.value = true
     }
 
+    private val pending = MutableStateFlow(prefs.getBoolean(KEY_COUNT_PENDING, true))
+
+    override val countPending: StateFlow<Boolean> = pending.asStateFlow()
+
+    override fun setCountPending(count: Boolean) {
+        prefs.edit { putBoolean(KEY_COUNT_PENDING, count) }
+        pending.value = count
+    }
+
+    private val palette = MutableStateFlow(prefs.getString(KEY_PALETTE, null))
+
+    override val paletteName: StateFlow<String?> = palette.asStateFlow()
+
+    override fun setPaletteName(name: String) {
+        prefs.edit { putString(KEY_PALETTE, name) }
+        palette.value = name
+    }
+
     private companion object {
+        const val KEY_COUNT_PENDING = "count_pending"
+        const val KEY_PALETTE = "palette"
         const val KEY_CALENDAR_HINT_SEEN = "calendar_hint_seen"
         const val FILE_NAME = "ui_preferences"
         const val KEY_HIDE_AMOUNTS = "hide_amounts"
@@ -64,5 +94,21 @@ class InMemoryUiPreferences(hideAmounts: Boolean = false) : UiPreferences {
 
     override fun setCalendarHintSeen() {
         hintSeen.value = true
+    }
+
+    private val pending = MutableStateFlow(true)
+
+    override val countPending: StateFlow<Boolean> = pending.asStateFlow()
+
+    override fun setCountPending(count: Boolean) {
+        pending.value = count
+    }
+
+    private val palette = MutableStateFlow<String?>(null)
+
+    override val paletteName: StateFlow<String?> = palette.asStateFlow()
+
+    override fun setPaletteName(name: String) {
+        palette.value = name
     }
 }

@@ -5,7 +5,7 @@ enum class PaymentKind {
     /** Paid to a shop. Its name is not kept (the owner's decision, 2026-12-25). */
     PAID,
 
-    /** Sent to a person. */
+    /** Sent to a person. Their name is not kept either. */
     SENT,
 
     /** Received from a person. */
@@ -18,7 +18,7 @@ enum class PaymentKind {
 /**
  * What a payment notification says.
  *
- * @property person who the money came from or went to; null for shops.
+ * @property person who the money came from; null for money going out.
  * @property card name of the card that paid, from Samsung Wallet; null for the eWallet's own balance.
  */
 data class PaymentNotice(val kind: PaymentKind, val amountSen: Long, val person: String? = null, val card: String? = null)
@@ -42,7 +42,7 @@ fun readPaymentNotice(app: PaymentApp, title: String, text: String): PaymentNoti
 
 private fun readTng(text: String): PaymentNotice? {
     TNG_PAID.find(text)?.let { return notice(PaymentKind.PAID, it.groupValues[1]) }
-    TNG_SENT.find(text)?.let { return notice(PaymentKind.SENT, it.groupValues[1], person = it.groupValues[2]) }
+    TNG_SENT.find(text)?.let { return notice(PaymentKind.SENT, it.groupValues[1]) }
     TNG_RECEIVED.find(text)?.let { return notice(PaymentKind.RECEIVED, it.groupValues[2], person = it.groupValues[1]) }
     return null
 }
@@ -58,16 +58,13 @@ private fun notice(kind: PaymentKind, amount: String, person: String? = null, ca
     return PaymentNotice(kind, sen, person?.trim(' ', '.')?.takeIf { it.isNotEmpty() }, card)
 }
 
-/** The note of an entry made from a payment: the person, never the shop. */
-fun paymentNote(kind: PaymentKind, person: String?): String? = when {
-    person.isNullOrBlank() || kind == PaymentKind.PAID -> null
-    kind == PaymentKind.RECEIVED -> "From $person"
-    else -> "To $person"
-}
+/** The note of an entry made from a payment: who sent the money, and nothing for money going out. */
+fun paymentNote(kind: PaymentKind, person: String?): String? =
+    if (person.isNullOrBlank() || kind != PaymentKind.RECEIVED) null else "From $person"
 
 private const val AMOUNT = """RM ?(\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?!\d)"""
 private val TNG_PAID = Regex("^You have paid $AMOUNT (?:to|for) \\S", RegexOption.IGNORE_CASE)
-private val TNG_SENT = Regex("^$AMOUNT has been successfully transferred to (.+)$", RegexOption.IGNORE_CASE)
+private val TNG_SENT = Regex("^$AMOUNT has been successfully transferred to \\S", RegexOption.IGNORE_CASE)
 private val TNG_RECEIVED = Regex("^(.+?) has transferred $AMOUNT to you\\b", RegexOption.IGNORE_CASE)
 
 /** Shop, then amount, and nothing after it. */

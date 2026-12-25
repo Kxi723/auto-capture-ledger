@@ -72,6 +72,7 @@ import com.itskxi.money.ui.export.ExportRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.ThemePalette
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -103,6 +104,8 @@ data class MeActions(
     val onOpenExport: () -> Unit = {},
     val onSetAppLock: (Boolean) -> Unit = {},
     val onSetSingaporeMode: (Boolean) -> Unit = {},
+    val onSetCountPending: (Boolean) -> Unit = {},
+    val onSetPalette: (ThemePalette) -> Unit = {},
 )
 
 /**
@@ -124,6 +127,8 @@ fun MeRoute(
     val container = (context.applicationContext as MoneyApplication).container
     val fxRates = container.fxRates
     val appLock by container.appLock.enabled.collectAsStateWithLifecycle()
+    val countPending by container.preferences.countPending.collectAsStateWithLifecycle()
+    val paletteName by container.preferences.paletteName.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
     val fx by fxRates.state.collectAsStateWithLifecycle()
     val showMessage by rememberUpdatedState(onMessage)
@@ -181,6 +186,8 @@ fun MeRoute(
         importState = importState,
         fx = fx,
         appLock = appLock,
+        countPending = countPending,
+        palette = ThemePalette.of(paletteName),
         actions = MeActions(
             onConnect = viewModel::connect,
             onBackUpNow = viewModel::backUpNow,
@@ -207,6 +214,8 @@ fun MeRoute(
                 }
             },
             onSetSingaporeMode = fxRates::setSingaporeMode,
+            onSetCountPending = container.preferences::setCountPending,
+            onSetPalette = { container.preferences.setPaletteName(it.name) },
         ),
         modifier = modifier,
     )
@@ -247,6 +256,8 @@ fun MeScreen(
     importState: ImportUiState = ImportUiState(),
     fx: FxState = FxState(),
     appLock: Boolean = false,
+    countPending: Boolean = true,
+    palette: ThemePalette = ThemePalette.DustyBlue,
 ) {
     val colors = MoneyTheme.colors
     Column(
@@ -258,7 +269,8 @@ fun MeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.me_title), style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)
-        EntriesSection(fx, appLock, actions)
+        PagesSection(actions)
+        SettingsSection(fx, appLock, countPending, palette, actions)
         BackupSection(state, actions)
         ImportSection(importState, actions)
     }
@@ -268,7 +280,7 @@ fun MeScreen(
 }
 
 @Composable
-private fun EntriesSection(fx: FxState, appLock: Boolean, actions: MeActions) {
+private fun PagesSection(actions: MeActions) {
     val colors = MoneyTheme.colors
     Column(
         Modifier
@@ -284,6 +296,30 @@ private fun EntriesSection(fx: FxState, appLock: Boolean, actions: MeActions) {
         PageRow(MoneyIcons.byKey("bills"), stringResource(R.string.budgets_title)) { actions.onOpenPage(MePage.Budgets) }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
         PageRow(MoneyIcons.Bell, stringResource(R.string.me_captures)) { actions.onOpenPage(MePage.Captures) }
+    }
+}
+
+@Composable
+private fun SettingsSection(fx: FxState, appLock: Boolean, countPending: Boolean, palette: ThemePalette, actions: MeActions) {
+    val colors = MoneyTheme.colors
+    var choosingTheme by rememberSaveable { mutableStateOf(false) }
+    if (choosingTheme) ThemeSheet(palette, actions.onSetPalette, onDismiss = { choosingTheme = false })
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(Section)
+            .background(colors.bgSurface)
+            .border(1.dp, colors.borderHairline, Section),
+    ) {
+        PageRow(MoneyIcons.Image, stringResource(R.string.me_theme), value = palette.displayName) { choosingTheme = true }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
+        SwitchRow(
+            icon = MoneyIcons.Clock,
+            title = stringResource(R.string.me_count_pending),
+            hint = stringResource(R.string.me_count_pending_hint),
+            checked = countPending,
+            onChange = actions.onSetCountPending,
+        )
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
         SwitchRow(
             icon = MoneyIcons.Globe,
@@ -306,7 +342,7 @@ private fun EntriesSection(fx: FxState, appLock: Boolean, actions: MeActions) {
 }
 
 @Composable
-private fun PageRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+private fun PageRow(icon: ImageVector, title: String, value: String? = null, onClick: () -> Unit) {
     val colors = MoneyTheme.colors
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
@@ -315,6 +351,7 @@ private fun PageRow(icon: ImageVector, title: String, onClick: () -> Unit) {
         Icon(icon, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
         Spacer(Modifier.size(8.dp))
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, fontSize = 13.sp, color = colors.inkMuted, modifier = Modifier.padding(end = 6.dp))
         Icon(
             MoneyIcons.ChevronLeft,
             contentDescription = null,

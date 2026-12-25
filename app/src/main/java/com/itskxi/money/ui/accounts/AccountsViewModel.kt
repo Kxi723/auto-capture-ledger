@@ -24,11 +24,13 @@ import com.itskxi.money.domain.iouTotals
 import com.itskxi.money.domain.normalized
 import com.itskxi.money.domain.problems
 import com.itskxi.money.ui.theme.CardSkin
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -83,6 +85,7 @@ sealed interface AccountsMessage {
  * State and actions behind the Accounts tab (docs/DESIGN.md, section 7). Screens never touch the
  * repositories directly; they get [state] and call the functions below.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AccountsViewModel(
     private val accounts: AccountRepository,
     private val covers: CoverStore,
@@ -99,8 +102,8 @@ class AccountsViewModel(
 
     val state: StateFlow<AccountsUiState> = combine(
         accounts.observeActive(),
-        accounts.observeBalances(),
-        accounts.observeMonthFlows(YearMonth.now(clock)),
+        preferences.countPending.flatMapLatest { accounts.observeBalances(it) },
+        preferences.countPending.flatMapLatest { accounts.observeMonthFlows(YearMonth.now(clock), it) },
         ious.observeEntries().map { rows ->
             iouTotals(rows.groupBy { it.personId }.values.map { own -> own.sumOf { iouDelta(it.type, it.amountSen) } })
         },
@@ -154,7 +157,7 @@ class AccountsViewModel(
     fun adjustBalance(accountId: String, actualSen: Long) {
         viewModelScope.launch {
             val currency = accounts.byId(accountId)?.currency ?: return@launch
-            val difference = accounts.adjustBalance(accountId, actualSen)
+            val difference = accounts.adjustBalance(accountId, actualSen, preferences.countPending.value)
             messageChannel.send(
                 if (difference == 0L) AccountsMessage.AlreadyMatches else AccountsMessage.Adjusted(difference, currency),
             )
