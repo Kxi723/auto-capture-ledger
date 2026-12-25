@@ -18,10 +18,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -47,9 +45,6 @@ interface ThemeTransition {
      * @param origin where the finger touched the switch.
      */
     fun DrawScope.drawOld(old: ImageBitmap, toDark: Boolean, progress: Float, origin: Offset)
-
-    /** Moves or scales the new look meanwhile. At [progress] 1 it must be back in place. */
-    fun GraphicsLayerScope.placeNew(toDark: Boolean, progress: Float) = Unit
 }
 
 /**
@@ -60,8 +55,8 @@ interface ThemeTransition {
 @Composable
 fun AnimatedMoneyTheme(
     palette: ThemePalette,
-    transition: ThemeTransition,
     onShown: (ThemePalette) -> Unit,
+    transition: ThemeTransition = RippleTransition,
     content: @Composable () -> Unit,
 ) {
     var shown by remember { mutableStateOf(palette) }
@@ -120,7 +115,6 @@ fun AnimatedMoneyTheme(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { if (old != null) with(current) { placeNew(shown.colors.isDark, progress.value) } }
                     .drawWithContent {
                         if (recording) {
                             layer.record { this@drawWithContent.drawContent() }

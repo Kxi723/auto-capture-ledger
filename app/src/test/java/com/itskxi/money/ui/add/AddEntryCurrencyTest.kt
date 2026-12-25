@@ -1,8 +1,10 @@
 package com.itskxi.money.ui.add
 
+import androidx.lifecycle.ViewModel
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
@@ -57,6 +59,9 @@ class AddEntryCurrencyTest {
     private lateinit var card: String
     private lateinit var sgCash: String
 
+    /** Made inside a test, and stopped after it. */
+    private val others = mutableListOf<ViewModel>()
+
     @Before
     fun setUp() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -74,7 +79,7 @@ class AddEntryCurrencyTest {
 
     @After
     fun tearDown() {
-        db.close()
+        db.closeAfter(viewModel, *others.toTypedArray())
         Dispatchers.resetMain()
     }
 
@@ -152,17 +157,17 @@ class AddEntryCurrencyTest {
 
         val prefs = InMemoryUiPreferences()
         val ious = IouRepository(db, clock)
-        val home = AccountsViewModel(accounts, CoverStore(ApplicationProvider.getApplicationContext()), ious, prefs, rates, clock)
+        val home = AccountsViewModel(accounts, CoverStore(ApplicationProvider.getApplicationContext()), ious, prefs, rates, clock).also(others::add)
             .state.first { !it.loading }
         assertEquals(8_800L, home.cards.single { it.id == sgCash }.balanceSen)
         assertEquals(28_240L, home.totalAssetsSen) // 88.00 x 3.2091
 
-        val book = LedgerViewModel(ledger, accounts, categories, ious, prefs, rates, clock, Dispatchers.Main)
+        val book = LedgerViewModel(ledger, accounts, categories, ious, prefs, rates, clock, Dispatchers.Main).also(others::add)
         assertEquals(3851L, book.state.first { !it.loading }.summary.spentSen)
         book.setAccountFilter(sgCash)
         assertEquals(1200L, book.state.first { it.accountFilter != null }.summary.spentSen)
 
-        val stats = StatsViewModel(ledger, accounts, categories, prefs, rates, BudgetRepository(db, clock), clock)
+        val stats = StatsViewModel(ledger, accounts, categories, prefs, rates, BudgetRepository(db, clock), clock).also(others::add)
         val all = stats.state.first { !it.loading }
         assertEquals(3851L, all.summary.spentSen)
         assertEquals(3851L, all.categories.single().amountSen)

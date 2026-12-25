@@ -3,6 +3,7 @@ package com.itskxi.money.ui.ious
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.InMemoryUiPreferences
 import com.itskxi.money.data.IouRepository
@@ -63,7 +64,7 @@ class IousViewModelTest {
 
     @After
     fun tearDown() {
-        db.close()
+        db.closeAfter(viewModel)
         Dispatchers.resetMain()
     }
 

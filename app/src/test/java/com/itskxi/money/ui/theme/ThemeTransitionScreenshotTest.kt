@@ -31,11 +31,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -45,13 +43,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.itskxi.money.ui.theme.transition.DealTransition
-import com.itskxi.money.ui.theme.transition.HorizonTransition
 import com.itskxi.money.ui.theme.transition.RippleTransition
 import com.itskxi.money.ui.theme.transition.ThemeTransition
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,7 +53,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Visual review sheets and boundary assertions for the three theme transitions.
+ * Visual review sheets and boundary assertions for the theme transition.
  * Record with: gradlew recordRoborazziDebug (images go to app/build/outputs/roborazzi).
  */
 @RunWith(AndroidJUnit4::class)
@@ -74,15 +68,9 @@ class ThemeTransitionScreenshotTest {
     fun rippleSheet() = captureSheet("transition-ripple", "RippleTransition", RippleTransition)
 
     @Test
-    fun horizonSheet() = captureSheet("transition-horizon", "HorizonTransition", HorizonTransition)
-
-    @Test
-    fun dealSheet() = captureSheet("transition-deal", "DealTransition", DealTransition)
-
-    @Test
     @Config(qualifiers = "w384dp-h832dp-mdpi")
     fun progressOneMatchesScreenWithoutOldImage() {
-        val transitions = listOf(RippleTransition, HorizonTransition, DealTransition)
+        val transitions = listOf(RippleTransition)
         val width = FRAME_WIDTH_DP
         val height = FRAME_HEIGHT_DP
         val origin = Offset(width * ORIGIN_X_FRACTION, height * ORIGIN_Y_FRACTION)
@@ -114,17 +102,6 @@ class ThemeTransitionScreenshotTest {
                     expectedPixels,
                     actualPixels,
                 )
-
-                // Also confirm placeNew returns the layer to exact identity at progress = 1.
-                val layerScope = GraphicsLayerScope()
-                with(transition) { layerScope.placeNew(toDark = toDark, progress = 1f) }
-                assertEquals(1f, layerScope.scaleX, 0f)
-                assertEquals(1f, layerScope.scaleY, 0f)
-                assertEquals(0f, layerScope.translationX, 0f)
-                assertEquals(0f, layerScope.translationY, 0f)
-                assertEquals(0f, layerScope.rotationZ, 0f)
-                assertEquals(1f, layerScope.alpha, 0f)
-                assertFalse(layerScope.clip)
 
                 // And confirm progress = 0 reproduces the old screen unchanged.
                 val atZero = renderNewWithDrawOld(
@@ -261,11 +238,7 @@ private fun TransitionFrame(
                 .background(MoneyTheme.colors.bgStage),
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        with(transition) { placeNew(toDark = toDark, progress = progress) }
-                    },
+                modifier = Modifier.fillMaxSize(),
             ) {
                 NewThemeMockScreen(newPalette)
             }

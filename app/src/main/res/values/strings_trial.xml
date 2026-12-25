@@ -2,8 +2,7 @@
 <resources>
     <!-- Temporary choices between designs, see ui/trial. -->
     <string name="trial_title">Try out</string>
-    <string name="trial_transition">Theme effect</string>
     <string name="trial_accounts">Accounts page</string>
-    <string name="trial_accounts_stack">Stack</string>
-    <string name="trial_accounts_list">List</string>
+    <string name="trial_accounts_wheel">Wheel</string>
+    <string name="trial_accounts_fan">Fan</string>
 </resources>

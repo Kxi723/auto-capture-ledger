@@ -22,7 +22,7 @@
     <string name="accounts_msg_cover_failed">Could not read that photo</string>
     <string name="accounts_total_assets">Total assets</string>
     <string name="accounts_editor_photo_label">Card photo</string>
-    <string name="accounts_draw_action">Draw card</string>
+    <string name="accounts_draw_action">Bring to front</string>
     <string name="accounts_open_ledger_action">Open ledger</string>
     <string name="accounts_hide_amounts_cd">Hide amounts</string>
     <string name="accounts_show_amounts_cd">Show amounts</string>

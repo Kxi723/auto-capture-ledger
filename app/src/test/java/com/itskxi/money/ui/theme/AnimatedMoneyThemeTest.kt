@@ -46,7 +46,7 @@ class AnimatedMoneyThemeTest {
     private fun show() {
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            AnimatedMoneyTheme(palette, probe, onShown = { if (shown.lastOrNull() != it) shown += it }) {
+            AnimatedMoneyTheme(palette, onShown = { if (shown.lastOrNull() != it) shown += it }, transition = probe) {
                 Box(Modifier.fillMaxSize().background(MoneyTheme.colors.bgCanvas)) { Text("Page") }
             }
         }

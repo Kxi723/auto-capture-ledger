@@ -1,8 +1,10 @@
 package com.itskxi.money.ui.split
 
+import androidx.lifecycle.ViewModel
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.InMemoryUiPreferences
@@ -54,6 +56,9 @@ class SplitBillTest {
     private lateinit var wallet: String
     private lateinit var bill: String
 
+    /** Made inside a test, and stopped after it. */
+    private val others = mutableListOf<ViewModel>()
+
     @Before
     fun setUp() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -71,7 +76,7 @@ class SplitBillTest {
 
     @After
     fun tearDown() {
-        db.close()
+        db.closeAfter(*others.toTypedArray())
         Dispatchers.resetMain()
     }
 
@@ -159,7 +164,7 @@ class SplitBillTest {
     @Test
     fun theSheetSharesEquallyUntilAnAmountIsTyped() = runTest {
         val ben = ious.add(IouDraft(TransactionType.LEND, null, "Ben", 100, wallet, noon.minusDays(3)))
-        val viewModel = SplitViewModel(splits, ious)
+        val viewModel = SplitViewModel(splits, ious).also(others::add)
         viewModel.open(bill)
         viewModel.state.first { !it.loading && it.people.size == 1 }
         viewModel.addPerson(ben)
@@ -190,7 +195,7 @@ class SplitBillTest {
     @Test
     fun theLedgerShowsTheSplitAndCanLeavePendingOut() = runTest {
         val prefs = InMemoryUiPreferences()
-        val viewModel = LedgerViewModel(ledger, accounts, CategoryRepository(db, clock), ious, prefs, testFxRates(clock), clock, Dispatchers.Main)
+        val viewModel = LedgerViewModel(ledger, accounts, CategoryRepository(db, clock), ious, prefs, testFxRates(clock), clock, Dispatchers.Main).also(others::add)
         assertEquals(1_000L, viewModel.state.first { it.pendingCount == 1 }.summary.spentSen)
         prefs.setCountPending(false)
         val without = viewModel.state.first { it.summary.spentSen == 0L && !it.loading }

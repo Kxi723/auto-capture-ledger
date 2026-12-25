@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -56,18 +58,18 @@ class AccountsScreenshotTest {
     }
 
     /** Nine accounts, some with a photo, like the owner has. */
-    private fun many(name: String, palette: ThemePalette, layout: AccountsLayout, draw: String? = null) {
+    private fun many(name: String, palette: ThemePalette, layout: AccountsLayout, turnTo: String? = null) {
         val names = listOf("Savings", "E-wallet", "Travel", "Cash", "Joint", "Transit", "Fixed", "Bonus", "Spare")
         val base = sampleAccountsState(hideAmounts = false)
         val cards = names.mapIndexed { i, n ->
             base.cards[i % 4].copy(id = n, name = n, coverImagePath = if (i % 3 == 0) null else photo(i))
         }
         compose.setContent { MoneyTheme(palette) { AccountsScreen(base.copy(cards = cards), AccountsActions(), layout = layout) } }
-        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("E-wallet").fetchSemanticsNodes().isNotEmpty() || layout == AccountsLayout.List }
-        Thread.sleep(300)
+        // The photos are read on another thread.
+        Thread.sleep(400)
         compose.waitForIdle()
-        if (draw != null) {
-            compose.onNodeWithText(draw, ignoreCase = true, useUnmergedTree = true).performClick()
+        if (turnTo != null) {
+            compose.onNodeWithContentDescription(turnTo, substring = true).performSemanticsAction(SemanticsActions.OnClick)
             compose.waitForIdle()
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
@@ -90,15 +92,13 @@ class AccountsScreenshotTest {
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }.absolutePath
 
-    @Test fun stack() = many("accounts-stack", ThemePalette.Light, AccountsLayout.Stack)
+    @Test fun wheel() = many("accounts-wheel", ThemePalette.Light, AccountsLayout.Wheel)
 
-    @Test fun stackDrawn() = many("accounts-stack-drawn", ThemePalette.Light, AccountsLayout.Stack, draw = "Cash")
+    @Test fun wheelDark() = many("accounts-wheel-dark", ThemePalette.Dark, AccountsLayout.Wheel, turnTo = "Travel")
 
-    @Test fun stackDark() = many("accounts-stack-dark", ThemePalette.Dark, AccountsLayout.Stack, draw = "Savings")
+    @Test fun fan() = many("accounts-fan", ThemePalette.Light, AccountsLayout.Fan)
 
-    @Test fun rows() = many("accounts-rows", ThemePalette.Light, AccountsLayout.List)
-
-    @Test fun rowsDark() = many("accounts-rows-dark", ThemePalette.Dark, AccountsLayout.List)
+    @Test fun fanDark() = many("accounts-fan-dark", ThemePalette.Dark, AccountsLayout.Fan, turnTo = "Travel")
 
     @Test
     fun accountsHidden() {

@@ -1,8 +1,10 @@
 package com.itskxi.money.ui.categories
 
+import androidx.lifecycle.ViewModel
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
@@ -47,6 +49,9 @@ class CategoriesViewModelTest {
     private lateinit var categories: CategoryRepository
     private lateinit var viewModel: CategoriesViewModel
 
+    /** Made inside a test, and stopped after it. */
+    private val others = mutableListOf<ViewModel>()
+
     @Before
     fun setUp() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -59,7 +64,7 @@ class CategoriesViewModelTest {
 
     @After
     fun tearDown() {
-        db.close()
+        db.closeAfter(viewModel, *others.toTypedArray())
         Dispatchers.resetMain()
     }
 
@@ -107,7 +112,7 @@ class CategoriesViewModelTest {
         assertTrue(viewModel.events.first() is CategoriesEvent.Archived)
         assertFalse(categories.observe(CategoryKind.EXPENSE).first().any { it.id == "expense.dating" })
 
-        val stats = StatsViewModel(ledger, accounts, categories, InMemoryUiPreferences(), testFxRates(clock), BudgetRepository(db, clock), clock)
+        val stats = StatsViewModel(ledger, accounts, categories, InMemoryUiPreferences(), testFxRates(clock), BudgetRepository(db, clock), clock).also(others::add)
         assertEquals("Dating", stats.state.first { !it.loading }.categories.single().name)
 
         viewModel.setArchived("expense.dating", false)

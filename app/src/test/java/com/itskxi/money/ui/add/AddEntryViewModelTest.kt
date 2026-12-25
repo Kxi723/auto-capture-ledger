@@ -3,6 +3,7 @@ package com.itskxi.money.ui.add
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.TransactionRepository
@@ -62,7 +63,7 @@ class AddEntryViewModelTest {
 
     @After
     fun tearDown() {
-        db.close()
+        db.closeAfter(viewModel)
         Dispatchers.resetMain()
     }
 

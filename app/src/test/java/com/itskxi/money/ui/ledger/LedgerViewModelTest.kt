@@ -1,9 +1,9 @@
 package com.itskxi.money.ui.ledger
 
-import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.InMemoryUiPreferences
@@ -19,10 +19,7 @@ import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -80,9 +77,7 @@ class LedgerViewModelTest {
 
     @After
     fun tearDown() {
-        // It reads on another thread, so it has to stop before the database closes.
-        runBlocking { viewModel.viewModelScope.coroutineContext.job.cancelAndJoin() }
-        db.close()
+        db.closeAfter(viewModel)
         Dispatchers.resetMain()
     }
 

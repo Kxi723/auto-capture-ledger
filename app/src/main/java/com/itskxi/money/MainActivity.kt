@@ -19,7 +19,6 @@ import com.itskxi.money.ui.MoneyApp
 import com.itskxi.money.ui.quick.QuickAdd
 import com.itskxi.money.ui.theme.ThemePalette
 import com.itskxi.money.ui.theme.transition.AnimatedMoneyTheme
-import com.itskxi.money.ui.trial.Trial
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -35,8 +34,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) quickAdd = QuickAdd.typeOf(intent)
         setContent {
             val palette by preferences.paletteName.collectAsStateWithLifecycle()
-            val transition by container.trial.transition.collectAsStateWithLifecycle()
-            AnimatedMoneyTheme(ThemePalette.of(palette), Trial.Transitions[transition], onShown = ::dress) {
+            AnimatedMoneyTheme(ThemePalette.of(palette), onShown = ::dress) {
                 MoneyApp(quickAdd = quickAdd, onQuickAddOpened = { quickAdd = null })
             }
         }

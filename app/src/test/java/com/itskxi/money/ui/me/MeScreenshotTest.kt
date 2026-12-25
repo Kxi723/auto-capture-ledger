@@ -42,7 +42,7 @@ class MeScreenshotTest {
     )
 
     @Test
-    fun meLight() = shoot("me-light", ThemePalette.Light) { MeScreen(me(ThemePalette.Light), MeActions(), trial = { TrialRows(0, 0, {}, {}) }) }
+    fun meLight() = shoot("me-light", ThemePalette.Light) { MeScreen(me(ThemePalette.Light), MeActions(), trial = { TrialRows(0, {}) }) }
 
     @Test
     fun meDark() = shoot("me-dark", ThemePalette.Dark) { MeScreen(me(ThemePalette.Dark), MeActions()) }

@@ -1,11 +1,9 @@
 package com.itskxi.money.ui.accounts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -14,9 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -25,16 +21,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -54,81 +45,38 @@ import com.itskxi.money.ui.theme.CardSkin
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
-import kotlin.math.roundToInt
 
 /** How the accounts are laid out. */
-enum class AccountsLayout { Stack, List }
+enum class AccountsLayout { Wheel, Fan }
 
 private val HeaderSideInset = 24.dp
-private val BottomInset = 24.dp
 
 /**
- * The Accounts tab: the total and the IOUs as plain text, then the account cards. Everything scrolls
- * together, so nothing floats over the cards (docs/DESIGN.md, section 7). Stateless with respect to
+ * The Accounts tab: the total and the IOUs as plain text, then the account cards to
+ * slide through. Nothing lies over the cards (docs/DESIGN.md, section 7). Stateless with respect to
  * persistence; see [AccountsRoute].
  *
  * @param state current accounts, totals and display flags.
  * @param actions callbacks wired to the ViewModel and navigation.
  */
 @Composable
-fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: Modifier = Modifier, layout: AccountsLayout = AccountsLayout.Stack) {
+fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: Modifier = Modifier, layout: AccountsLayout = AccountsLayout.Wheel) {
     var showCreateSheet by remember { mutableStateOf(false) }
     var editingAccountId by remember { mutableStateOf<String?>(null) }
     var adjustingAccountId by remember { mutableStateOf<String?>(null) }
-    var drawnId by remember { mutableStateOf<String?>(null) }
-    val scroll = rememberScrollState()
-    val drag = remember(scroll) { CardTransferDrag(scroll) }
-    val density = LocalDensity.current
-    BackHandler(enabled = drawnId != null) { drawnId = null }
+    val callbacks = DeckCallbacks(actions.onOpenAccount, onSettings = { editingAccountId = it.id }, actions.onTransfer)
 
-    BoxWithConstraints(modifier.fillMaxSize().background(MoneyTheme.colors.bgCanvas).clipToBounds()) {
-        val cardWidth = maxWidth - HeaderSideInset * 2
-        val pageHeight = maxHeight
-        val left = pageHeight - with(density) { drag.cardsTop.toDp() } - BottomInset
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = BottomInset)) {
-            AccountsHeader(
-                state = state,
-                actions = actions,
-                onAdd = { showCreateSheet = true },
-                modifier = Modifier.onSizeChanged { drag.cardsTop = it.height.toFloat() },
+    Column(modifier.fillMaxSize().background(MoneyTheme.colors.bgCanvas)) {
+        AccountsHeader(state = state, actions = actions, onAdd = { showCreateSheet = true })
+        when {
+            state.loading -> Unit
+            state.cards.isEmpty() -> AddAccountCard(
+                onClick = { showCreateSheet = true },
+                modifier = Modifier.padding(horizontal = HeaderSideInset).fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO),
             )
-            when {
-                state.loading -> Unit
-                state.cards.isEmpty() -> AddAccountCard(
-                    onClick = { showCreateSheet = true },
-                    modifier = Modifier.padding(horizontal = HeaderSideInset).fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO).testTag(ACTIVE_CARD_TEST_TAG),
-                )
-                layout == AccountsLayout.List -> AccountRows(
-                    cards = state.cards,
-                    hideAmounts = state.hideAmounts,
-                    drag = drag,
-                    onOpenAccount = actions.onOpenAccount,
-                    onSettings = { editingAccountId = it.id },
-                    onTransfer = actions.onTransfer,
-                )
-                else -> AccountStack(
-                    cards = state.cards,
-                    hideAmounts = state.hideAmounts,
-                    drag = drag,
-                    drawnId = drawnId,
-                    viewport = left,
-                    cardWidth = cardWidth,
-                    onDraw = { drawnId = it },
-                    onOpenAccount = actions.onOpenAccount,
-                    onSettings = { editingAccountId = it.id },
-                    onTransfer = actions.onTransfer,
-                    onDrawn = { top, bottom ->
-                        // The page has its new height from the next frame on.
-                        withFrameNanos { }
-                        val air = with(density) { 20.dp.toPx() }
-                        val from = drag.cardsTop + top - air
-                        val to = drag.cardsTop + bottom + air - scroll.viewportSize
-                        if (to > scroll.value) scroll.animateScrollTo(to.roundToInt()) else if (from < scroll.value) scroll.animateScrollTo(from.roundToInt())
-                    },
-                )
-            }
+            layout == AccountsLayout.Fan -> AccountFan(state.cards, state.hideAmounts, callbacks)
+            else -> AccountWheel(state.cards, state.hideAmounts, callbacks)
         }
-        DraggedCard(drag, state.cards, state.hideAmounts, cardWidth)
     }
 
     val editingCard = editingAccountId?.let { id -> state.cards.firstOrNull { it.id == id } }
