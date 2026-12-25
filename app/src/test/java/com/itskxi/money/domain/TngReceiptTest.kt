@@ -88,11 +88,33 @@ class TngReceiptTest {
         assertEquals(TngResult.Unreadable, readTngDetails(received(from = null)))
     }
 
+    /** Laid out by guess: only the amount, the time, the type and the status have to be there. */
+    private fun transfer(type: String, amount: String, number: Boolean) = buildList {
+        add(OcrLine(amount, 43, 205, 425, 275))
+        add(label("Transaction Type", 396)); add(value(type, 396))
+        add(label("Transfer To", 523)); add(value("TAN SAMPLE NAME", 523))
+        add(label("Recipient Bank", 650)); add(value("Sample Bank", 650))
+        add(label("Status", 777)); add(value("Successful", 777))
+        add(label("Date/Time", 904)); add(value("21/12/2026 09:15:02", 904))
+        if (number) { add(label("Transaction No.", 1031)); add(value("T000011112222", 1031)) }
+    }
+
+    @Test
+    fun readsTransfersAndReloadsFromAmountAndTime() {
+        val at = LocalDateTime.of(2026, 12, 21, 9, 15)
+        for (type in listOf("Transfer to Wallet", "DuitNow Transfer", "Money Transferred")) {
+            assertEquals(type, TngResult.Payment(TngReceipt(2_000, PaymentKind.SENT, null, at, "20261221091502A2000")), readTngDetails(transfer(type, "-RM20.00", number = false)))
+        }
+        assertEquals(TngResult.Payment(TngReceipt(2_000, PaymentKind.SENT, null, at, "T000011112222")), readTngDetails(transfer("DuitNow Transfer", "RM20.00", number = true)))
+        assertEquals(TngResult.Payment(TngReceipt(5_000, PaymentKind.RELOAD, null, at, "20261221091502A5000")), readTngDetails(transfer("Quick Reload", "+RM50.00", number = false)))
+    }
+
     @Test
     fun leavesOtherKindsAlone() {
         assertEquals(TngResult.OtherKind, readTngDetails(page(amount = "+RM18.90")))
-        assertEquals(TngResult.OtherKind, readTngDetails(page(type = "Reload", amount = "+RM50.00")))
-        assertEquals(TngResult.OtherKind, readTngDetails(page(type = "Transfer to Wallet")))
+        assertEquals(TngResult.OtherKind, readTngDetails(page(type = "Refund", amount = "+RM50.00")))
+        assertEquals(TngResult.OtherKind, readTngDetails(page(type = "Transfer from Wallet", amount = "RM50.00")))
+        assertEquals(TngResult.OtherKind, readTngDetails(page(type = "Transfer to Wallet", amount = "+RM50.00")))
         assertEquals(TngResult.NotSuccessful, readTngDetails(page(status = "Failed")))
         assertEquals(TngResult.NotSuccessful, readTngDetails(page(status = "Unsuccessful")))
     }

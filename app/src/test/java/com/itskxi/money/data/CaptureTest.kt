@@ -174,6 +174,18 @@ class CaptureTest {
     }
 
     @Test
+    fun aReloadIsATransferFromTheUsualAccount() = runTest {
+        val (wallet, bank) = setUpAccounts()
+        val recorder = PaymentRecorder(money, ledger, choices)
+        val reload = CapturedPayment("tng-9", PaymentKind.RELOAD, 5_000, null, PaymentSource.Tng, noon, EntrySource.SCREENSHOT)
+        assertEquals(RecordResult.NoAccount, recorder.record(reload))
+        ledger.add(EntryDraft(TransactionType.TRANSFER, 2_000, null, bank, wallet, occurredAt = noon.minusDays(3)))
+        assertTrue(recorder.record(reload) is RecordResult.Added)
+        val entry = entries().last()
+        assertEquals(listOf(TransactionType.TRANSFER, bank, wallet, null), listOf(entry.type, entry.accountId, entry.toAccountId, entry.categoryId))
+    }
+
+    @Test
     fun waitsForTheAccountOfAnUnknownCard() = runTest {
         val (_, bank) = setUpAccounts()
         captures.capture(card, "Other Credit Card", "SAMPLE_SHOP RM8.90", noon)

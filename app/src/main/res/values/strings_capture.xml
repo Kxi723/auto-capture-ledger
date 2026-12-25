@@ -28,7 +28,7 @@
     <string name="share_added_similar">Added %1$s. A similar entry is already there, please check.</string>
     <string name="share_already_there">This payment is already in your ledger</string>
     <string name="share_no_account">Choose your TnG account first, in Me, Payment notifications</string>
-    <string name="share_other_kind">Only payments and money received can be read for now. Nothing was added.</string>
+    <string name="share_other_kind">This kind of page cannot be read. Nothing was added.</string>
     <string name="share_not_successful">This payment did not go through. Nothing was added.</string>
     <string name="share_unreadable">Could not read this. Share the TnG Details page, all of it.</string>
     <string name="share_several">Added %1$d of %2$d screenshots. Confirm them in the ledger.</string>

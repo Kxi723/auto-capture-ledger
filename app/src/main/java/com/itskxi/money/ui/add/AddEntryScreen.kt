@@ -81,6 +81,7 @@ import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.rateText
 import com.itskxi.money.ui.formatMoney
+import com.itskxi.money.ui.ai.AiRow
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -326,10 +327,18 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                                 },
                             )
 
-                            NoteInput(
-                                value = state.note,
-                                onValueChange = actions.onSetNote,
-                            )
+                            if (state.aiReady && !state.isEdit && state.type != TransactionType.TRANSFER) {
+                                AiRow(
+                                    reading = state.aiReading,
+                                    onReceipt = actions.onReceipt,
+                                    onVoice = actions.onVoice,
+                                    onProblem = actions.onProblem,
+                                ) {
+                                    NoteInput(value = state.note, onValueChange = actions.onSetNote)
+                                }
+                            } else {
+                                NoteInput(value = state.note, onValueChange = actions.onSetNote)
+                            }
                         }
                     }
 

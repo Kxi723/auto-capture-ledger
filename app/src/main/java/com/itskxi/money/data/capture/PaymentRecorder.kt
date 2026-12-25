@@ -128,8 +128,16 @@ class PaymentRecorder(
             ?.let { return@withTransaction RecordResult.AlreadyThere(it.id) }
 
         val type = payment.kind.type
+        // A reload comes from the account that usually fills this one; without a usual one, nothing is guessed.
+        val from = if (payment.kind == PaymentKind.RELOAD) {
+            transactions.usualSourceOf(account.id) ?: return@withTransaction RecordResult.NoAccount
+        } else {
+            null
+        }
         val note = paymentNote(payment.kind, payment.person)?.take(ENTRY_NOTE_MAX)
-        val category = if (payment.kind == PaymentKind.PAID) {
+        val category = if (payment.kind == PaymentKind.RELOAD) {
+            null
+        } else if (payment.kind == PaymentKind.PAID) {
             guessCategory(transactions.habits(type, payment.at), payment.at, account.id)
         } else {
             // The same person goes where the owner put them last time.
@@ -141,7 +149,8 @@ class PaymentRecorder(
                 type = type,
                 amountSen = payment.amountSen,
                 categoryId = category ?: if (type == TransactionType.INCOME) "income.other" else "expense.other",
-                accountId = account.id,
+                accountId = from ?: account.id,
+                toAccountId = account.id.takeIf { from != null },
                 occurredAt = payment.at,
                 note = note,
             ),
@@ -156,7 +165,7 @@ class PaymentRecorder(
             payment.entrySource -> return false
             EntrySource.NOTIFICATION, EntrySource.SCREENSHOT -> SAME_CAPTURE_MINUTES
             // Only a notification is sure to arrive at the moment of paying.
-            EntrySource.MANUAL -> if (payment.entrySource == EntrySource.NOTIFICATION) SAME_MANUAL_MINUTES else return false
+            EntrySource.MANUAL, EntrySource.RECEIPT, EntrySource.VOICE -> if (payment.entrySource == EntrySource.NOTIFICATION) SAME_MANUAL_MINUTES else return false
             else -> return false
         }
         return minutesFrom(payment.at) <= minutes
@@ -165,9 +174,9 @@ class PaymentRecorder(
     private fun TransactionEntity.minutesFrom(at: LocalDateTime) = Duration.between(occurredAt, at).abs().toMinutes()
 
     private fun TransactionEntity.movesLike(kind: PaymentKind, account: String): Boolean = when (type) {
-        TransactionType.EXPENSE, TransactionType.LEND, TransactionType.REPAY -> kind != PaymentKind.RECEIVED
-        TransactionType.INCOME, TransactionType.COLLECT, TransactionType.BORROW -> kind == PaymentKind.RECEIVED
-        TransactionType.TRANSFER -> (toAccountId == account) == (kind == PaymentKind.RECEIVED)
+        TransactionType.EXPENSE, TransactionType.LEND, TransactionType.REPAY -> !kind.isIncoming
+        TransactionType.INCOME, TransactionType.COLLECT, TransactionType.BORROW -> kind.isIncoming
+        TransactionType.TRANSFER -> (toAccountId == account) == kind.isIncoming
         TransactionType.ADJUST_UP, TransactionType.ADJUST_DOWN -> false
     }
 

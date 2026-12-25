@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Reading receipts and voice with the owner's own Gemini key. -->
+    <string name="ai_scan_receipt">Scan receipt</string>
+    <string name="ai_take_photo">Take photo</string>
+    <string name="ai_choose_photo">Choose photo</string>
+    <string name="ai_hold_to_talk">Hold to talk</string>
+    <string name="ai_listening">Listening, let go to finish</string>
+    <string name="ai_reading_receipt">Reading receipt</string>
+    <string name="ai_reading_voice">Working it out</string>
+    <string name="ai_no_microphone">Allow the microphone in the phone\'s settings to talk</string>
+    <string name="ai_microphone_busy">The microphone is in use</string>
+    <string name="ai_no_camera">No camera app found</string>
+    <string name="ai_photo_unreadable">This photo cannot be opened</string>
+    <string name="ai_nothing_receipt">No total found. Try a clearer photo.</string>
+    <string name="ai_nothing_voice">No amount heard. Please say it again.</string>
+    <string name="ai_key_refused">Google does not accept the key. Check it in Me, Receipts and voice.</string>
+    <string name="ai_limit">The free uses are gone for now. Try again later.</string>
+    <string name="ai_offline">No internet connection</string>
+    <string name="ai_failed">Google could not read it this time. Try again.</string>
+    <string name="ai_check_and_save">Check it, then save</string>
+    <plurals name="ai_added_pending">
+        <item quantity="one">%1$d entry added. Confirm it in the ledger.</item>
+        <item quantity="other">%1$d entries added. Confirm them in the ledger.</item>
+    </plurals>
+    <string name="ai_key_title">Receipts and voice</string>
+    <string name="ai_key_on">On</string>
+    <string name="ai_key_off">Off</string>
+    <string name="ai_key_about">Uses your own Gemini API key. Receipt photos and recordings go to Google, with your category and account names. With a free key, Google may use them to improve its products. The key stays encrypted on this phone and is never backed up.</string>
+    <string name="ai_key_field">Gemini API key</string>
+    <string name="ai_key_replace">New Gemini API key</string>
+    <string name="ai_key_save">Save</string>
+    <string name="ai_key_checking">Checking</string>
+    <string name="ai_key_get">Get a key from Google AI Studio</string>
+    <string name="ai_key_remove">Remove key</string>
+    <string name="ai_key_msg_saved">Key saved. The buttons are beside the note.</string>
+    <string name="ai_key_msg_untested">Key saved, but it could not be tested now</string>
+    <string name="ai_key_msg_refused">Google does not accept this key. It was not saved.</string>
+    <string name="ai_key_msg_removed">Key removed from this phone</string>
+</resources>

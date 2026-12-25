@@ -1,18 +1,27 @@
 package com.itskxi.money.ui.add
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.R
+import com.itskxi.money.data.ai.AiResult
+import com.itskxi.money.domain.AiInput
 import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.ui.ai.ReceiptPhoto
+import com.itskxi.money.ui.ai.VoiceRecorder
+import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
 /**
@@ -40,6 +49,12 @@ data class AddEntryActions(
     /** The bank's own rate for this entry (parseRateMicros); null goes back to the downloaded one. */
     val onSetRate: (rateMicros: Long?) -> Unit = {},
     val onSave: () -> Unit = {},
+    /** A photo of a receipt to read. */
+    val onReceipt: (Uri) -> Unit = {},
+    /** A finished recording to read. */
+    val onVoice: (ByteArray) -> Unit = {},
+    /** Shows a sentence about the camera or microphone. */
+    val onProblem: (String) -> Unit = {},
 )
 
 /**
@@ -70,6 +85,10 @@ fun AddEntryRoute(
     val close by rememberUpdatedState(onClose)
     val showMessage by rememberUpdatedState(onMessage)
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    DisposableEffect(viewModel) { onDispose { viewModel.stopReading() } }
     LaunchedEffect(session) { viewModel.open(session, entryId, type, accountId, toAccountId) }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -78,6 +97,12 @@ fun AddEntryRoute(
                     showMessage(resources.getString(if (event.wasEdit) R.string.add_msg_updated else R.string.add_msg_saved))
                     close()
                 }
+                AddEntryEvent.Filled -> showMessage(resources.getString(R.string.ai_check_and_save))
+                is AddEntryEvent.AddedToConfirm -> {
+                    showMessage(resources.getQuantityString(R.plurals.ai_added_pending, event.count, event.count))
+                    close()
+                }
+                is AddEntryEvent.NotRead -> showMessage(resources.getString(event.text()))
             }
         }
     }
@@ -99,7 +124,28 @@ fun AddEntryRoute(
             onToggleCurrency = viewModel::toggleCurrency,
             onSetRate = viewModel::setRate,
             onSave = viewModel::save,
+            onReceipt = { picture ->
+                scope.launch {
+                    val photo = ReceiptPhoto.shrink(context, picture)
+                    ReceiptPhoto.deleteTarget(context)
+                    if (photo == null) {
+                        showMessage(resources.getString(R.string.ai_photo_unreadable))
+                    } else {
+                        viewModel.read(AiInput.Receipt, ReceiptPhoto.MIME_TYPE, photo)
+                    }
+                }
+            },
+            onVoice = { viewModel.read(AiInput.Voice, VoiceRecorder.MIME_TYPE, it) },
+            onProblem = { showMessage(it) },
         )
     }
     AddEntryScreen(state = state, actions = actions, modifier = modifier)
+}
+
+private fun AddEntryEvent.NotRead.text(): Int = when (why) {
+    AiResult.KeyRefused -> R.string.ai_key_refused
+    AiResult.LimitReached -> R.string.ai_limit
+    AiResult.Offline -> R.string.ai_offline
+    AiResult.Nothing -> if (input == AiInput.Receipt) R.string.ai_nothing_receipt else R.string.ai_nothing_voice
+    AiResult.Failed, is AiResult.Entries -> R.string.ai_failed
 }

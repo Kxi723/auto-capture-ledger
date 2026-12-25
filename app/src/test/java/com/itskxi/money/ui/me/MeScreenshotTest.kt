@@ -39,6 +39,14 @@ class MeScreenshotTest {
     fun powderNavy() = page(ThemePalette.PowderNavy)
 
     @Test
+    fun aiKey() {
+        compose.setContent {
+            MoneyTheme { AiKeyContent(isSet = true, checking = false, onSave = {}, onRemove = {}, Modifier.background(MoneyTheme.colors.bgSurface)) }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/me-ai-key.png")
+    }
+
+    @Test
     fun themeChoice() {
         compose.setContent {
             MoneyTheme { ThemeContent(ThemePalette.DustyBlue, {}, Modifier.background(MoneyTheme.colors.bgSurface)) }

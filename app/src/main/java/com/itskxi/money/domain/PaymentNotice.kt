@@ -10,9 +10,20 @@ enum class PaymentKind {
 
     /** Received from a person. */
     RECEIVED,
+
+    /** The eWallet was topped up from one of the owner's own accounts. */
+    RELOAD,
     ;
 
-    val type: TransactionType get() = if (this == RECEIVED) TransactionType.INCOME else TransactionType.EXPENSE
+    val type: TransactionType
+        get() = when (this) {
+            PAID, SENT -> TransactionType.EXPENSE
+            RECEIVED -> TransactionType.INCOME
+            RELOAD -> TransactionType.TRANSFER
+        }
+
+    /** True when the money arrives in the account the payment belongs to. */
+    val isIncoming: Boolean get() = this == RECEIVED || this == RELOAD
 }
 
 /**

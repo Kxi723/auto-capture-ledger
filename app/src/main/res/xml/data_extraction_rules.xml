@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and newer. Captured notifications stay on this phone; everything else as before. -->
+<!-- Android 12 and newer. Captured notifications and the AI key stay on this phone; everything else as before. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="database" path="captures.db" />
         <exclude domain="database" path="captures.db-wal" />
         <exclude domain="database" path="captures.db-shm" />
+        <exclude domain="sharedpref" path="ai_settings.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="captures.db" />
         <exclude domain="database" path="captures.db-wal" />
         <exclude domain="database" path="captures.db-shm" />
+        <exclude domain="sharedpref" path="ai_settings.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -70,6 +70,9 @@ import com.itskxi.money.data.backup.DriveFile
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.itskxi.money.ui.export.ExportRoute
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.data.ai.AiResult
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
 import com.itskxi.money.ui.theme.ThemePalette
@@ -106,6 +109,7 @@ data class MeActions(
     val onSetSingaporeMode: (Boolean) -> Unit = {},
     val onSetCountPending: (Boolean) -> Unit = {},
     val onSetPalette: (ThemePalette) -> Unit = {},
+    val onOpenAiKey: () -> Unit = {},
 )
 
 /**
@@ -178,6 +182,35 @@ fun MeRoute(
         return
     }
 
+    val aiOn by container.aiKey.isSet.collectAsStateWithLifecycle()
+    var editingAiKey by rememberSaveable { mutableStateOf(false) }
+    var checkingAiKey by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    if (editingAiKey) {
+        AiKeySheet(
+            isSet = aiOn,
+            checking = checkingAiKey,
+            onSave = { key ->
+                checkingAiKey = true
+                scope.launch {
+                    val text = when (container.aiReader.setKey(key)) {
+                        AiResult.KeyRefused -> R.string.ai_key_msg_refused
+                        AiResult.Nothing -> R.string.ai_key_msg_saved
+                        else -> R.string.ai_key_msg_untested
+                    }
+                    checkingAiKey = false
+                    editingAiKey = false
+                    showMessage(resources.getString(text))
+                }
+            },
+            onRemove = {
+                container.aiReader.removeKey()
+                editingAiKey = false
+                showMessage(resources.getString(R.string.ai_key_msg_removed))
+            },
+            onDismiss = { editingAiKey = false },
+        )
+    }
     var exporting by rememberSaveable { mutableStateOf(false) }
     if (exporting) ExportRoute(onClose = { exporting = false }, onMessage = onMessage)
 
@@ -188,6 +221,7 @@ fun MeRoute(
         appLock = appLock,
         countPending = countPending,
         palette = ThemePalette.of(paletteName),
+        aiOn = aiOn,
         actions = MeActions(
             onConnect = viewModel::connect,
             onBackUpNow = viewModel::backUpNow,
@@ -215,6 +249,7 @@ fun MeRoute(
             },
             onSetSingaporeMode = fxRates::setSingaporeMode,
             onSetCountPending = container.preferences::setCountPending,
+            onOpenAiKey = { editingAiKey = true },
             onSetPalette = { container.preferences.setPaletteName(it.name) },
         ),
         modifier = modifier,
@@ -258,6 +293,7 @@ fun MeScreen(
     appLock: Boolean = false,
     countPending: Boolean = true,
     palette: ThemePalette = ThemePalette.DustyBlue,
+    aiOn: Boolean = false,
 ) {
     val colors = MoneyTheme.colors
     Column(
@@ -270,7 +306,7 @@ fun MeScreen(
     ) {
         Text(stringResource(R.string.me_title), style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)
         PagesSection(actions)
-        SettingsSection(fx, appLock, countPending, palette, actions)
+        SettingsSection(fx, appLock, countPending, palette, aiOn, actions)
         BackupSection(state, actions)
         ImportSection(importState, actions)
     }
@@ -300,7 +336,7 @@ private fun PagesSection(actions: MeActions) {
 }
 
 @Composable
-private fun SettingsSection(fx: FxState, appLock: Boolean, countPending: Boolean, palette: ThemePalette, actions: MeActions) {
+private fun SettingsSection(fx: FxState, appLock: Boolean, countPending: Boolean, palette: ThemePalette, aiOn: Boolean, actions: MeActions) {
     val colors = MoneyTheme.colors
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
     if (choosingTheme) ThemeSheet(palette, actions.onSetPalette, onDismiss = { choosingTheme = false })
@@ -312,6 +348,13 @@ private fun SettingsSection(fx: FxState, appLock: Boolean, countPending: Boolean
             .border(1.dp, colors.borderHairline, Section),
     ) {
         PageRow(MoneyIcons.Image, stringResource(R.string.me_theme), value = palette.displayName) { choosingTheme = true }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
+        PageRow(
+            MoneyIcons.Camera,
+            stringResource(R.string.ai_key_title),
+            value = stringResource(if (aiOn) R.string.ai_key_on else R.string.ai_key_off),
+            onClick = actions.onOpenAiKey,
+        )
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
         SwitchRow(
             icon = MoneyIcons.Clock,

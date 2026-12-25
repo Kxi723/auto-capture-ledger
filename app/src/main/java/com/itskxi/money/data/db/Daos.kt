@@ -156,6 +156,13 @@ interface TransactionDao {
     )
     suspend fun withAmount(accountId: String, amountSen: Long, from: LocalDateTime, until: LocalDateTime): List<TransactionEntity>
 
+    /** Spending that was captured by the app, is not confirmed yet, and has exactly this amount. */
+    @Query(
+        "SELECT * FROM transactions WHERE deletedAt IS NULL AND status = 'PENDING' AND type = 'EXPENSE' " +
+            "AND source IN ('NOTIFICATION', 'SCREENSHOT') AND amountSen = :amountSen AND occurredAt >= :from AND occurredAt < :until",
+    )
+    suspend fun pendingCaptured(amountSen: Long, from: LocalDateTime, until: LocalDateTime): List<TransactionEntity>
+
     /** What the owner confirmed between [from] and [until], for habits; made by hand or by paying, not by a rule. */
     @Query(
         "SELECT t.categoryId, t.accountId, t.occurredAt FROM transactions t JOIN categories c ON c.id = t.categoryId " +

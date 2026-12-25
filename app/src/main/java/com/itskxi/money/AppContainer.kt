@@ -15,6 +15,10 @@ import com.itskxi.money.data.SharedPrefsUiPreferences
 import com.itskxi.money.data.SplitRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
+import com.itskxi.money.data.ai.AiKey
+import com.itskxi.money.data.ai.AiModel
+import com.itskxi.money.data.ai.AiReader
+import com.itskxi.money.data.ai.GeminiClient
 import com.itskxi.money.data.backup.BackupManager
 import com.itskxi.money.data.backup.BackupSettings
 import com.itskxi.money.data.backup.DriveAuth
@@ -52,6 +56,8 @@ class AppContainer(
     textFinder: TextFinder,
     captureSettings: SharedPreferences,
     val budgetAlerts: BudgetAlerts,
+    val aiKey: AiKey,
+    aiModel: AiModel = GeminiClient(),
     val backupSettings: BackupSettings,
     val driveAuth: DriveAuth,
     val driveFiles: DriveFiles = DriveRestClient(),
@@ -65,6 +71,7 @@ class AppContainer(
     val iouRepository by lazy { IouRepository(database, clock) }
     val splitRepository by lazy { SplitRepository(database, clock) }
     val recurringRepository by lazy { RecurringRepository(database, fxRates, clock) }
+    val aiReader by lazy { AiReader(database, aiKey, aiModel, clock) }
     val budgetRepository by lazy { BudgetRepository(database, clock) }
     val captureAccounts by lazy { CaptureAccounts(captureSettings) }
     private val paymentRecorder by lazy { PaymentRecorder(database, transactionRepository, captureAccounts) }
@@ -91,6 +98,7 @@ class AppContainer(
             captureSettings = context.applicationContext
                 .getSharedPreferences(CaptureAccounts.FILE_NAME, Context.MODE_PRIVATE),
             budgetAlerts = BudgetAlerts.create(context),
+            aiKey = AiKey.create(context),
             backupSettings = SharedPrefsBackupSettings(context),
             driveAuth = GoogleDriveAuth(context),
         )

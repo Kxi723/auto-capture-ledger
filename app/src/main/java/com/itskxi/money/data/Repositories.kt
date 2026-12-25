@@ -295,13 +295,13 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
     suspend fun byId(id: String): TransactionEntity? = dao.byId(id)
 
     /**
-     * Records a new confirmed, manual entry from the add sheet. Food expenses get a meal tag
+     * Records a new confirmed entry from the add sheet. Food expenses get a meal tag
      * from their time (docs/CATEGORIES.md).
      *
      * @param draft must have no [problems].
      * @return the new entry's id.
      */
-    suspend fun add(draft: EntryDraft): String {
+    suspend fun add(draft: EntryDraft, source: EntrySource = EntrySource.MANUAL): String {
         require(draft.problems().isEmpty()) { "Invalid entry: ${draft.problems()}" }
         val clean = draft.normalized()
         val now = LocalDateTime.now(clock)
@@ -323,6 +323,7 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
                 fxRateMicros = amounts.fxRateMicros,
                 note = clean.note,
                 mealTag = mealTagFor(clean),
+                source = source,
                 createdAt = now,
                 updatedAt = now,
             ),
@@ -416,6 +417,17 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
                 .mapNotNull { tx -> tx.toAccountId?.let { Triple(tx.accountId, it, tx.amountSen) } },
             limit,
         )
+
+    /** The account that most often fills [accountId] by transfer; null when none does. */
+    suspend fun usualSourceOf(accountId: String): String? {
+        val sources = dao.recentOfType(TransactionType.TRANSFER, RECENT_TRANSFERS).filter { it.toAccountId == accountId }.map { it.accountId }
+        val most = sources.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return null
+        return most.takeIf { id -> database.accountDao().byId(id)?.let { it.deletedAt == null && !it.archived && it.currency == MYR } == true }
+    }
+
+    /** The one captured entry waiting for confirmation that a receipt of this amount and day must be; null when unsure. */
+    suspend fun capturedLike(amountSen: Long, at: LocalDateTime): TransactionEntity? =
+        dao.pendingCaptured(amountSen, at.toLocalDate().atStartOfDay(), at.toLocalDate().plusDays(1).atStartOfDay()).singleOrNull()
 
     private suspend fun amountsOf(draft: EntryDraft): EntryAmounts {
         suspend fun currencyOf(accountId: String?) = accountId?.let { database.accountDao().byId(it)?.currency }

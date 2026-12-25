@@ -48,6 +48,7 @@ class SuggestionScreenshotTest {
                         showSum = false,
                         categories = sampleExpenseCategories(),
                         suggestions = suggestions,
+                        aiReady = true,
                         selectedTopCategoryId = "expense.food",
                         selectedCategoryId = "expense.food.meals",
                         accounts = sampleAccounts(),

@@ -15,9 +15,8 @@ data class OcrLine(val text: String, val left: Int, val top: Int, val right: Int
 /** A payment, or money received, read from the eWallet's "Details" page. */
 data class TngReceipt(
     val amountSen: Long,
-    /** [PaymentKind.PAID] or [PaymentKind.RECEIVED]. */
     val kind: PaymentKind,
-    /** Who the money came from; null when paying, because shop names are not kept. */
+    /** Who the money came from; null for every other kind. */
     val person: String?,
     val paidAt: LocalDateTime,
     /** The eWallet's own number for this payment: the same page always gives the same one. */
@@ -28,7 +27,7 @@ data class TngReceipt(
 sealed interface TngResult {
     data class Payment(val receipt: TngReceipt) : TngResult
 
-    /** A Details page, but of a reload or a transfer, which are not handled yet. */
+    /** A Details page whose type is not known, e.g. a refund. */
     data object OtherKind : TngResult
 
     /** A Details page of a payment that did not go through. */
@@ -42,8 +41,8 @@ sealed interface TngResult {
  * Reads the "Details" page: a large amount on top, then rows with a grey label on the left and its value
  * on the right. A value can take several lines, with the label centred beside them.
  *
- * Money is involved, so nothing is guessed: a page with a missing or odd amount, date, status or number
- * is [TngResult.Unreadable].
+ * Money is involved, so nothing is guessed: a page with a missing or odd amount, date or status is
+ * [TngResult.Unreadable]. Transfers and reloads need nothing else; the other kinds also need their number.
  */
 fun readTngDetails(lines: List<OcrLine>): TngResult {
     val rows = rowsByLabel(lines)
@@ -53,21 +52,27 @@ fun readTngDetails(lines: List<OcrLine>): TngResult {
     val amounts = lines.filter { it.bottom <= firstLabelTop }.mapNotNull { AMOUNT.matchEntire(it.text.trim()) }
     val amount = amounts.singleOrNull() ?: return TngResult.Unreadable
     val number = rows[Label.Number]?.replace(" ", "")?.takeIf { it.length >= MIN_NUMBER_LENGTH && it.all(Char::isLetterOrDigit) }
-        ?: return TngResult.Unreadable
     val paidAt = rows[Label.Time]?.let(::parseTime) ?: return TngResult.Unreadable
 
-    if (!status.startsWith("Success", ignoreCase = true)) return TngResult.NotSuccessful
+    if (!SUCCESSFUL.containsMatchIn(status)) return TngResult.NotSuccessful
     // The sign is easily lost in a picture, so the type decides; the opposite sign certainly rules it out.
     // The small DuitNow logo can add its own word before or after the type.
     val sign = amount.groupValues[1]
     val kind = when {
         RECEIVED_TYPE.containsMatchIn(type) && (sign == "+" || sign.isEmpty()) -> PaymentKind.RECEIVED
         PAYMENT_TYPE.containsMatchIn(type) && sign != "+" -> PaymentKind.PAID
+        TRANSFER_TYPE.containsMatchIn(type) && sign != "+" && !INCOMING_WORD.containsMatchIn(type) -> PaymentKind.SENT
+        RELOAD_TYPE.containsMatchIn(type) && sign == "+" -> PaymentKind.RELOAD
         else -> return TngResult.OtherKind
     }
     val person = if (kind == PaymentKind.RECEIVED) rows[Label.From]?.trim() ?: return TngResult.Unreadable else null
     val sen = parseAmountSen(amount.groupValues[2])?.takeIf { it > 0 } ?: return TngResult.Unreadable
-    return TngResult.Payment(TngReceipt(sen, kind, person, paidAt, number.uppercase()))
+    val id = number?.uppercase() ?: when (kind) {
+        // These pages are not known well, but the exact second and amount tell them apart just as surely.
+        PaymentKind.SENT, PaymentKind.RELOAD -> "${paidAt.format(ID_TIME)}A$sen"
+        PaymentKind.PAID, PaymentKind.RECEIVED -> return TngResult.Unreadable
+    }
+    return TngResult.Payment(TngReceipt(sen, kind, person, paidAt.truncatedTo(ChronoUnit.MINUTES), id))
 }
 
 private enum class Label(val text: String) {
@@ -99,10 +104,14 @@ private fun rowsByLabel(lines: List<OcrLine>): Map<Label, String> {
     // Half the usual gap between rows; anything further away belongs to no label.
     val gaps = labelLines.sortedBy { it.centerY }.zipWithNext { a, b -> b.centerY - a.centerY }
     val reach = (gaps.minOrNull() ?: return emptyMap()) * 0.75f
-    return lines.filter { it !in labelLines && it.bottom > top }
+    // Labels the app does not know still claim their own values, so those join no other row.
+    val left = labelLines.minOf { it.left }
+    val unknown = lines.filter { it !in labelLines && it.bottom > top && abs(it.left - left) <= reach / 4 }
+    val anchors = labels + unknown.map { null to it }
+    return lines.filter { it !in labelLines && it !in unknown && it.bottom > top }
         .mapNotNull { line ->
-            val (label, at) = labels.minBy { abs(it.second.centerY - line.centerY) }
-            (label to line).takeIf { line.left > at.left && abs(at.centerY - line.centerY) <= reach }
+            val (label, at) = anchors.minBy { abs(it.second.centerY - line.centerY) }
+            if (label != null && line.left > at.left && abs(at.centerY - line.centerY) <= reach) label to line else null
         }
         .groupBy({ it.first }, { it.second })
         .mapValues { (_, value) -> value.sortedBy { it.top }.joinToString(" ") { it.text.trim() } }
@@ -111,7 +120,7 @@ private fun rowsByLabel(lines: List<OcrLine>): Map<Label, String> {
 private fun parseTime(text: String): LocalDateTime? {
     val match = TIME.find(text) ?: return null
     return try {
-        LocalDateTime.parse(match.groupValues.drop(1).joinToString(" "), TIME_FORMAT).truncatedTo(ChronoUnit.MINUTES)
+        LocalDateTime.parse(match.groupValues.drop(1).joinToString(" "), TIME_FORMAT)
     } catch (_: DateTimeParseException) {
         null
     }
@@ -121,5 +130,10 @@ private val AMOUNT = Regex("""([-+\u2212\u2013\u2014]?)\s*RM\s*(\d{1,3}(?:,\d{3}
 private val TIME = Regex("""(\d{2}/\d{2}/\d{4})\s*(\d{2}:\d{2}:\d{2})""")
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss", Locale.ENGLISH)
 private val PAYMENT_TYPE = Regex("""^(DuitNow )?Payment( DuitNow)?$|\bDuitNow QR\b""", RegexOption.IGNORE_CASE)
+private val TRANSFER_TYPE = Regex("""\btransfer(red)?\b""", RegexOption.IGNORE_CASE)
+private val INCOMING_WORD = Regex("""\b(from|receive[ds]?|refund(ed)?|revers(al|ed))\b""", RegexOption.IGNORE_CASE)
+private val RELOAD_TYPE = Regex("""\b(reload|top[ -]?up)\b""", RegexOption.IGNORE_CASE)
+private val SUCCESSFUL = Regex("""\bsuccess(ful)?\b""", RegexOption.IGNORE_CASE)
+private val ID_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss", Locale.ENGLISH)
 private val RECEIVED_TYPE = Regex("""\bDuitNow Received\b""", RegexOption.IGNORE_CASE)
 private const val MIN_NUMBER_LENGTH = 6

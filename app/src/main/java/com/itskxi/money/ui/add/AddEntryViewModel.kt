@@ -10,7 +10,12 @@ import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.TransactionRepository
+import com.itskxi.money.data.ai.AiReader
+import com.itskxi.money.data.ai.AiResult
 import com.itskxi.money.data.db.CategoryEntity
+import com.itskxi.money.domain.AiEntry
+import com.itskxi.money.domain.AiInput
+import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.AmountKeypad
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.ENTRY_NOTE_MAX
@@ -26,6 +31,7 @@ import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.problems
 import com.itskxi.money.domain.suggestCategories
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +39,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -41,6 +48,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 
 /** A category on the grid; top-level ones carry their sub-categories. */
 data class CategoryOption(
@@ -113,6 +121,10 @@ data class AddEntryUiState(
     val rateDate: LocalDate? = null,
     /** Currency of the paying account, which the transfer fee is in. */
     val accountCurrency: String = MYR,
+    /** Receipts and voice can be read, because there is a key. */
+    val aiReady: Boolean = false,
+    /** What the AI is reading now, or null. */
+    val aiReading: AiInput? = null,
     /** What still blocks saving; empty when Save can be pressed. */
     val problems: Set<EntryProblem> = emptySet(),
 ) {
@@ -123,6 +135,15 @@ data class AddEntryUiState(
 sealed interface AddEntryEvent {
     /** The entry was stored; close the sheet. */
     data class Saved(val wasEdit: Boolean) : AddEntryEvent
+
+    /** The form was filled in from a receipt or a recording. */
+    data object Filled : AddEntryEvent
+
+    /** Several entries were heard; they wait in the ledger, so close the sheet. */
+    data class AddedToConfirm(val count: Int) : AddEntryEvent
+
+    /** Nothing came of reading [input]; the form is as it was. */
+    data class NotRead(val input: AiInput, val why: AiResult) : AddEntryEvent
 }
 
 /** The parts of the form the owner edits. */
@@ -147,6 +168,10 @@ private data class Form(
     val currencyChosen: Boolean = false,
     /** Rate typed by the owner, or the one the edited entry was made with. */
     val ownRate: Long? = null,
+    /** How a new entry came to be. */
+    val source: EntrySource = EntrySource.MANUAL,
+    /** Saving also confirms the edited entry. */
+    val confirms: Boolean = false,
 )
 
 /**
@@ -159,6 +184,8 @@ class AddEntryViewModel(
     categories: CategoryRepository,
     private val fxRates: FxRates,
     private val clock: Clock,
+    /** Null where receipts and voice are not offered. */
+    private val ai: AiReader? = null,
 ) : ViewModel() {
 
     private val form = MutableStateFlow(Form())
@@ -167,7 +194,10 @@ class AddEntryViewModel(
     /** Results of [save], each delivered once. */
     val events: Flow<AddEntryEvent> = eventChannel.receiveAsFlow()
 
-    val state: StateFlow<AddEntryUiState> = combine(
+    private val aiReading = MutableStateFlow<AiInput?>(null)
+    private var aiJob: Job? = null
+
+    private val formState: Flow<AddEntryUiState> = combine(
         form,
         categories.observe(CategoryKind.EXPENSE),
         categories.observe(CategoryKind.INCOME),
@@ -219,6 +249,10 @@ class AddEntryViewModel(
             accountCurrency = accountCurrency,
             problems = draft.problems() + if (usesRate && draft.rateMicros == null) setOf(EntryProblem.RateMissing) else emptySet(),
         )
+    }
+
+    val state: StateFlow<AddEntryUiState> = combine(formState, aiReading, ai?.isReady ?: flowOf(false)) { state, reading, ready ->
+        state.copy(aiReady = ready, aiReading = reading)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AddEntryUiState())
 
     private var session: Int? = null
@@ -254,6 +288,7 @@ class AddEntryViewModel(
         fromId: String? = null,
         toId: String? = null,
     ) {
+        stopReading()
         form.value = Form()
         viewModelScope.launch {
             val shortcuts = transactions.frequentTransfers()
@@ -388,8 +423,97 @@ class AddEntryViewModel(
         val needsRate = draft.involvesSgd(currencies[f.accountId] ?: MYR, currencies[f.toAccountId])
         if (!f.started || draft.problems().isNotEmpty() || (needsRate && draft.rateMicros == null)) return
         viewModelScope.launch {
-            if (f.editingId != null) transactions.update(f.editingId, draft) else transactions.add(draft)
+            if (f.editingId != null) {
+                transactions.update(f.editingId, draft)
+                if (f.confirms) transactions.confirm(f.editingId)
+            } else {
+                transactions.add(draft, f.source)
+            }
             eventChannel.send(AddEntryEvent.Saved(wasEdit = f.editingId != null))
+        }
+    }
+
+    /**
+     * Reads a receipt photo or a recording. One entry fills in the form for the owner to check; several go
+     * to the ledger to be confirmed there.
+     */
+    fun read(input: AiInput, mimeType: String, bytes: ByteArray) {
+        val reader = ai ?: return
+        if (aiReading.value != null) return
+        aiReading.value = input
+        aiJob = viewModelScope.launch {
+            try {
+                when (val result = reader.read(input, mimeType, bytes)) {
+                    is AiResult.Entries -> use(input, result.entries)
+                    else -> eventChannel.send(AddEntryEvent.NotRead(input, result))
+                }
+            } finally {
+                aiReading.value = null
+            }
+        }
+    }
+
+    /** Gives up on what is being read, e.g. because the sheet was closed. */
+    fun stopReading() {
+        aiJob?.cancel()
+    }
+
+    private suspend fun use(input: AiInput, entries: List<AiEntry>) {
+        val source = if (input == AiInput.Receipt) EntrySource.RECEIPT else EntrySource.VOICE
+        val single = entries.singleOrNull()
+        if (single != null) {
+            fill(single, source)
+            eventChannel.send(AddEntryEvent.Filled)
+            return
+        }
+        val rate = fxRates.state.value.rateMicros
+        val added = entries.mapNotNull { entry ->
+            val account = entry.accountId ?: usualAccount(entry) ?: return@mapNotNull null
+            val draft = EntryDraft(
+                type = entry.type,
+                amountSen = entry.amountSen,
+                categoryId = entry.categoryId ?: if (entry.type == TransactionType.INCOME) "income.other" else "expense.other",
+                accountId = account,
+                occurredAt = entry.occurredAt,
+                note = entry.note,
+                currency = entry.currency,
+                rateMicros = rate,
+            )
+            if (rate == null && draft.involvesSgd(currencyOf(account), null)) null else draft
+        }
+        added.forEach { transactions.addPending("ai-${UUID.randomUUID()}", it, source) }
+        eventChannel.send(if (added.isEmpty()) AddEntryEvent.NotRead(input, AiResult.Failed) else AddEntryEvent.AddedToConfirm(added.size))
+    }
+
+    private suspend fun usualAccount(entry: AiEntry): String? {
+        val active = accounts.observeActive().first().map { it.id }
+        return guessAccount(form.value.habits[entry.type].orEmpty(), entry.occurredAt, entry.categoryId?.let(::setOf))
+            ?.takeIf { it in active } ?: defaultAccount(entry.type)
+    }
+
+    private suspend fun fill(entry: AiEntry, source: EntrySource) {
+        // Paying already made an entry from the notification; the receipt completes that one.
+        val captured = if (source == EntrySource.RECEIPT && entry.type == TransactionType.EXPENSE && entry.currency == MYR) {
+            transactions.capturedLike(entry.amountSen, entry.occurredAt)
+        } else {
+            null
+        }
+        val account = captured?.accountId ?: entry.accountId ?: form.value.accountId.takeIf { form.value.accountChosen } ?: usualAccount(entry)
+        form.update {
+            it.copy(
+                editingId = captured?.id,
+                confirms = captured != null,
+                type = entry.type,
+                keypadText = AmountKeypad.fromSen(entry.amountSen),
+                currency = entry.currency,
+                currencyChosen = true,
+                categoryId = entry.categoryId,
+                accountId = account,
+                accountChosen = true,
+                occurredAt = captured?.occurredAt ?: entry.occurredAt,
+                note = entry.note ?: it.note,
+                source = source,
+            )
         }
     }
 
@@ -417,7 +541,7 @@ class AddEntryViewModel(
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
                 with(app.container) {
-                    AddEntryViewModel(transactionRepository, accountRepository, categoryRepository, fxRates, clock)
+                    AddEntryViewModel(transactionRepository, accountRepository, categoryRepository, fxRates, clock, aiReader)
                 }
             }
         }
