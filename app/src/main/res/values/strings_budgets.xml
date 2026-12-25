@@ -6,4 +6,22 @@
     <string name="budgets_alert_80">80% of this month\'s budget is used</string>
     <string name="budgets_alert_used_up">This month\'s budget is used up</string>
     <string name="budgets_msg_no_permission">Allow notifications in the phone\'s settings to get alerts</string>
+    <string name="budgets_back_cd">Back</string>
+    <string name="budgets_add_cd">Add budget</string>
+    <string name="budgets_left">%1$s left</string>
+    <string name="budgets_over">%1$s over</string>
+    <string name="budgets_of">%1$s of %2$s</string>
+    <string name="budgets_per_day">%1$s a day</string>
+    <string name="budgets_alerts_title">Budget alerts</string>
+    <string name="budgets_alerts_body">At 80% and when a budget is used up</string>
+    <string name="budgets_empty_body">Set a budget to see how your month is going.</string>
+    <string name="budgets_empty_action">Add budget</string>
+    <string name="budgets_sheet_new">New budget</string>
+    <string name="budgets_sheet_edit">Edit budget</string>
+    <string name="budgets_field_amount">Amount</string>
+    <string name="budgets_currency_rm">RM</string>
+    <string name="budgets_last_3_months">Last 3 months: %1$s a month</string>
+    <string name="budgets_save">Save</string>
+    <string name="budgets_remove">Remove budget</string>
+    <string name="budgets_stats_label">Budget</string>
 </resources>

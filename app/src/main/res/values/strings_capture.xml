@@ -32,7 +32,6 @@
     <string name="share_not_successful">This payment did not go through. Nothing was added.</string>
     <string name="share_unreadable">Could not read this. Share the TnG Details page, all of it.</string>
     <string name="share_several">Added %1$d of %2$d screenshots. Confirm them in the ledger.</string>
-    <string name="capture_source_to">%1$s goes to</string>
     <string name="capture_account_choose">Choose account</string>
     <string name="capture_in_ledger">In ledger</string>
     <string name="capture_not_added">Not added</string>

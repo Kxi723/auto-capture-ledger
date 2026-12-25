@@ -123,7 +123,8 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
     }
     LaunchedEffect(quickAdd) {
         if (quickAdd != null) {
-            openAddSheet(null, quickAdd)
+            // A sheet that is open already keeps what was typed.
+            if (addSession == null) openAddSheet(null, quickAdd)
             onQuickAddOpened()
         }
     }

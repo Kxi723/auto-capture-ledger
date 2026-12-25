@@ -219,10 +219,12 @@ fun CaptureDetailContent(
                 onClick = { onCopy(sampleText) },
                 enabled = canCopy,
                 shape = RoundedCornerShape(MoneyRadius.Tile),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.accent,
-                    contentColor = colors.onAccent,
-                ),
+                // Second to Add to ledger when that is offered.
+                colors = if (capture.status == CaptureStatus.CanAdd) {
+                    ButtonDefaults.buttonColors(containerColor = colors.bgAccentSoft, contentColor = colors.accentInk)
+                } else {
+                    ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(PrimaryButtonHeight),

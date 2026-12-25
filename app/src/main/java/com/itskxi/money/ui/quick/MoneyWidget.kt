@@ -48,18 +48,19 @@ class MoneyWidget : AppWidgetProvider() {
         internal fun views(context: Context, month: MonthBudgets, hideAmounts: Boolean): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_month)
             val name = month.month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-            views.setTextViewText(R.id.widget_label, context.getString(R.string.widget_spent, name))
             views.setTextViewText(R.id.widget_amount, formatMoney(month.spentSen, hide = hideAmounts))
 
             val budget = month.total?.progress
-            val visible = if (budget == null) View.GONE else View.VISIBLE
-            views.setViewVisibility(R.id.widget_bar, visible)
-            views.setViewVisibility(R.id.widget_left, visible)
-            if (budget != null) {
+            views.setViewVisibility(R.id.widget_bar, if (budget == null) View.GONE else View.VISIBLE)
+            if (budget == null) {
+                views.setTextViewText(R.id.widget_label, context.getString(R.string.widget_spent, name))
+            } else {
                 views.setProgressBar(R.id.widget_bar, 1000, (budget.usedShare * 1000).toInt().coerceIn(0, 1000), false)
                 val left = budget.leftSen
                 val text = if (left >= 0) R.string.widget_left else R.string.widget_over
-                views.setTextViewText(R.id.widget_left, context.getString(text, formatMoney(kotlin.math.abs(left), hide = hideAmounts)))
+                views.setTextViewText(
+                    R.id.widget_label, context.getString(text, name, formatMoney(kotlin.math.abs(left), hide = hideAmounts)),
+                )
             }
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

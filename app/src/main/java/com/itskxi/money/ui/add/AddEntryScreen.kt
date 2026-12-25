@@ -285,6 +285,16 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                                     },
                                 )
                             } else {
+                                if (state.suggestions.isNotEmpty()) {
+                                    SuggestionRow(
+                                        suggestions = state.suggestions,
+                                        selectedCategoryId = state.selectedCategoryId,
+                                        onSelect = { id ->
+                                            focusManager.clearFocus()
+                                            actions.onSelectCategory(id)
+                                        },
+                                    )
+                                }
                                 CategoryGrid(
                                     categories = state.categories,
                                     selectedTopCategoryId = state.selectedTopCategoryId,

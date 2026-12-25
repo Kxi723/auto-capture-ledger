@@ -320,7 +320,7 @@ private fun PaymentAccounts(accounts: List<AccountOption>, sources: List<Payment
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.capture_source_to, source.label),
+                    text = source.label,
                     fontSize = 13.5.sp,
                     color = colors.inkSecondary,
                     maxLines = 1,

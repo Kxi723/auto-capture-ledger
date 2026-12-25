@@ -7,6 +7,6 @@
     <string name="quick_tile">Add expense</string>
     <string name="widget_description">This month\'s spending, with a button to add an entry</string>
     <string name="widget_spent">Spent in %1$s</string>
-    <string name="widget_left">%1$s left</string>
-    <string name="widget_over">%1$s over budget</string>
+    <string name="widget_left">%1$s, %2$s left</string>
+    <string name="widget_over">%1$s, %2$s over</string>
 </resources>

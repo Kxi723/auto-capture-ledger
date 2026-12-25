@@ -8,9 +8,9 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="16dp"
-    android:paddingTop="8dp"
+    android:paddingTop="4dp"
     android:paddingEnd="12dp"
-    android:paddingBottom="8dp"
+    android:paddingBottom="4dp"
     android:theme="@android:style/Theme.DeviceDefault.Light">
 
     <LinearLayout
@@ -24,6 +24,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="#FF5D6C82"
             android:textSize="12sp" />
@@ -31,11 +32,14 @@
         <TextView
             android:id="@+id/widget_amount"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="26dp"
+            android:layout_marginTop="1dp"
+            android:gravity="center_vertical"
             android:autoSizeMaxTextSize="22sp"
             android:autoSizeMinTextSize="13sp"
             android:autoSizeTextType="uniform"
             android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="#FF1C2636"
             android:textSize="22sp"
@@ -45,20 +49,9 @@
             android:id="@+id/widget_bar"
             style="@android:style/Widget.ProgressBar.Horizontal"
             android:layout_width="match_parent"
-            android:layout_height="6dp"
+            android:layout_height="5dp"
             android:layout_marginTop="4dp"
             android:progressDrawable="@drawable/widget_bar"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/widget_left"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#FF4C5B70"
-            android:textSize="12sp"
             android:visibility="gone" />
     </LinearLayout>
 

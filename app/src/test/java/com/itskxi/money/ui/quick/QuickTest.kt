@@ -49,7 +49,7 @@ class QuickTest {
         val view = MoneyWidget.views(context, MonthBudgets(december, spent, budget), hide).apply(context, parent)
         val density = context.resources.displayMetrics.density
         val width = View.MeasureSpec.makeMeasureSpec((230 * density).toInt(), View.MeasureSpec.EXACTLY)
-        val height = View.MeasureSpec.makeMeasureSpec((84 * density).toInt(), View.MeasureSpec.EXACTLY)
+        val height = View.MeasureSpec.makeMeasureSpec((64 * density).toInt(), View.MeasureSpec.EXACTLY)
         view.measure(width, height)
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
         // Drawn here, because a view outside a window cannot be captured itself.
@@ -64,13 +64,13 @@ class QuickTest {
     @Test
     fun widgetShowsTheMonth() {
         val budget = widget(200_000, 124_050, name = "widget-budget")
-        assertEquals("Spent in December", budget.text(R.id.widget_label))
+        assertEquals("December, RM 759.50 left", budget.text(R.id.widget_label))
         assertEquals("RM 1,240.50", budget.text(R.id.widget_amount))
-        assertEquals("RM 759.50 left", budget.text(R.id.widget_left))
         assertEquals(620, budget.findViewById<ProgressBar>(R.id.widget_bar).progress)
-        assertEquals("RM 40.50 over budget", widget(120_000, 124_050, name = "widget-over").text(R.id.widget_left))
-        assertEquals(View.GONE, widget(null, 124_050, name = "widget-plain").findViewById<View>(R.id.widget_left).visibility)
+        assertEquals("December, RM 40.50 over", widget(120_000, 124_050, name = "widget-over").text(R.id.widget_label))
+        val plain = widget(null, 124_050, name = "widget-plain")
+        assertEquals("Spent in December" to View.GONE, plain.text(R.id.widget_label) to plain.findViewById<View>(R.id.widget_bar).visibility)
         val hidden = widget(200_000, 124_050, hide = true, name = "widget-hidden")
-        assertEquals("****" to "**** left", hidden.text(R.id.widget_amount) to hidden.text(R.id.widget_left))
+        assertEquals("****" to "December, **** left", hidden.text(R.id.widget_amount) to hidden.text(R.id.widget_label))
     }
 }

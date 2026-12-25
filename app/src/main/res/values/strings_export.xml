@@ -4,4 +4,18 @@
     <string name="me_export">Export to Excel or CSV</string>
     <string name="export_msg_done">Exported</string>
     <string name="export_msg_failed">Could not save the file</string>
+    <string name="export_title">Export</string>
+    <string name="export_format_excel">Excel</string>
+    <string name="export_format_csv">CSV</string>
+    <string name="export_period_this_month">This month</string>
+    <string name="export_period_last_month">Last month</string>
+    <string name="export_period_this_year">This year</string>
+    <string name="export_period_everything">Everything</string>
+    <plurals name="export_entries_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <string name="export_entries_empty">No entries in this period</string>
+    <string name="export_action">Export</string>
+    <string name="add_suggestions_cd">Suggested categories</string>
 </resources>
