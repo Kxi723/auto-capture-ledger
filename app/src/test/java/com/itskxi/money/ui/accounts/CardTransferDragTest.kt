@@ -52,7 +52,7 @@ class CardTransferDragTest {
         }
     }
 
-    private fun hold(name: String) = compose.onNodeWithText(name).performTouchInput {
+    private fun hold(name: String) = compose.onNodeWithText(name, ignoreCase = true).performTouchInput {
         down(center)
         advanceEventTime(700)
         move()
@@ -61,7 +61,7 @@ class CardTransferDragTest {
     @Test
     fun droppingOnAnotherCardStartsATransfer() {
         hold("Savings")
-        compose.onNodeWithText("Wallet").assertExists()
+        compose.onNodeWithText("Wallet", ignoreCase = true).assertExists()
         compose.onRoot().performTouchInput { repeat(10) { moveBy(Offset(0f, 24.dp.toPx())) } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts-drag.png")
@@ -81,13 +81,13 @@ class CardTransferDragTest {
         }
         compose.waitForIdle()
         assertEquals(emptyList<Pair<String, String>>(), transfers)
-        compose.onNodeWithText("Wallet").performClick()
+        compose.onNodeWithText("Wallet", ignoreCase = true).performClick()
         assertEquals(listOf("b"), opened)
     }
 
     @Test
     fun aQuickSwipeOnlyScrolls() {
-        compose.onNodeWithText("Wallet").performTouchInput {
+        compose.onNodeWithText("Wallet", ignoreCase = true).performTouchInput {
             down(center)
             repeat(8) { moveBy(Offset(0f, -30.dp.toPx())) }
             up()
@@ -102,12 +102,16 @@ class CardTransferDragTest {
         hold("Savings")
         compose.mainClock.advanceTimeByFrame()
         compose.onRoot().performTouchInput { repeat(10) { moveBy(Offset(0f, 64.dp.toPx())) } }
+        // The clock stands still here, so the list has to be told about the finger before time goes on.
+        compose.waitForIdle()
         compose.mainClock.advanceTimeBy(4_000)
+        compose.waitForIdle()
         compose.onRoot().performTouchInput { moveBy(Offset(0f, -300.dp.toPx())) }
         compose.mainClock.advanceTimeByFrame()
         compose.onRoot().performTouchInput { up() }
         compose.mainClock.advanceTimeBy(500)
         assertEquals("a", transfers.single().first)
-        assertEquals(true, transfers.single().second in listOf("d", "e"))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts-drag-end.png")
+        assertEquals("e", transfers.single().second)
     }
 }

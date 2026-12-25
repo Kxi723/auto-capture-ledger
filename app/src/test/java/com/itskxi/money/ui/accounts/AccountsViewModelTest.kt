@@ -19,6 +19,12 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import com.itskxi.money.data.CategoryRepository
+import com.itskxi.money.data.TransactionRepository
+import com.itskxi.money.domain.EntryDraft
+import com.itskxi.money.domain.EntrySource
+import com.itskxi.money.domain.TransactionType
+import java.time.LocalDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,6 +97,22 @@ class AccountsViewModelTest {
         assertEquals(23640L, first.balanceSen)
         assertEquals(0L, first.monthInSen)
         assertEquals(23640L - 12000L, state.totalAssetsSen)
+    }
+
+    @Test
+    fun entriesToConfirmCanBeLeftOut() = runTest {
+        val wallet = accounts.create(AccountDraft("Wallet", AccountType.EWALLET, "ewallet"), 10000)
+        val category = CategoryRepository(db, clock).also { it.seedDefaultsIfEmpty() }.let { "expense.food" }
+        TransactionRepository(db, clock).addPending(
+            "n1", EntryDraft(TransactionType.EXPENSE, 1500, category, wallet, occurredAt = LocalDateTime.now(clock)), EntrySource.NOTIFICATION,
+        )
+        assertEquals(1500L, awaitState { it.totalAssetsSen == 8500L }.cards.single().monthOutSen)
+        preferences.setCountPending(false)
+        val without = awaitState { it.totalAssetsSen == 10000L && it.cards.single().monthOutSen == 0L }
+        assertEquals(10000L, without.cards.single().balanceSen)
+        // Adjusting starts from the balance that is shown.
+        viewModel.adjustBalance(wallet, 9000)
+        assertEquals(9000L, awaitState { it.totalAssetsSen == 9000L }.cards.single().balanceSen)
     }
 
     @Test

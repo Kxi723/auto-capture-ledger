@@ -1,6 +1,5 @@
 package com.itskxi.money.ui.accounts
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.aspectRatio
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -21,7 +19,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -85,15 +87,21 @@ internal class CardTransferDrag(val list: LazyListState) {
 internal fun ScrollWhileDragging(drag: CardTransferDrag, topInsetPx: Float, bottomInsetPx: Float) {
     val step = with(LocalDensity.current) { 7.dp.toPx() }
     val edge = with(LocalDensity.current) { 64.dp.toPx() }
-    if (drag.fromId == null) return
-    LaunchedEffect(drag) {
-        while (true) {
-            withFrameNanos { }
-            val height = drag.list.layoutInfo.viewportSize.height
+    val direction by remember(drag, topInsetPx, bottomInsetPx) {
+        derivedStateOf {
             when {
-                drag.finger.y < topInsetPx + edge -> drag.list.scrollBy(-step)
-                drag.finger.y > height - bottomInsetPx - edge -> drag.list.scrollBy(step)
+                drag.fromId == null -> 0
+                drag.finger.y < topInsetPx + edge -> -1
+                drag.finger.y > drag.list.layoutInfo.viewportSize.height - bottomInsetPx - edge -> 1
+                else -> 0
             }
+        }
+    }
+    LaunchedEffect(direction) {
+        // Runs only near an edge, and stops at the end of the list.
+        while (if (direction > 0) drag.list.canScrollForward else direction < 0 && drag.list.canScrollBackward) {
+            withFrameNanos { }
+            drag.list.scrollBy(direction * step)
         }
     }
 }
@@ -149,10 +157,21 @@ internal fun rememberCardTransferDrag(cards: List<AccountCardUi>): CardTransferD
 @Composable
 internal fun Modifier.cardTransferLook(drag: CardTransferDrag, cardId: String): Modifier {
     val target by remember(drag) { derivedStateOf { drag.targetId } }
-    val ring = MoneyTheme.colors.accent
+    val ring = MoneyTheme.colors.onAccent
     return when (cardId) {
         drag.fromId -> alpha(0.35f)
-        target -> border(3.dp, ring, RoundedCornerShape(MoneyRadius.Hero))
+        target -> drawWithContent {
+            drawContent()
+            // Over the card, a little inside its edge, so it shows on every photo.
+            val inset = 5.dp.toPx()
+            drawRoundRect(
+                color = ring,
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - inset * 2, size.height - inset * 2),
+                cornerRadius = CornerRadius(MoneyRadius.Hero.toPx() - inset),
+                style = Stroke(3.dp.toPx()),
+            )
+        }
         else -> this
     }
 }

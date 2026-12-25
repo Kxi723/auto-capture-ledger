@@ -142,6 +142,27 @@ class LedgerScreenshotTest {
     }
 
     @Test
+    fun ledgerDetailSplit() {
+        compose.setContent {
+            MoneyTheme {
+                Surface(color = MoneyTheme.colors.bgSurface, modifier = Modifier.fillMaxSize()) {
+                    EntryDetailContent(
+                        row = sampleRows().first { it.type == TransactionType.EXPENSE && !it.isPending }
+                            .copy(amountSen = 1_400, split = listOf(LedgerSplitUi("Alex", 1_300), LedgerSplitUi("Ben", 1_300))),
+                        hideAmounts = false,
+                        onConfirm = {},
+                        onEdit = {},
+                        onDelete = {},
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-detail-split.png")
+    }
+
+    @Test
     fun ledgerCalendar() {
         compose.setContent {
             MoneyTheme {

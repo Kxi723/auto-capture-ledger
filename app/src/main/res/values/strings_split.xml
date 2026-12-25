@@ -9,4 +9,17 @@
     <string name="split_msg_done">Bill split. The others are in your IOUs.</string>
     <string name="split_msg_undone">Bill put back together</string>
     <string name="split_msg_paid_back">Recorded in your IOUs</string>
+    <string name="split_me">Me</string>
+    <string name="split_new">New</string>
+    <string name="split_add">Add</string>
+    <string name="split_name_placeholder">Name</string>
+    <string name="split_currency_rm">RM</string>
+    <string name="split_remove_cd">Remove %1$s</string>
+    <string name="split_equally">Split equally</string>
+    <string name="split_error_too_much">The others pay more than the bill allows</string>
+    <string name="split_save">Save</string>
+    <string name="split_undo">Undo split</string>
+    <string name="split_paid_back_title">Who paid you back?</string>
+    <string name="split_owes">owes %1$s</string>
+    <string name="split_someone_new">Someone new</string>
 </resources>

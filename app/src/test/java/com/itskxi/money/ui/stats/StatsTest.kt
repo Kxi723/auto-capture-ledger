@@ -14,6 +14,7 @@ import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.EntryDraft
+import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,6 +45,8 @@ class StatsTest {
     private val december = YearMonth.of(2026, 12)
     private lateinit var db: MoneyDatabase
     private lateinit var viewModel: StatsViewModel
+    private lateinit var ledger: TransactionRepository
+    private val preferences = InMemoryUiPreferences()
     private lateinit var wallet: String
     private lateinit var bank: String
 
@@ -55,7 +58,7 @@ class StatsTest {
             .build()
         val categories = CategoryRepository(db, clock).also { it.seedDefaultsIfEmpty() }
         val accounts = AccountRepository(db, clock)
-        val ledger = TransactionRepository(db, clock)
+        ledger = TransactionRepository(db, clock)
         wallet = accounts.create(AccountDraft("Wallet", AccountType.EWALLET, "bank"))
         bank = accounts.create(AccountDraft("Bank", AccountType.BANK, "bank"))
         suspend fun expense(sen: Long, category: String, account: String, at: LocalDateTime) =
@@ -69,7 +72,7 @@ class StatsTest {
         ledger.add(EntryDraft(TransactionType.INCOME, 50000, "income.salary", bank, occurredAt = noon.minusDays(5)))
         ledger.add(EntryDraft(TransactionType.TRANSFER, 20000, null, bank, wallet, 100, noon.minusDays(3)))
         accounts.adjustBalance(wallet, 99999)
-        viewModel = StatsViewModel(ledger, accounts, categories, InMemoryUiPreferences(), testFxRates(clock), BudgetRepository(db, clock), clock)
+        viewModel = StatsViewModel(ledger, accounts, categories, preferences, testFxRates(clock), BudgetRepository(db, clock), clock)
     }
 
     @After
@@ -88,6 +91,14 @@ class StatsTest {
         assertEquals(6, state.trend.size)
         assertEquals(StatsMonthUi(december.minusMonths(1), spentSen = 700), state.trend[4])
         assertEquals(StatsMonthUi(december.minusMonths(5)), state.trend.first())
+    }
+
+    @Test
+    fun entriesToConfirmCanBeLeftOut() = runTest {
+        ledger.addPending("n1", EntryDraft(TransactionType.EXPENSE, 500, "expense.food", wallet, occurredAt = noon), EntrySource.NOTIFICATION)
+        val with = state { it.totalSen == 10500L }.balance.last().balanceSen
+        preferences.setCountPending(false)
+        assertEquals(with + 500, state { it.totalSen == 10000L }.balance.last().balanceSen)
     }
 
     @Test
