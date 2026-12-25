@@ -11,6 +11,6 @@
     <string name="widget_over">%1$s, %2$s over</string>
     <!-- Settings on the Me tab. -->
     <string name="me_theme">Theme</string>
-    <string name="me_count_pending">Count entries to confirm</string>
-    <string name="me_count_pending_hint">In balances, stats and budgets</string>
+    <string name="me_count_pending">Include unconfirmed entries</string>
+    <string name="me_count_pending_hint">Count in balances, stats and budgets</string>
 </resources>

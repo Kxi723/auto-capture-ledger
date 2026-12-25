@@ -1,6 +1,5 @@
 package com.itskxi.money.domain
 
-import com.itskxi.money.domain.PaymentApp.HLB
 import com.itskxi.money.domain.PaymentApp.SAMSUNG_WALLET
 import com.itskxi.money.domain.PaymentApp.TNG
 import org.junit.Assert.assertEquals
@@ -38,14 +37,12 @@ class PaymentNoticeTest {
             Triple(TNG, "Payment", "You have paid RM12.505 to KOPI STALL"),
             Triple(TNG, "Payment failed", "You have paid RM12.50 to KOPI STALL"),
             Triple(TNG, "Refund", "KOPI STALL has transferred RM 12.50 to you"),
-            // The digits of such a message were hidden, so 99.99 is not the amount.
             Triple(TNG, "Payment", "You have paid RM99.99 to KOPI STALL. Never share your TAC."),
             Triple(SAMSUNG_WALLET, "HLB Debit Card", "SHOP S$8.90"),
             Triple(SAMSUNG_WALLET, "HLB Debit Card", "SHOP -RM8.90"),
             Triple(SAMSUNG_WALLET, "HLB Debit Card", "SHOP - RM8.90"),
             Triple(SAMSUNG_WALLET, "HLB Debit Card", "SHOP RM8.90 cancelled"),
             Triple(SAMSUNG_WALLET, "", "SHOP RM8.90"),
-            Triple(HLB, "Payment", "You have paid RM12.50 to KOPI STALL"),
         )
         unknown.forEach { (app, title, text) -> assertNull(text, readPaymentNotice(app, title, text)) }
     }

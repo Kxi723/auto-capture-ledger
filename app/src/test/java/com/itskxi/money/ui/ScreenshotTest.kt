@@ -83,7 +83,7 @@ private fun DesignSystemSheet() {
         ThemePalette.entries.forEach { palette ->
             val c = palette.colors
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(palette.displayName, style = type.rowTitle, color = colors.inkSecondary)
+                Text(palette.name, style = type.rowTitle, color = colors.inkSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(
                         c.accent, c.accentBright, c.accentInk, c.pendingAccent, c.inkPrimary,

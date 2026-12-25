@@ -13,7 +13,7 @@
 |---|---|
 | 界面语言 | **只用英文**（项目主人在练英语）。分类名用 CATEGORIES.md 里的英文名 |
 | 不用 emoji | 图标一律用 App 自带的单色线条矢量图标：1.75 线宽、圆角端点、颜色跟随主题 |
-| 配色 | **Dusty Blue**（默认）。Me → Theme 里另有 Sky Blue、Powder & Navy 可选 |
+| 配色 | **Dusty Blue**（默认）。2026-12-26 起只有两种外观：Light（Dusty Blue）和 Dark（同色系深色，`DarkBlueColors`），在 Me 里直接切换 |
 | 紧凑 | 一个月记很多笔，账本行高 48dp，S24 一屏约 13 行 |
 | 数字 | 金额一律用等宽数字（tabular figures），格式 `RM 1,234.50` |
 | 时间 | 只用本地时间，没有时区功能 |
@@ -172,7 +172,12 @@
 ## 8. 统计页、我的页
 
 - **Stats**：月份切换、支出 / 收入切换、分类环形图 + 排行（金额、占比，点开看子分类）、近 6 个月收支柱状图、余额走势线（总资产或单一账户）、说明 “Transfers, balance adjustments and IOUs are not counted”。
-- **Me**：Theme（三套配色）、AI settings（Gemini API key）、Auto capture（Notification listener、Screenshot recognition 开关）、Categories、Recurring、Import from Money Manager、Backup & restore（Google Drive）、App lock（Fingerprint）。
+- **Me**（2026-12-26 重新分类，名称由 Gemini 建议）：每个设定只占一行，分四组，内容多的另开一页。
+  - Tracking：Categories、Budgets、Repeating entries
+  - Automatic entry：Auto-add payments、AI settings
+  - General：Theme（Light / Dark）、Include unconfirmed entries、Use Singapore dollars
+  - Data：Backup and restore（Google Drive 和备份文件）、Export entries、Money Manager import
+  - App lock 已取消（项目主人 2026-12-26 决定）。
 
 ---
 

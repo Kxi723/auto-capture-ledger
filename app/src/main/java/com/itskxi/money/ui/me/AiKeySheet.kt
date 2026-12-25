@@ -128,7 +128,7 @@ fun AiKeyContent(
         ) { Text(stringResource(R.string.ai_key_get), color = colors.accentInk) }
         if (isSet) {
             TextButton(onClick = onRemove, enabled = !checking, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(R.string.ai_key_remove), color = colors.swipeDelete)
+                Text(stringResource(R.string.ai_key_remove), color = colors.danger)
             }
         }
     }

@@ -415,7 +415,7 @@ private fun PickerRow(text: String, selected: Boolean, indented: Boolean = false
             color = if (selected) colors.accentInk else colors.inkPrimary,
             modifier = Modifier.weight(1f),
         )
-        if (selected) Icon(MoneyIcons.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+        if (selected) Icon(MoneyIcons.Check, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(18.dp))
     }
 }
 

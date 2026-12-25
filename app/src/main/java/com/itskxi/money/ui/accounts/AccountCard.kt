@@ -92,8 +92,8 @@ fun AccountCard(
             .shadow(
                 elevation = CardShadow,
                 shape = shape,
-                ambientColor = colors.inkPrimary.copy(alpha = 0.22f),
-                spotColor = colors.inkPrimary.copy(alpha = 0.22f),
+                ambientColor = colors.shade.copy(alpha = 0.22f),
+                spotColor = colors.shade.copy(alpha = 0.22f),
             )
             .clip(shape)
             .clickable(
@@ -148,9 +148,9 @@ fun AccountCardFace(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                colors.inkPrimary.copy(alpha = 0.40f),
-                                colors.inkPrimary.copy(alpha = 0.12f),
-                                colors.inkPrimary.copy(alpha = 0.50f),
+                                colors.shade.copy(alpha = 0.40f),
+                                colors.shade.copy(alpha = 0.12f),
+                                colors.shade.copy(alpha = 0.50f),
                             ),
                         ),
                     ),

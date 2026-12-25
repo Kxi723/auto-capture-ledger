@@ -14,8 +14,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.foundation.background
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** Record with: gradlew recordRoborazziDebug (images go to app/build/outputs/roborazzi). */
 @RunWith(AndroidJUnit4::class)
@@ -26,18 +28,32 @@ class MeScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun page(palette: ThemePalette) {
-        compose.setContent {
-            MoneyTheme(palette) { MeScreen(state = BackupUiState(driveConnected = true), actions = MeActions(), appLock = true, palette = palette) }
-        }
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/me-${palette.name}.png")
+    private fun shoot(name: String, palette: ThemePalette, content: @Composable () -> Unit) {
+        compose.setContent { MoneyTheme(palette) { content() } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
 
-    @Test
-    fun skyBlue() = page(ThemePalette.SkyBlue)
+    private fun me(palette: ThemePalette) = MeUiState(
+        backup = BackupUiState(driveConnected = true, lastBackupAt = LocalDateTime.of(2026, 12, 18, 9, 0)),
+        fx = FxState(rateMicros = 3_209_100, rateDate = LocalDate.of(2026, 12, 18), singaporeMode = true),
+        palette = palette,
+        aiOn = true,
+    )
 
     @Test
-    fun powderNavy() = page(ThemePalette.PowderNavy)
+    fun meLight() = shoot("me-light", ThemePalette.Light) { MeScreen(me(ThemePalette.Light), MeActions()) }
+
+    @Test
+    fun meDark() = shoot("me-dark", ThemePalette.Dark) { MeScreen(me(ThemePalette.Dark), MeActions()) }
+
+    @Test
+    fun backupConnected() = shoot("me-backup", ThemePalette.Light) { BackupScreen(me(ThemePalette.Light).backup, BackupActions()) }
+
+    @Test
+    fun backupDark() = shoot("me-backup-dark", ThemePalette.Dark) { BackupScreen(BackupUiState(lastError = "Sample error"), BackupActions()) }
+
+    @Test
+    fun importStart() = shoot("me-import", ThemePalette.Light) { ImportStartScreen(ImportUiState(), {}, {}, {}) }
 
     @Test
     fun aiKey() {
@@ -56,27 +72,5 @@ class MeScreenshotTest {
                 ) }
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/me-ai-key.png")
-    }
-
-    @Test
-    fun themeChoice() {
-        compose.setContent {
-            MoneyTheme { ThemeContent(ThemePalette.DustyBlue, {}, Modifier.background(MoneyTheme.colors.bgSurface)) }
-        }
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/me-theme.png")
-    }
-
-    @Test
-    fun mePage() {
-        compose.setContent {
-            MoneyTheme {
-                MeScreen(
-                    state = BackupUiState(),
-                    actions = MeActions(),
-                    fx = FxState(rateMicros = 3_209_100, rateDate = LocalDate.of(2026, 12, 18), singaporeMode = true),
-                )
-            }
-        }
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/me-page.png")
     }
 }

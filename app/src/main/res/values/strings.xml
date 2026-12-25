@@ -162,7 +162,7 @@
     <string name="ledger_source_screenshot">Screenshot</string>
     <string name="ledger_source_receipt">Receipt</string>
     <string name="ledger_source_voice">Voice</string>
-    <string name="ledger_source_recurring">Recurring</string>
+    <string name="ledger_source_recurring">Repeating</string>
     <string name="ledger_source_import">Imported</string>
     <string name="ledger_cal_sun">Sun</string>
     <string name="ledger_cal_mon">Mon</string>
@@ -197,10 +197,10 @@
     <string name="backup_connect">Connect Google Drive</string>
     <string name="backup_now">Back up now</string>
     <string name="backup_restore_drive">Restore from Drive</string>
-    <string name="backup_auto">Daily automatic backup</string>
-    <string name="backup_auto_hint">Keeps the newest 30 backups in the Money backups folder</string>
-    <string name="backup_export">Export to file</string>
-    <string name="backup_import">Import from file</string>
+    <string name="backup_auto">Daily backup</string>
+    <string name="backup_auto_hint">Keeps the newest 30 in your Google Drive</string>
+    <string name="backup_export">Save backup file</string>
+    <string name="backup_import">Restore from file</string>
     <string name="backup_disconnect">Disconnect Google Drive</string>
     <string name="backup_choose">Choose a backup</string>
     <string name="backup_restore_title">Restore this backup?</string>
@@ -214,24 +214,30 @@
     <string name="backup_msg_not_a_backup">That file is not a Money backup</string>
     <string name="backup_msg_failed">Backup failed</string>
 
-    <string name="me_recurring">Recurring entries</string>
+    <string name="page_back_cd">Back</string>
+    <string name="me_section_tracking">Tracking</string>
+    <string name="me_section_automatic">Automatic entry</string>
+    <string name="me_section_general">General</string>
+    <string name="me_section_data">Data</string>
+    <string name="me_on">On</string>
+    <string name="me_off">Off</string>
+    <string name="me_theme_light">Light</string>
+    <string name="me_theme_dark">Dark</string>
+    <string name="me_singapore_hint">Start new entries in SGD when travelling</string>
+    <string name="me_backup_failed">Failed</string>
+    <string name="me_backup_yesterday">Yesterday</string>
+    <string name="backup_drive">Google Drive</string>
+    <string name="backup_file">Backup file</string>
+    <string name="backup_file_hint">A full copy you keep yourself. It is not encrypted.</string>
+    <string name="me_recurring">Repeating entries</string>
     <string name="me_categories">Categories</string>
-    <string name="me_captures">Payment notifications</string>
-    <string name="me_app_lock">App lock</string>
-    <string name="me_app_lock_hint">Ask for your fingerprint, face or PIN</string>
-    <string name="lock_title">Money is locked</string>
-    <string name="lock_unlock">Unlock</string>
-    <string name="lock_prompt_title">Unlock Money</string>
-    <string name="lock_prompt_on">Turn on app lock</string>
-    <string name="lock_prompt_off">Turn off app lock</string>
-    <string name="lock_prompt_subtitle">Use your fingerprint, face or phone PIN</string>
-    <string name="lock_msg_unavailable">Set up a screen lock on your phone first</string>
-    <string name="me_singapore">Singapore mode</string>
-    <string name="me_singapore_rate">New entries start in S$\n1 SGD = RM %1$s · %2$s</string>
-    <string name="me_singapore_no_rate">New entries start in S$\nThe rate loads when you are online</string>
+    <string name="me_captures">Auto-add payments</string>
+    <string name="me_singapore">Use Singapore dollars</string>
+    <string name="me_singapore_rate">1 SGD = RM %1$s on %2$s</string>
+    <string name="me_singapore_no_rate">The rate loads when you are online</string>
 
     <!-- Import from Money Manager (task 012). -->
-    <string name="import_title">Import from Money Manager</string>
+    <string name="import_title">Money Manager import</string>
     <string name="import_intro">Bring in your history from a Money Manager Excel export. You can check everything first and undo it later.</string>
     <string name="import_choose_file">Choose Excel file</string>
     <string name="import_undo">Undo import</string>

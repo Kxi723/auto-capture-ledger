@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Recurring entries (task 017). -->
-    <string name="recurring_msg_saved">Recurring entry saved</string>
-    <string name="recurring_msg_updated">Recurring entry updated</string>
-    <string name="recurring_msg_deleted">Recurring entry deleted</string>
-    <string name="recurring_title">Recurring entries</string>
+    <string name="recurring_msg_saved">Repeating entry saved</string>
+    <string name="recurring_msg_updated">Repeating entry updated</string>
+    <string name="recurring_msg_deleted">Repeating entry deleted</string>
+    <string name="recurring_title">Repeating entries</string>
     <string name="recurring_back_cd">Back</string>
-    <string name="recurring_add_cd">Add recurring entry</string>
+    <string name="recurring_add_cd">Add repeating entry</string>
     <string name="recurring_transfer_title">%1$s to %2$s</string>
     <string name="recurring_meta_sep">%1$s · %2$s</string>
     <string name="recurring_status_paused">Paused</string>
@@ -14,7 +14,7 @@
     <string name="recurring_stopped_header">Stopped (%1$d)</string>
     <string name="recurring_stopped_expand_cd">Show stopped entries</string>
     <string name="recurring_stopped_collapse_cd">Hide stopped entries</string>
-    <string name="recurring_empty_title">No recurring entries yet</string>
+    <string name="recurring_empty_title">No repeating entries yet</string>
     <string name="recurring_empty_body">Bills, rent or allowance can add themselves.</string>
     <string name="recurring_empty_action">Add one</string>
     <plurals name="recurring_every_week">
@@ -29,8 +29,8 @@
         <item quantity="one">Every year</item>
         <item quantity="other">Every %1$d years</item>
     </plurals>
-    <string name="recurring_form_title_new">New recurring entry</string>
-    <string name="recurring_form_title_edit">Edit recurring entry</string>
+    <string name="recurring_form_title_new">New repeating entry</string>
+    <string name="recurring_form_title_edit">Edit repeating entry</string>
     <string name="recurring_type_expense">Expense</string>
     <string name="recurring_type_income">Income</string>
     <string name="recurring_type_transfer">Transfer</string>

@@ -170,8 +170,8 @@ fun LedgerCalendar(
                 .shadow(
                     elevation = 1.dp,
                     shape = cardShape,
-                    ambientColor = colors.inkPrimary.copy(alpha = 0.06f),
-                    spotColor = colors.inkPrimary.copy(alpha = 0.06f),
+                    ambientColor = colors.shade.copy(alpha = 0.06f),
+                    spotColor = colors.shade.copy(alpha = 0.06f),
                 )
                 .clip(cardShape)
                 .background(colors.bgSurface)

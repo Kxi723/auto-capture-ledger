@@ -84,16 +84,12 @@ class ImportScreenshotTest {
     @Test fun categories() = shoot(ImportStep.Categories, "import-3-categories")
 
     @Test
-    fun me() {
+    fun start() {
         compose.setContent {
             MoneyTheme {
-                MeScreen(
-                    BackupUiState(driveConnected = true),
-                    MeActions(),
-                    importState = ImportUiState(lastImport = ImportBatch("x", 4138, noon)),
-                )
+                ImportStartScreen(ImportUiState(lastImport = ImportBatch("x", 4138, noon)), {}, {}, {})
             }
         }
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/import-0-me.png")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/import-0-start.png")
     }
 }

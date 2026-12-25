@@ -2,4 +2,10 @@
 <resources>
     <!-- Window theme only. Everything visible is styled in Compose (ui/theme). -->
     <style name="Theme.Money" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- The dark look, also for the picture Android shows while the app starts. Colour: bgCanvas of ui/theme/Palette.kt. -->
+    <style name="Theme.Money.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/dark_canvas</item>
+        <item name="android:windowSplashScreenBackground">@color/dark_canvas</item>
+    </style>
 </resources>

@@ -243,7 +243,7 @@ fun IouPersonSheetContent(
                 ) {
                     Text(
                         text = stringResource(R.string.ious_person_remove),
-                        color = colors.swipeDelete,
+                        color = colors.danger,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }

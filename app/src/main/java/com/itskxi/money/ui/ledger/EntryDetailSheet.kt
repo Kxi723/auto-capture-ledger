@@ -411,7 +411,7 @@ fun EntryDetailContent(
                         text = stringResource(R.string.ledger_detail_delete),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.swipeDelete,
+                        color = colors.danger,
                     )
                 }
             }

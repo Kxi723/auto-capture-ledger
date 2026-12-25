@@ -180,8 +180,8 @@ private fun TotalAssetsBlock(
                 .shadow(
                     elevation = 2.dp,
                     shape = cardShape,
-                    ambientColor = colors.inkPrimary.copy(alpha = 0.08f),
-                    spotColor = colors.inkPrimary.copy(alpha = 0.08f),
+                    ambientColor = colors.shade.copy(alpha = 0.08f),
+                    spotColor = colors.shade.copy(alpha = 0.08f),
                 )
                 .clip(cardShape)
                 .background(colors.bgSurface.copy(alpha = FloatingAssetsAlpha))
@@ -267,8 +267,8 @@ private fun IousDockBar(
                 .shadow(
                     elevation = 2.dp,
                     shape = cardShape,
-                    ambientColor = colors.inkPrimary.copy(alpha = 0.08f),
-                    spotColor = colors.inkPrimary.copy(alpha = 0.08f),
+                    ambientColor = colors.shade.copy(alpha = 0.08f),
+                    spotColor = colors.shade.copy(alpha = 0.08f),
                 )
                 .clip(cardShape)
                 .background(colors.bgSurface.copy(alpha = FloatingAssetsAlpha))

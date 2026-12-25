@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Colours are the Dusty Blue tokens of ui/theme/Palette.kt; a widget cannot read them. -->
+<!-- Colours are the light tokens of ui/theme/Palette.kt; MoneyWidget replaces them for the chosen look. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"

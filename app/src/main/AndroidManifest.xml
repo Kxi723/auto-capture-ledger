@@ -5,9 +5,6 @@
     <!-- Google Drive backup (task 011) talks to the Drive REST API. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- App lock: the phone's own fingerprint, face or PIN prompt. -->
-    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-
     <!-- Budget alerts, asked for when they are turned on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

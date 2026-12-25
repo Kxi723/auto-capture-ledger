@@ -1,42 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Payment notifications (task 020). -->
-    <string name="capture_msg_copied">Copied</string>
-    <string name="capture_title">Payment notifications</string>
-    <string name="capture_back_cd">Back</string>
-    <string name="capture_clear">Clear</string>
-    <string name="capture_clear_dialog_title">Delete all captured notifications?</string>
-    <string name="capture_clear_dialog_delete">Delete</string>
-    <string name="capture_clear_dialog_cancel">Cancel</string>
+    <string name="capture_title">Auto-add payments</string>
     <string name="capture_status_off_title">Notification access is off</string>
-    <string name="capture_status_off_body">Allow it to record payments from HLB Connect, Samsung Wallet and TnG eWallet. Other apps are never read.</string>
+    <string name="capture_status_off_body">Allow it to add payments from TnG eWallet and Samsung Wallet. Other apps are never read.</string>
     <string name="capture_status_off_action">Allow access</string>
-    <string name="capture_status_on_title">Recording payments</string>
-    <string name="capture_status_on_body">HLB Connect, Samsung Wallet and TnG eWallet. Kept on this phone for 30 days.</string>
+    <string name="capture_status_on_title">Adding payments</string>
+    <string name="capture_status_on_body">From TnG eWallet and Samsung Wallet. Other notifications are not kept.</string>
     <string name="capture_status_on_action">Settings</string>
-    <string name="capture_day_today">Today</string>
-    <string name="capture_day_yesterday">Yesterday</string>
-    <string name="capture_empty">Nothing yet. Pay as usual and check back.</string>
-    <string name="capture_detail_sample_label">Sample to share</string>
-    <string name="capture_detail_sample_hint">Numbers are hidden. Replace names yourself before you copy.</string>
-    <string name="capture_detail_copy">Copy sample</string>
-    <string name="capture_detail_delete">Delete</string>
 
     <!-- Sharing a TnG screenshot (task 021). -->
     <string name="share_label">Add to ledger</string>
     <string name="share_added">Added %1$s. Confirm it in the ledger.</string>
     <string name="share_added_similar">Added %1$s. A similar entry is already there, please check.</string>
     <string name="share_already_there">This payment is already in your ledger</string>
-    <string name="share_no_account">Choose your TnG account first, in Me, Payment notifications</string>
+    <string name="share_no_account">Choose your TnG account first, in Me, Auto-add payments</string>
     <string name="share_other_kind">This kind of page cannot be read. Nothing was added.</string>
     <string name="share_not_successful">This payment did not go through. Nothing was added.</string>
     <string name="share_unreadable">Could not read this. Share the TnG Details page, all of it.</string>
     <string name="share_several">Added %1$d of %2$d screenshots. Confirm them in the ledger.</string>
     <string name="capture_account_choose">Choose account</string>
-    <string name="capture_in_ledger">In ledger</string>
-    <string name="capture_not_added">Not added</string>
-    <string name="capture_detail_add">Add to ledger</string>
-    <string name="capture_msg_added">Added. Confirm it in the ledger.</string>
-    <string name="capture_msg_added_similar">Added. A similar entry is already there, please check.</string>
-    <string name="capture_msg_choose_account">Choose an account for it first</string>
+    <string name="capture_accounts">Accounts</string>
+    <string name="capture_accounts_hint">Payments are added to these accounts and wait for you to confirm them.</string>
+    <plurals name="capture_waiting">
+        <item quantity="one">%1$d payment waiting</item>
+        <item quantity="other">%1$d payments waiting</item>
+    </plurals>
+    <plurals name="capture_msg_added">
+        <item quantity="one">%1$d payment added. Confirm it in the ledger.</item>
+        <item quantity="other">%1$d payments added. Confirm them in the ledger.</item>
+    </plurals>
 </resources>

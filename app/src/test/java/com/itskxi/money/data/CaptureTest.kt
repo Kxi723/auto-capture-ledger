@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.itskxi.money.data.capture.CaptureAccounts
 import com.itskxi.money.data.capture.CaptureDatabase
+import com.itskxi.money.data.capture.CaptureEntity
 import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.CapturedPayment
 import com.itskxi.money.data.capture.PaymentRecorder
@@ -23,8 +24,6 @@ import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.looksLikeSecurityCode
-import com.itskxi.money.domain.maskDigits
-import com.itskxi.money.ui.capture.CaptureUi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -72,46 +71,46 @@ class CaptureTest {
 
     private suspend fun kept() = captures.observe().first().map { it.text }
 
+    private fun paid(amount: String) = "You have paid RM$amount to KOPI STALL"
+
     @Test
-    fun keepsOnlyPaymentApps() = runTest {
-        assertTrue(captures.capture(tng, "Payment", " Paid RM 4.50 to Kopi Stall ", noon))
-        assertFalse(captures.capture("com.example.chat", "Alex", "See you at 7", noon))
-        assertFalse(captures.capture("$tng.fake", "Payment", "Paid RM 1", noon))
+    fun keepsOnlyPayments() = runTest {
+        assertTrue(captures.capture(tng, "Payment", " ${paid("4.50")} ", noon))
+        assertFalse(captures.capture("com.example.chat", "Alex", paid("4.50"), noon))
+        assertFalse(captures.capture("$tng.fake", "Payment", paid("1.00"), noon))
+        assertFalse(captures.capture(tng, "Promo", "Enjoy RM5.00 off today", noon))
         assertFalse(captures.capture(tng, " ", "", noon))
-        assertEquals(listOf("Paid RM 4.50 to Kopi Stall"), kept())
+        assertEquals(listOf(paid("4.50")), kept())
     }
 
     @Test
     fun neverKeepsSecurityCodes() = runTest {
         for (text in listOf("Your TAC is 123456", "123456 is your one-time password", "OTP: 9921", "您的验证码是 1234")) {
             assertTrue(text, looksLikeSecurityCode(text))
-            captures.capture(tng, "TnG", text, noon)
+            assertFalse(captures.capture(tng, "TnG", text, noon))
         }
-        captures.capture(tng, "Verification code", "123456", noon)
-        captures.capture(tng, "Payment 77", "Paid RM 5.20. Never share your TAC.", noon)
+        assertFalse(captures.capture(tng, "Payment", "${paid("5.20")}. Never share your TAC.", noon))
         assertFalse(looksLikeSecurityCode("Paid RM 12.00 at Tactical Store, Pacific Mall"))
-        val rows = captures.observe().first()
-        assertEquals(6, rows.size)
-        assertTrue(rows.all { row -> (row.title + row.text).all { !it.isDigit() || it == '9' } })
-        assertTrue("Paid RM 9.99. Never share your TAC." in rows.map { it.text })
+        assertEquals(emptyList<String>(), kept())
     }
 
     @Test
     fun repeatsAreKeptOnceButEqualPaymentsLaterCount() = runTest {
-        assertTrue(captures.capture(tng, "Payment", "Paid RM 1.00", noon))
-        assertFalse(captures.capture(tng, "Payment", "Paid RM 1.00", noon.plusSeconds(5)))
-        assertTrue(captures.capture(tng, "Payment", "Paid RM 1.00", noon.plusMinutes(10)))
+        assertTrue(captures.capture(tng, "Payment", paid("1.00"), noon))
+        assertFalse(captures.capture(tng, "Payment", paid("1.00"), noon.plusSeconds(5)))
+        assertTrue(captures.capture(tng, "Payment", paid("1.00"), noon.plusMinutes(10)))
         assertEquals(2, kept().size)
     }
 
     @Test
-    fun forgetsAfterThirtyDays() = runTest {
-        captures.capture(tng, "Payment", "Old", noon.minusDays(31))
-        captures.capture(tng, "Payment", "Recent", noon.minusDays(29))
+    fun forgetsAfterThirtyDaysAndDropsWhatIsNotAPayment() = runTest {
+        captures.capture(tng, "Payment", paid("1.00"), noon.minusDays(31))
+        captures.capture(tng, "Payment", paid("2.00"), noon.minusDays(29))
+        // Earlier versions kept every message of the payment apps.
+        db.captureDao().insert(CaptureEntity("old-1", tng, "Promo", "Enjoy RM5.00 off today", noon.minusDays(1)))
+        db.captureDao().insert(CaptureEntity("old-2", "my.com.hongleongconnect.mobileconnect", "Card", "RM 5.00", noon.minusDays(1)))
         captures.deleteOld()
-        assertEquals(listOf("Recent"), kept())
-        captures.clear()
-        assertEquals(emptyList<String>(), kept())
+        assertEquals(listOf(paid("2.00")), kept())
     }
 
     private suspend fun setUpAccounts(): Pair<String, String> {
@@ -141,7 +140,7 @@ class CaptureTest {
             entries().map { listOf(it.type, it.amountSen, it.accountId, it.categoryId, it.note) },
         )
         assertTrue(entries().all { it.status == TransactionStatus.PENDING && it.source == EntrySource.NOTIFICATION })
-        assertEquals(1, captures.observe().first().count { it.entryId == null })
+        assertEquals(0, captures.observe().first().count { it.entryId == null })
     }
 
     @Test
@@ -189,13 +188,15 @@ class CaptureTest {
     fun waitsForTheAccountOfAnUnknownCard() = runTest {
         val (_, bank) = setUpAccounts()
         captures.capture(card, "Other Credit Card", "SAMPLE_SHOP RM8.90", noon)
+        captures.capture(card, "Third Card", "SAMPLE_SHOP RM3.00", noon)
+        val other = PaymentSource.card("Other Credit Card")
+        assertEquals(0, captures.recordWaiting(other))
         assertEquals(0, entries().size)
-        val id = captures.observe().first().single().id
-        assertEquals(RecordResult.NoAccount, captures.record(id))
-        choices.choose(PaymentSource.card("Other Credit Card").key, bank)
-        assertTrue(captures.record(id) is RecordResult.Added)
-        assertEquals(bank, entries().single().accountId)
-        assertTrue(captures.record(id) is RecordResult.AlreadyThere)
+        choices.choose(other.key, bank)
+        assertEquals(1, captures.recordWaiting(other))
+        assertEquals(listOf(bank to 890L), entries().map { it.accountId to it.amountSen })
+        assertEquals(0, captures.recordWaiting(other))
+        assertEquals(1, captures.observe().first().count { it.entryId == null })
     }
 
     @Test
@@ -206,12 +207,5 @@ class CaptureTest {
             .setStyle(Notification.BigTextStyle().bigText("RM 5.00 at Kopi Stall on 20/12/2026")).build()
         assertEquals("RM 5.00 at Kopi Stall on 20/12/2026", big.words().second)
         assertEquals("" to "", Notification.Builder(context, "c").build().words())
-    }
-
-    @Test
-    fun samplesHideEveryNumber() {
-        assertEquals("RM 9,999.99 on 99/99, card 9999", maskDigits("RM 1,234.50 on 20/12, card 8842"))
-        val sample = CaptureUi("1", PaymentApp.HLB, "Card 8842", "RM 5.00 paid", noon).sample
-        assertEquals("[HLB Connect]\nCard 9999\nRM 9.99 paid", sample)
     }
 }

@@ -35,14 +35,14 @@ data class MoneyColors(
     val heat: List<Color>,
     /** Category colours for charts, in ranking order. */
     val chart: List<Color>,
-    val swipeIgnore: Color,
-    val swipeDelete: Color,
+    /** Words of deleting and of errors. */
+    val danger: Color,
+    /** Shadows, and the wash over card photos. Dark on both looks. */
+    val shade: Color,
+    val isDark: Boolean,
 )
 
-private val SwipeIgnore = Color(0xFF68778C)
-private val SwipeDelete = Color(0xFF9F4949)
-
-/** Default palette chosen by the owner on 2026-12-21. */
+/** The light look, chosen by the owner on 2026-12-21. */
 val DustyBlueColors = MoneyColors(
     bgStage = Color(0xFFE4E8EE),
     bgCanvas = Color(0xFFF4F6F9),
@@ -73,89 +73,55 @@ val DustyBlueColors = MoneyColors(
         Color(0xFF6A8BBF), Color(0xFF4A6A9B), Color(0xFF8FAAD4), Color(0xFF36527D),
         Color(0xFFB1C4E2), Color(0xFF6F829E), Color(0xFFCBD7EA),
     ),
-    swipeIgnore = SwipeIgnore,
-    swipeDelete = SwipeDelete,
+    danger = Color(0xFF9F4949),
+    shade = Color(0xFF1C2636),
+    isDark = false,
 )
 
-/** Alternative palette offered in Me → Theme. */
-val SkyBlueColors = MoneyColors(
-    bgStage = Color(0xFFE2ECF7),
-    bgCanvas = Color(0xFFF4F8FD),
-    bgSurface = Color(0xFFFFFFFF),
-    bgSubtle = Color(0xFFE9F2FC),
-    bgAccentSoft = Color(0xFFDFEEFD),
-    bgAccentTint = Color(0xFFC7E0FB),
-    accent = Color(0xFF2F75CC),
-    accentBright = Color(0xFF3B82D6),
-    accentPressed = Color(0xFF235FA8),
-    accentInk = Color(0xFF2461AE),
+/** The dark look: the same dusty blues on a deep slate, chosen by the owner on 2026-12-26. */
+val DarkBlueColors = MoneyColors(
+    bgStage = Color(0xFF0C1119),
+    bgCanvas = Color(0xFF111722),
+    bgSurface = Color(0xFF1A2230),
+    bgSubtle = Color(0xFF242E3F),
+    bgAccentSoft = Color(0xFF26354C),
+    bgAccentTint = Color(0xFF34496A),
+    accent = Color(0xFF5479B3),
+    accentBright = Color(0xFF7C9DCF),
+    accentPressed = Color(0xFF41628F),
+    accentInk = Color(0xFFA6C0E6),
     onAccent = Color(0xFFFFFFFF),
-    pendingAccent = Color(0xFF5B5FE0),
-    pendingBg = Color(0xFFF9F9FF),
-    pendingBadgeBg = Color(0xFFECECFD),
-    pendingInk = Color(0xFF4649BD),
-    pendingBorder = Color(0x4D5B5FE0),
-    pendingShadow = Color(0x245B5FE0),
-    inkPrimary = Color(0xFF142136),
-    inkSecondary = Color(0xFF455975),
-    inkMuted = Color(0xFF586D8A),
-    borderHairline = Color(0xFFE2ECF7),
-    borderStrong = Color(0xFFC6DAEF),
+    pendingAccent = Color(0xFF7478C4),
+    pendingBg = Color(0xFF1E2136),
+    pendingBadgeBg = Color(0xFF2E3152),
+    pendingInk = Color(0xFFB9BCF0),
+    pendingBorder = Color(0x807478C4),
+    pendingShadow = Color(0x00000000),
+    inkPrimary = Color(0xFFE6ECF5),
+    inkSecondary = Color(0xFFB3BFD1),
+    inkMuted = Color(0xFF8D9BB1),
+    borderHairline = Color(0xFF283345),
+    borderStrong = Color(0xFF3D4B62),
     heat = listOf(
-        Color(0xFFEAF3FD), Color(0xFFCEE3FA), Color(0xFF99C4F5), Color(0xFF5C9CEB), Color(0xFF2F75CC),
+        Color(0xFF1F2A3B), Color(0xFF283A55), Color(0xFF345077), Color(0xFF43679D), Color(0xFF5B82BF),
     ),
     chart = listOf(
-        Color(0xFF3B82D6), Color(0xFF6AA3E6), Color(0xFF1F59A6), Color(0xFF95BFF0),
-        Color(0xFF5075B8), Color(0xFFB7D3F5), Color(0xFF7D95BD),
+        Color(0xFF7C9DCF), Color(0xFF4F75AF), Color(0xFFB4C9EA), Color(0xFF3F5B87),
+        Color(0xFF93A5C0), Color(0xFF647795), Color(0xFFD5E1F3),
     ),
-    swipeIgnore = SwipeIgnore,
-    swipeDelete = SwipeDelete,
+    danger = Color(0xFFE58F8F),
+    shade = Color(0xFF000000),
+    isDark = true,
 )
 
-/** Alternative palette offered in Me → Theme. */
-val PowderNavyColors = MoneyColors(
-    bgStage = Color(0xFFE0EAF5),
-    bgCanvas = Color(0xFFF5F8FC),
-    bgSurface = Color(0xFFFFFFFF),
-    bgSubtle = Color(0xFFEBF2FA),
-    bgAccentSoft = Color(0xFFDCEBFA),
-    bgAccentTint = Color(0xFFA9CFF2),
-    accent = Color(0xFF1E3A5F),
-    accentBright = Color(0xFFA9CFF2),
-    accentPressed = Color(0xFF142945),
-    accentInk = Color(0xFF1E3A5F),
-    onAccent = Color(0xFFFFFFFF),
-    pendingAccent = Color(0xFF4A55C8),
-    pendingBg = Color(0xFFF8F8FE),
-    pendingBadgeBg = Color(0xFFE7E9FA),
-    pendingInk = Color(0xFF3842A6),
-    pendingBorder = Color(0x4D4A55C8),
-    pendingShadow = Color(0x264A55C8),
-    inkPrimary = Color(0xFF152842),
-    inkSecondary = Color(0xFF3C5370),
-    inkMuted = Color(0xFF526885),
-    borderHairline = Color(0xFFDEE8F4),
-    borderStrong = Color(0xFFBBD3EC),
-    heat = listOf(
-        Color(0xFFEDF4FC), Color(0xFFD4E7F9), Color(0xFFA9CFF2), Color(0xFF5A8AC2), Color(0xFF1E3A5F),
-    ),
-    chart = listOf(
-        Color(0xFF1E3A5F), Color(0xFF5483B8), Color(0xFF89B6E3), Color(0xFF315987),
-        Color(0xFFA9CFF2), Color(0xFF7095BE), Color(0xFFC5DEF6),
-    ),
-    swipeIgnore = SwipeIgnore,
-    swipeDelete = SwipeDelete,
-)
-
-/** The three palettes the owner can pick from. [DustyBlue] is the default. */
-enum class ThemePalette(val displayName: String, val colors: MoneyColors) {
-    DustyBlue("Dusty Blue", DustyBlueColors),
-    SkyBlue("Sky Blue", SkyBlueColors),
-    PowderNavy("Powder & Navy", PowderNavyColors),
+/** The looks the owner can pick from. [Light] is the default. */
+enum class ThemePalette(val colors: MoneyColors) {
+    Light(DustyBlueColors),
+    Dark(DarkBlueColors),
     ;
 
     companion object {
-        /** The palette stored as [name]; [DustyBlue] for null or an unknown one. */
-        fun of(name: String?): ThemePalette = entries.firstOrNull { it.name == name } ?: DustyBlue
+        /** The look stored as [name]; [Light] for null or an unknown one, such as an older palette. */
+        fun of(name: String?): ThemePalette = entries.firstOrNull { it.name == name } ?: Light
     }
 }

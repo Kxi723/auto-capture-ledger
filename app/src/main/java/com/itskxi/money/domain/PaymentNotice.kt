@@ -36,8 +36,7 @@ data class PaymentNotice(val kind: PaymentKind, val amountSen: Long, val person:
 
 /**
  * Reads a notification of [app], written the way the owner's samples are. Anything worded differently is
- * null and stays in the list of notifications: with money, nothing is guessed. Messages that mention
- * one-time codes are null too, because their digits were hidden before they were stored.
+ * null and is not kept: with money, nothing is guessed. Messages that mention one-time codes are null too.
  */
 fun readPaymentNotice(app: PaymentApp, title: String, text: String): PaymentNotice? {
     val words = text.trim().replace(Regex("\\s+"), " ")
@@ -46,8 +45,6 @@ fun readPaymentNotice(app: PaymentApp, title: String, text: String): PaymentNoti
     return when (app) {
         PaymentApp.TNG -> readTng(words)
         PaymentApp.SAMSUNG_WALLET -> readSamsungWallet(title.trim(), words)
-        // No sample yet.
-        PaymentApp.HLB -> null
     }
 }
 

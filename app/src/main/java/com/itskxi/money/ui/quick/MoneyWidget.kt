@@ -48,9 +48,14 @@ class MoneyWidget : AppWidgetProvider() {
             manager.updateAppWidget(widget, views(context, month, hideAmounts, palette))
         }
 
-        internal fun views(context: Context, month: MonthBudgets, hideAmounts: Boolean, palette: ThemePalette = ThemePalette.DustyBlue): RemoteViews {
+        internal fun views(context: Context, month: MonthBudgets, hideAmounts: Boolean, palette: ThemePalette = ThemePalette.Light): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_month)
-            val accent = ColorStateList.valueOf(palette.colors.accent.toArgb())
+            val colors = palette.colors
+            val accent = ColorStateList.valueOf(colors.accent.toArgb())
+            views.setColorStateList(R.id.widget_root, "setBackgroundTintList", ColorStateList.valueOf(colors.bgSurface.toArgb()))
+            views.setColorStateList(R.id.widget_bar, "setProgressBackgroundTintList", ColorStateList.valueOf(colors.bgSubtle.toArgb()))
+            views.setTextColor(R.id.widget_label, colors.inkMuted.toArgb())
+            views.setTextColor(R.id.widget_amount, colors.inkPrimary.toArgb())
             views.setColorStateList(R.id.widget_add, "setBackgroundTintList", accent)
             views.setColorStateList(R.id.widget_bar, "setProgressTintList", accent)
             val name = month.month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)

@@ -61,8 +61,8 @@ fun BudgetStatsCard(
             .shadow(
                 elevation = 1.dp,
                 shape = shape,
-                ambientColor = colors.inkPrimary.copy(alpha = 0.05f),
-                spotColor = colors.inkPrimary.copy(alpha = 0.05f),
+                ambientColor = colors.shade.copy(alpha = 0.05f),
+                spotColor = colors.shade.copy(alpha = 0.05f),
             )
             .clip(shape)
             .background(colors.bgSurface)
@@ -88,7 +88,7 @@ fun BudgetStatsCard(
             Text(
                 text = budgetRemainingText(budget.progress, hideAmounts),
                 style = MoneyTheme.type.rowAmount,
-                color = if (isOver) colors.accentPressed else colors.inkPrimary,
+                color = if (isOver) colors.accentInk else colors.inkPrimary,
                 maxLines = 1,
             )
         }

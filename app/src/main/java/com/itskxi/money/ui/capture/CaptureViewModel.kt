@@ -7,37 +7,20 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.data.capture.CaptureAccounts
-import com.itskxi.money.data.capture.CaptureEntity
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.PaymentSource
-import com.itskxi.money.data.capture.RecordResult
 import com.itskxi.money.data.capture.accountFor
 import com.itskxi.money.data.capture.notice
 import com.itskxi.money.data.capture.source
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.ui.add.AccountOption
-import com.itskxi.money.domain.PaymentApp
-import com.itskxi.money.domain.maskDigits
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDateTime
-
-/** What the ledger knows about a notification. */
-enum class CaptureStatus {
-    /** It is in the ledger. */
-    InLedger,
-
-    /** A payment that can be added, but is not in the ledger: it came before its account was chosen. */
-    CanAdd,
-
-    /** Not a payment, or worded in a way the app does not know. */
-    NotRead,
-}
 
 /** Something that pays, and the account its payments go to. */
 data class PaymentSourceUi(
@@ -45,37 +28,23 @@ data class PaymentSourceUi(
     val label: String,
     /** Null when the owner has to choose. */
     val accountId: String?,
+    /** Payments that came before it had an account; they are added once it is chosen. */
+    val waiting: Int = 0,
 )
 
-/** One captured notification. */
-data class CaptureUi(
-    val id: String,
-    val app: PaymentApp,
-    val title: String,
-    val text: String,
-    val postedAt: LocalDateTime,
-    val status: CaptureStatus = CaptureStatus.NotRead,
-) {
-    /** App, title and text with every digit turned into 9; the owner edits out names before sharing. */
-    val sample: String
-        get() = maskDigits(listOf("[${app.label}]", title, text).filter { it.isNotEmpty() }.joinToString("\n"))
-}
-
-/** Everything the Payment notifications screen shows. */
+/** Everything the Auto-add payments page shows. */
 data class CaptureUiState(
     /** True until the first data arrives; show nothing (not the empty state) meanwhile. */
     val loading: Boolean = true,
     /** The owner allowed notification access in the phone's settings. */
     val allowed: Boolean = false,
-    /** Newest first. */
-    val captures: List<CaptureUi> = emptyList(),
     /** MYR accounts that payments can go to; empty until there is one. */
     val accounts: List<AccountOption> = emptyList(),
     /** The eWallet, then every card seen in Samsung Wallet. */
     val sources: List<PaymentSourceUi> = emptyList(),
 )
 
-/** State and actions behind the Payment notifications screen, opened from the Me tab. */
+/** State and actions behind the Auto-add payments page, opened from the Me tab. */
 class CaptureViewModel(
     private val captures: CaptureRepository,
     private val captureAccounts: CaptureAccounts,
@@ -94,13 +63,15 @@ class CaptureViewModel(
         accounts.observeActive(),
         captureAccounts.chosen,
     ) { rows, allowed, accountList, chosen ->
+        val seen = rows.mapNotNull { row -> row.notice()?.let { it.source to (row.entryId == null) } }
         CaptureUiState(
             loading = false,
             allowed = allowed,
-            captures = rows.mapNotNull { it.toUi() },
             accounts = accountList.filter { it.currency == MYR }.map { AccountOption(it.id, it.name) },
-            sources = (listOf(PaymentSource.Tng) + rows.mapNotNull { it.notice()?.source }).distinctBy { it.key }.map {
-                PaymentSourceUi(it.key, it.label, accountFor(it, accountList, chosen[it.key])?.id)
+            sources = (listOf(PaymentSource.Tng) + seen.map { it.first }).distinctBy { it.key }.map { source ->
+                val account = accountFor(source, accountList, chosen[source.key])?.id
+                val waiting = if (account != null) 0 else seen.count { (from, open) -> open && from.key == source.key }
+                PaymentSourceUi(source.key, source.label, account, waiting)
             },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CaptureUiState())
@@ -110,20 +81,19 @@ class CaptureViewModel(
         this.allowed.value = allowed
     }
 
-    /** Account that payments of a [PaymentSourceUi] are recorded in from now on. */
-    fun chooseAccount(sourceKey: String, accountId: String) = captureAccounts.choose(sourceKey, accountId)
-
-    /** Records a [CaptureStatus.CanAdd] notification. */
-    fun addToLedger(id: String, onResult: (RecordResult) -> Unit) {
-        viewModelScope.launch { captures.record(id)?.let(onResult) }
-    }
-
-    fun delete(id: String) {
-        viewModelScope.launch { captures.delete(id) }
-    }
-
-    fun clear() {
-        viewModelScope.launch { captures.clear() }
+    /**
+     * Sets the [accountId] that payments of [source] are recorded in from now on, and records those that
+     * were waiting for it.
+     *
+     * @param onAdded gets the number of entries added, when there are any.
+     */
+    fun chooseAccount(source: PaymentSourceUi, accountId: String, onAdded: (Int) -> Unit) {
+        captureAccounts.choose(source.key, accountId)
+        if (source.waiting == 0) return
+        viewModelScope.launch {
+            val added = captures.recordWaiting(PaymentSource(source.key, source.label))
+            if (added > 0) onAdded(added)
+        }
     }
 
     companion object {
@@ -134,13 +104,4 @@ class CaptureViewModel(
             }
         }
     }
-}
-
-private fun CaptureEntity.toUi(): CaptureUi? = PaymentApp.of(packageName)?.let { app ->
-    val status = when {
-        entryId != null -> CaptureStatus.InLedger
-        notice() != null -> CaptureStatus.CanAdd
-        else -> CaptureStatus.NotRead
-    }
-    CaptureUi(id, app, title, text, postedAt, status)
 }

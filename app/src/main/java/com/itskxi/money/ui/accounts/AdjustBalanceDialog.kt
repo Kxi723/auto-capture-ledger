@@ -91,7 +91,7 @@ fun AdjustBalanceDialog(
                             diffSen == null -> {
                                 Text(
                                     text = stringResource(R.string.accounts_editor_amount_error),
-                                    color = if (isError) colors.swipeDelete else colors.inkMuted,
+                                    color = if (isError) colors.danger else colors.inkMuted,
                                 )
                             }
                             diffSen == 0L -> {
@@ -137,7 +137,7 @@ fun AdjustBalanceDialog(
             ) {
                 Text(
                     text = stringResource(R.string.accounts_editor_save),
-                    color = if (isValid) colors.accent else colors.inkMuted,
+                    color = if (isValid) colors.accentInk else colors.inkMuted,
                     fontWeight = FontWeight.Bold,
                 )
             }

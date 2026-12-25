@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 /**
  * Receives screenshots from the phone's Share menu. It has no screen of its own: it reads the picture,
  * says what happened in a short message, and the owner stays where they were. It only ever adds entries
- * that wait for confirmation and shows nothing of the ledger, so it works while the app is locked.
+ * that wait for confirmation and shows nothing of the ledger.
  */
 class ShareActivity : ComponentActivity() {
 
@@ -31,7 +31,7 @@ class ShareActivity : ComponentActivity() {
         // The permission to read the pictures ends with this activity, so it stays until they are read.
         lifecycleScope.launch {
             val results = pictures.map { container.screenshotImporter.import(it) }
-            val hide = container.preferences.hideAmounts.value || container.appLock.enabled.value
+            val hide = container.preferences.hideAmounts.value
             Toast.makeText(applicationContext, message(results, hide), Toast.LENGTH_LONG).show()
             finish()
         }

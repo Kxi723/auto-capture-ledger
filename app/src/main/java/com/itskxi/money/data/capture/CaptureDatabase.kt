@@ -17,7 +17,7 @@ import com.itskxi.money.data.db.Converters
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDateTime
 
-/** The words of one payment notification, exactly as the app posted them. */
+/** The words of one notification about a payment, exactly as the app posted them. */
 @Entity(tableName = "captures", indices = [Index("postedAt")])
 data class CaptureEntity(
     @PrimaryKey val id: String,
@@ -45,8 +45,9 @@ interface CaptureDao {
     )
     suspend fun existsSince(packageName: String, title: String, text: String, since: LocalDateTime): Boolean
 
-    @Query("SELECT * FROM captures WHERE id = :id")
-    suspend fun byId(id: String): CaptureEntity?
+    /** Those without a ledger entry, oldest first. */
+    @Query("SELECT * FROM captures WHERE entryId IS NULL ORDER BY postedAt, id")
+    suspend fun waiting(): List<CaptureEntity>
 
     @Query("UPDATE captures SET entryId = :entryId WHERE id = :id")
     suspend fun setEntry(id: String, entryId: String)
@@ -59,9 +60,6 @@ interface CaptureDao {
 
     @Query("DELETE FROM captures WHERE id = :id")
     suspend fun delete(id: String)
-
-    @Query("DELETE FROM captures")
-    suspend fun clear()
 }
 
 /**

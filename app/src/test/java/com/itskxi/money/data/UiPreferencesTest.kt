@@ -14,11 +14,11 @@ class UiPreferencesTest {
     fun choicesSurviveARestart() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val first = SharedPrefsUiPreferences(context)
-        assertEquals(true to ThemePalette.DustyBlue, first.countPending.value to ThemePalette.of(first.paletteName.value))
+        assertEquals(true to ThemePalette.Light, first.countPending.value to ThemePalette.of(first.paletteName.value))
         first.setCountPending(false)
-        first.setPaletteName(ThemePalette.SkyBlue.name)
+        first.setPaletteName(ThemePalette.Dark.name)
         val second = SharedPrefsUiPreferences(context)
-        assertEquals(false to ThemePalette.SkyBlue, second.countPending.value to ThemePalette.of(second.paletteName.value))
-        assertEquals(ThemePalette.DustyBlue, ThemePalette.of("Gone"))
+        assertEquals(false to ThemePalette.Dark, second.countPending.value to ThemePalette.of(second.paletteName.value))
+        assertEquals(ThemePalette.Light, ThemePalette.of("SkyBlue"))
     }
 }

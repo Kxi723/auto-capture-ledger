@@ -192,7 +192,7 @@ fun AccountPickerSheet(
                             Icon(
                                 imageVector = MoneyIcons.Check,
                                 contentDescription = null,
-                                tint = colors.accent,
+                                tint = colors.accentInk,
                                 modifier = Modifier.size(CheckIconSize),
                             )
                         }
@@ -333,7 +333,7 @@ fun EntryDateTimePicker(
                 ) {
                     Text(
                         text = stringResource(R.string.add_dialog_ok),
-                        color = colors.accent,
+                        color = colors.accentInk,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -394,7 +394,7 @@ fun TransferFeeDialog(
                     {
                         Text(
                             text = stringResource(R.string.add_fee_amount_error),
-                            color = colors.swipeDelete,
+                            color = colors.danger,
                         )
                     }
                 } else {
@@ -423,7 +423,7 @@ fun TransferFeeDialog(
             ) {
                 Text(
                     text = stringResource(R.string.add_dialog_save),
-                    color = if (isValid) colors.accent else colors.inkMuted,
+                    color = if (isValid) colors.accentInk else colors.inkMuted,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -526,7 +526,7 @@ fun ExchangeRateDialogContent(
                     {
                         Text(
                             text = stringResource(R.string.add_rate_error),
-                            color = if (isError) colors.swipeDelete else colors.inkMuted,
+                            color = if (isError) colors.danger else colors.inkMuted,
                         )
                     }
                 } else {
@@ -567,7 +567,7 @@ fun ExchangeRateDialogContent(
                 ) {
                     Text(
                         text = stringResource(R.string.add_dialog_save),
-                        color = if (isValid) colors.accent else colors.inkMuted,
+                        color = if (isValid) colors.accentInk else colors.inkMuted,
                         fontWeight = FontWeight.Bold,
                     )
                 }

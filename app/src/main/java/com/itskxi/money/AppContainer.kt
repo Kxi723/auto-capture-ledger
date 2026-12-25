@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.Room
 import com.itskxi.money.data.AccountRepository
-import com.itskxi.money.data.AppLock
 import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.CoverStore
@@ -51,7 +50,6 @@ class AppContainer(
     val coverStore: CoverStore,
     val preferences: UiPreferences,
     val fxRates: FxRates,
-    val appLock: AppLock,
     captureDatabase: () -> CaptureDatabase,
     val textFinder: TextFinder,
     captureSettings: SharedPreferences,
@@ -92,7 +90,6 @@ class AppContainer(
             coverStore = CoverStore(context),
             preferences = SharedPrefsUiPreferences(context),
             fxRates = FxRates.create(context),
-            appLock = AppLock.create(context),
             captureDatabase = { CaptureDatabase.create(context) },
             textFinder = OnDeviceTextFinder(context.applicationContext),
             captureSettings = context.applicationContext

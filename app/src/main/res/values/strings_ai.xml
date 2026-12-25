@@ -14,9 +14,9 @@
     <string name="ai_photo_unreadable">This photo cannot be opened</string>
     <string name="ai_nothing_receipt">No total found. Try a clearer photo.</string>
     <string name="ai_nothing_voice">No amount heard. Please say it again.</string>
-    <string name="ai_key_refused">Google does not accept the key. Check it in Me, Receipts and voice.</string>
+    <string name="ai_key_refused">Google does not accept the key. Check it in Me, AI settings.</string>
     <string name="ai_limit">No uses of this model left for now. Try later, or choose another in Me.</string>
-    <string name="ai_model_gone">Google no longer offers this model. Choose another in Me, Receipts and voice.</string>
+    <string name="ai_model_gone">Google no longer offers this model. Choose another in Me, AI settings.</string>
     <string name="ai_offline">No internet connection</string>
     <string name="ai_failed">Google could not read it this time. Try again.</string>
     <string name="add_when_both">Set date and time</string>
@@ -28,9 +28,7 @@
         <item quantity="one">%1$d entry added. Confirm it in the ledger.</item>
         <item quantity="other">%1$d entries added. Confirm them in the ledger.</item>
     </plurals>
-    <string name="ai_key_title">Receipts and voice</string>
-    <string name="ai_key_on">On</string>
-    <string name="ai_key_off">Off</string>
+    <string name="ai_key_title">AI settings</string>
     <string name="ai_key_about">Uses your own Gemini API key. Receipt photos and recordings go to Google, with your category and account names. With a free key, Google may use them to improve its products. The key stays encrypted on this phone and is never backed up.</string>
     <string name="ai_model">Model</string>
     <string name="ai_model_default">%1$s, recommended</string>

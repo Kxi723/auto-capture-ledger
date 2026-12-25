@@ -243,8 +243,8 @@ private fun BudgetsCard(
             .shadow(
                 elevation = 1.dp,
                 shape = shape,
-                ambientColor = colors.inkPrimary.copy(alpha = 0.05f),
-                spotColor = colors.inkPrimary.copy(alpha = 0.05f),
+                ambientColor = colors.shade.copy(alpha = 0.05f),
+                spotColor = colors.shade.copy(alpha = 0.05f),
             )
             .clip(shape)
             .background(colors.bgSurface)
@@ -281,7 +281,7 @@ private fun TotalBudgetCard(
             Text(
                 text = budgetRemainingText(progress, hideAmounts),
                 style = MoneyTheme.type.assetsAmount,
-                color = if (isOver) colors.accentPressed else colors.inkPrimary,
+                color = if (isOver) colors.accentInk else colors.inkPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -400,7 +400,7 @@ private fun CategoryBudgetRow(
             Text(
                 text = budgetRemainingText(progress, hideAmounts),
                 style = MoneyTheme.type.rowAmount,
-                color = if (isOver) colors.accentPressed else colors.inkPrimary,
+                color = if (isOver) colors.accentInk else colors.inkPrimary,
                 maxLines = 1,
             )
         }

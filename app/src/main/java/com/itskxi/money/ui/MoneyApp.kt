@@ -55,6 +55,8 @@ import com.itskxi.money.ui.categories.CategoriesRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.ious.IousRoute
 import com.itskxi.money.ui.ledger.LedgerRoute
+import com.itskxi.money.ui.me.BackupRoute
+import com.itskxi.money.ui.me.ImportRoute
 import com.itskxi.money.ui.me.MeRoute
 import com.itskxi.money.ui.recurring.RecurringRoute
 import com.itskxi.money.ui.stats.StatsRoute
@@ -80,7 +82,7 @@ enum class MainTab(@StringRes val label: Int) {
 }
 
 /** Screens opened from the Me tab. */
-enum class MePage { Recurring, Categories, Budgets, Captures }
+enum class MePage { Recurring, Categories, Budgets, Captures, Backup, Import }
 
 /**
  * App shell: the bottom navigation and one screen per tab.
@@ -202,6 +204,8 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                         )
                         MePage.Budgets -> BudgetsRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
                         MePage.Captures -> CaptureRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
+                        MePage.Backup -> BackupRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
+                        MePage.Import -> ImportRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
                         null -> MeRoute(onOpenPage = { mePage = it }, onMessage = showMessage, modifier = content)
                     }
                 }
@@ -264,7 +268,7 @@ fun MoneyBottomBar(
 private fun NavItem(tab: MainTab, selected: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifier) {
     val colors = MoneyTheme.colors
     val active = tab == selected
-    val tint = if (active) colors.accent else colors.inkMuted
+    val tint = if (active) colors.accentInk else colors.inkMuted
     Column(
         modifier = modifier
             .clip(NavItemShape)

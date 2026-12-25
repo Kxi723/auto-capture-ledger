@@ -489,8 +489,8 @@ private fun AccountCurrencyToggle(
                             Modifier.shadow(
                                 elevation = 1.dp,
                                 shape = pillShape,
-                                ambientColor = colors.inkPrimary.copy(alpha = 0.08f),
-                                spotColor = colors.inkPrimary.copy(alpha = 0.08f),
+                                ambientColor = colors.shade.copy(alpha = 0.08f),
+                                spotColor = colors.shade.copy(alpha = 0.08f),
                             )
                         } else {
                             Modifier

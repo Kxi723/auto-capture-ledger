@@ -546,8 +546,8 @@ private fun KindSegmentedSwitch(
                             Modifier.shadow(
                                 elevation = 1.dp,
                                 shape = pillShape,
-                                ambientColor = colors.inkPrimary.copy(alpha = 0.08f),
-                                spotColor = colors.inkPrimary.copy(alpha = 0.08f),
+                                ambientColor = colors.shade.copy(alpha = 0.08f),
+                                spotColor = colors.shade.copy(alpha = 0.08f),
                             )
                         } else {
                             Modifier
@@ -586,8 +586,8 @@ private fun CategoryCard(
             .shadow(
                 elevation = 1.dp,
                 shape = shape,
-                ambientColor = colors.inkPrimary.copy(alpha = 0.05f),
-                spotColor = colors.inkPrimary.copy(alpha = 0.05f),
+                ambientColor = colors.shade.copy(alpha = 0.05f),
+                spotColor = colors.shade.copy(alpha = 0.05f),
             )
             .clip(shape)
             .background(colors.bgSurface)
@@ -616,8 +616,8 @@ private fun TopCategoryRow(
                         .shadow(
                             elevation = 6.dp,
                             shape = dragShape,
-                            ambientColor = colors.inkPrimary.copy(alpha = 0.14f),
-                            spotColor = colors.inkPrimary.copy(alpha = 0.14f),
+                            ambientColor = colors.shade.copy(alpha = 0.14f),
+                            spotColor = colors.shade.copy(alpha = 0.14f),
                         )
                         .clip(dragShape)
                         .background(colors.bgSurface)
@@ -706,8 +706,8 @@ private fun SubcategoryRow(
                         .shadow(
                             elevation = 6.dp,
                             shape = dragShape,
-                            ambientColor = colors.inkPrimary.copy(alpha = 0.14f),
-                            spotColor = colors.inkPrimary.copy(alpha = 0.14f),
+                            ambientColor = colors.shade.copy(alpha = 0.14f),
+                            spotColor = colors.shade.copy(alpha = 0.14f),
                         )
                         .clip(dragShape)
                         .background(colors.bgSurface)

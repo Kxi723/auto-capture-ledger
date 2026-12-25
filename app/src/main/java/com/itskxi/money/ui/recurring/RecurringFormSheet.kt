@@ -559,7 +559,7 @@ fun RecurringFormContent(
                 ) {
                     Text(
                         text = stringResource(R.string.recurring_form_delete),
-                        color = colors.swipeDelete,
+                        color = colors.danger,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -660,8 +660,8 @@ private fun <T> SegmentedRow(
                             Modifier.shadow(
                                 elevation = 1.dp,
                                 shape = pillShape,
-                                ambientColor = colors.inkPrimary.copy(alpha = 0.08f),
-                                spotColor = colors.inkPrimary.copy(alpha = 0.08f),
+                                ambientColor = colors.shade.copy(alpha = 0.08f),
+                                spotColor = colors.shade.copy(alpha = 0.08f),
                             )
                         } else {
                             Modifier
@@ -895,7 +895,7 @@ private fun CategoryPickerSheet(
                 ) {
                     Text(
                         text = stringResource(R.string.recurring_form_category_done),
-                        color = colors.accent,
+                        color = colors.accentInk,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -947,7 +947,7 @@ private fun RecurringDatePickerDialog(
             ) {
                 Text(
                     text = stringResource(R.string.recurring_dialog_ok),
-                    color = if (datePickerState.selectedDateMillis != null) colors.accent else colors.inkMuted,
+                    color = if (datePickerState.selectedDateMillis != null) colors.accentInk else colors.inkMuted,
                     fontWeight = FontWeight.Bold,
                 )
             }

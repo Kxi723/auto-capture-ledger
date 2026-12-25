@@ -491,8 +491,8 @@ private fun AddHeader(
                                 Modifier.shadow(
                                     elevation = 2.dp,
                                     shape = CircleShape,
-                                    ambientColor = colors.inkPrimary.copy(alpha = 0.08f),
-                                    spotColor = colors.inkPrimary.copy(alpha = 0.08f),
+                                    ambientColor = colors.shade.copy(alpha = 0.08f),
+                                    spotColor = colors.shade.copy(alpha = 0.08f),
                                 )
                             } else {
                                 Modifier

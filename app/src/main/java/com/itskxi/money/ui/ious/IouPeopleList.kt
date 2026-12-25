@@ -260,8 +260,8 @@ private fun IouSummaryStrip(
             .shadow(
                 elevation = 1.dp,
                 shape = shape,
-                ambientColor = colors.inkPrimary.copy(alpha = 0.06f),
-                spotColor = colors.inkPrimary.copy(alpha = 0.06f),
+                ambientColor = colors.shade.copy(alpha = 0.06f),
+                spotColor = colors.shade.copy(alpha = 0.06f),
             )
             .clip(shape)
             .background(colors.bgSurface)
@@ -339,8 +339,8 @@ private fun IouPersonCard(
             .shadow(
                 elevation = 1.dp,
                 shape = shape,
-                ambientColor = colors.inkPrimary.copy(alpha = 0.05f),
-                spotColor = colors.inkPrimary.copy(alpha = 0.05f),
+                ambientColor = colors.shade.copy(alpha = 0.05f),
+                spotColor = colors.shade.copy(alpha = 0.05f),
             )
             .clip(shape)
             .background(colors.bgSurface)
