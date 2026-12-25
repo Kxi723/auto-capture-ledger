@@ -47,11 +47,32 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
         state.value += sourceKey to accountId
     }
 
+    /** The owner's name as banks write it; money from this name comes from their own account. */
+    fun setOwnName(name: String) {
+        val clean = name.trim().replace(Regex("\\s+"), " ")
+        prefs.edit { putString(OWN_NAME, clean) }
+        state.value += OWN_NAME to clean
+    }
+
+    /** True when [person] is the owner, however the name is spaced or capitalised. */
+    fun isOwner(person: String?): Boolean {
+        val own = state.value[OWN_NAME].orEmpty().lettersOnly()
+        return own.isNotEmpty() && own == person.orEmpty().lettersOnly()
+    }
+
+    private fun String.lettersOnly() = lowercase().filter { it.isLetter() }
+
     fun accountFor(source: PaymentSource, accounts: List<AccountEntity>): AccountEntity? =
         accountFor(source, accounts, state.value[source.key])
 
     companion object {
         const val FILE_NAME = "capture_settings"
+
+        /** Key of the owner's name in [chosen]. It stays on this phone. */
+        const val OWN_NAME = "own_name"
+
+        /** Key of the account the owner's own transfers come from; unset means the usual one. */
+        const val OWN_BANK = "own_bank"
     }
 }
 
@@ -115,6 +136,19 @@ class PaymentRecorder(
      *   not taken for one.
      */
     suspend fun record(payment: CapturedPayment, taken: Set<String> = emptySet()): RecordResult = database.withTransaction {
+        // Money the owner sent from their bank is no income, it only changes place.
+        val own = payment.kind == PaymentKind.RECEIVED && accounts.isOwner(payment.person)
+        recordAs(if (own) payment.copy(kind = PaymentKind.RELOAD) else payment, taken)
+    }
+
+    /** The account the owner's own money comes from: the chosen one, or else the usual one. */
+    suspend fun ownBank(walletId: String): String? {
+        val chosen = accounts.chosen.value[CaptureAccounts.OWN_BANK]
+        return database.accountDao().observeActive().first().firstOrNull { it.id == chosen && it.id != walletId && it.currency == MYR }?.id
+            ?: transactions.usualSourceOf(walletId)
+    }
+
+    private suspend fun recordAs(payment: CapturedPayment, taken: Set<String>): RecordResult = database.withTransaction {
         val account = accounts.accountFor(payment.source, database.accountDao().observeActive().first())
             ?: return@withTransaction RecordResult.NoAccount
         if (transactions.byId(payment.id) != null) return@withTransaction RecordResult.AlreadyThere(payment.id)
@@ -130,7 +164,7 @@ class PaymentRecorder(
         val type = payment.kind.type
         // A reload comes from the account that usually fills this one; without a usual one, nothing is guessed.
         val from = if (payment.kind == PaymentKind.RELOAD) {
-            transactions.usualSourceOf(account.id) ?: return@withTransaction RecordResult.NoAccount
+            ownBank(account.id) ?: return@withTransaction RecordResult.NoAccount
         } else {
             null
         }

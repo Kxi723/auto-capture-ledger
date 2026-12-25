@@ -13,13 +13,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import com.itskxi.money.data.capture.PaymentNotificationListener
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.MoneyApp
 import com.itskxi.money.ui.quick.QuickAdd
-import com.itskxi.money.ui.theme.MoneyTheme
 import com.itskxi.money.ui.theme.ThemePalette
+import com.itskxi.money.ui.theme.transition.AnimatedMoneyTheme
+import com.itskxi.money.ui.trial.Trial
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -27,15 +27,16 @@ class MainActivity : ComponentActivity() {
     private var quickAdd by mutableStateOf<TransactionType?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val preferences = (application as MoneyApplication).container.preferences
+        val container = (application as MoneyApplication).container
+        val preferences = container.preferences
         dress(ThemePalette.of(preferences.paletteName.value))
         super.onCreate(savedInstanceState)
         // Not again after a rotation, when Android hands over the same intent.
         if (savedInstanceState == null) quickAdd = QuickAdd.typeOf(intent)
-        lifecycleScope.launch { preferences.paletteName.collect { dress(ThemePalette.of(it)) } }
         setContent {
             val palette by preferences.paletteName.collectAsStateWithLifecycle()
-            MoneyTheme(ThemePalette.of(palette)) {
+            val transition by container.trial.transition.collectAsStateWithLifecycle()
+            AnimatedMoneyTheme(ThemePalette.of(palette), Trial.Transitions[transition], onShown = ::dress) {
                 MoneyApp(quickAdd = quickAdd, onQuickAddOpened = { quickAdd = null })
             }
         }

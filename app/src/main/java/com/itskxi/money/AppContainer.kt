@@ -48,6 +48,7 @@ import java.time.Clock
 class AppContainer(
     val database: MoneyDatabase,
     val coverStore: CoverStore,
+    val trial: com.itskxi.money.ui.trial.Trial,
     val preferences: UiPreferences,
     val fxRates: FxRates,
     captureDatabase: () -> CaptureDatabase,
@@ -72,7 +73,7 @@ class AppContainer(
     val aiReader by lazy { AiReader(database, aiKey, aiModel, clock) }
     val budgetRepository by lazy { BudgetRepository(database, clock) }
     val captureAccounts by lazy { CaptureAccounts(captureSettings) }
-    private val paymentRecorder by lazy { PaymentRecorder(database, transactionRepository, captureAccounts) }
+    val paymentRecorder by lazy { PaymentRecorder(database, transactionRepository, captureAccounts) }
     val captureRepository by lazy { CaptureRepository(captureDatabase(), paymentRecorder, clock) }
     val screenshotImporter by lazy { ScreenshotImporter(paymentRecorder, textFinder) }
     val backupManager by lazy { BackupManager(database, coverStore.directory, clock) }
@@ -88,6 +89,7 @@ class AppContainer(
                 MoneyDatabase.FILE_NAME,
             ).build(),
             coverStore = CoverStore(context),
+            trial = com.itskxi.money.ui.trial.Trial(context),
             preferences = SharedPrefsUiPreferences(context),
             fxRates = FxRates.create(context),
             captureDatabase = { CaptureDatabase.create(context) },

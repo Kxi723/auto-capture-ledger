@@ -185,6 +185,24 @@ class CaptureTest {
     }
 
     @Test
+    fun moneyFromTheOwnerIsATransfer() = runTest {
+        val (wallet, bank) = setUpAccounts()
+        fun received(name: String) = "$name has transferred RM 45.00 to you. Tap here."
+        choices.setOwnName(" Alex  Sample Tan ")
+        captures.capture(tng, "", received("ALEX SAMPLE TAN"), noon)
+        // Nothing says yet which bank it came from, so it waits and is not taken for income.
+        assertEquals(0, entries().size)
+        choices.choose(CaptureAccounts.OWN_BANK, bank)
+        assertEquals(1, captures.recordWaiting(PaymentSource.Tng))
+        captures.capture(tng, "", received("ALEX SAMPLE TANG"), noon.plusMinutes(30))
+        assertEquals(
+            listOf(listOf(TransactionType.TRANSFER, bank, wallet, null), listOf(TransactionType.INCOME, wallet, null, "From ALEX SAMPLE TANG")),
+            entries().map { listOf(it.type, it.accountId, it.toAccountId, it.note) },
+        )
+        assertTrue(entries().all { it.status == TransactionStatus.PENDING })
+    }
+
+    @Test
     fun waitsForTheAccountOfAnUnknownCard() = runTest {
         val (_, bank) = setUpAccounts()
         captures.capture(card, "Other Credit Card", "SAMPLE_SHOP RM8.90", noon)

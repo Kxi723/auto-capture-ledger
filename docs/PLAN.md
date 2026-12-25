@@ -203,6 +203,7 @@ flowchart LR
 - **只留付款**（2026-12-26 决定）：读得懂的付款直接变成待确认记录；广告、验证码和读不懂的通知一律不保存，也没有通知清单。
 - 付款原文留在手机 30 天，存在独立的 `captures.db`，不进任何备份，只用来避免重复记账。
 - 卡片还没选对应账户时，付款会先等着；在 Me → Auto-add payments 选好账户后自动补进账本。
+- **自己转进 TnG 的钱记成转账，不算收入**（2026-12-26）：从银行转去 TnG 时会有两条通知（TnG 的 `… has transferred RM … to you` 和银行的 `Your transfer of RM … to … at touch n go`），只看 TnG 那条。付款人的名字和 Me → Auto-add payments → My name 一样时，记成「From account → TnG」。名字只存在手机里，不进备份和 git。
 - 解析器在 `domain/PaymentNotice.kt`，用样本做单元测试。TnG 或 Samsung 改了通知的写法，就要更新这里。
 - App 每次打开时会重新连接被系统停掉的通知监听。
 

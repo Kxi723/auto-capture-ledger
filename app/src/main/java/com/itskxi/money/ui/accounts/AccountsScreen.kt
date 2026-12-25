@@ -1,20 +1,22 @@
 package com.itskxi.money.ui.accounts
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -23,11 +25,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -47,68 +54,81 @@ import com.itskxi.money.ui.theme.CardSkin
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
+import kotlin.math.roundToInt
 
-private val AssetsWrapHorizontalPadding = 16.dp
-private val AssetsWrapTopPadding = 12.dp
-private val AssetsWrapBottomPadding = 8.dp
-private val EyeButtonTouchSize = 48.dp
-private val EyeIconSize = 20.dp
-private val IouBarHeight = 48.dp
-private val IouBarHorizontalPadding = 16.dp
-private val IouBarBottomPadding = 12.dp
-private val IouBarChevronSize = 18.dp
-private val IouBarListClearance = 16.dp
+/** How the accounts are laid out. */
+enum class AccountsLayout { Stack, List }
 
-/** Opacity of the floating Total assets background; cards stay faintly visible beneath it. */
-private const val FloatingAssetsAlpha = 0.78f
+private val HeaderSideInset = 24.dp
+private val BottomInset = 24.dp
 
 /**
- * The Accounts tab: a floating Total assets summary over a vertical list of account cards
- * (docs/DESIGN.md, section 7). Stateless with respect to persistence; see [AccountsRoute].
+ * The Accounts tab: the total and the IOUs as plain text, then the account cards. Everything scrolls
+ * together, so nothing floats over the cards (docs/DESIGN.md, section 7). Stateless with respect to
+ * persistence; see [AccountsRoute].
  *
  * @param state current accounts, totals and display flags.
  * @param actions callbacks wired to the ViewModel and navigation.
  */
 @Composable
-fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: Modifier = Modifier) {
-    val colors = MoneyTheme.colors
+fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: Modifier = Modifier, layout: AccountsLayout = AccountsLayout.Stack) {
     var showCreateSheet by remember { mutableStateOf(false) }
     var editingAccountId by remember { mutableStateOf<String?>(null) }
     var adjustingAccountId by remember { mutableStateOf<String?>(null) }
+    var drawnId by remember { mutableStateOf<String?>(null) }
+    val scroll = rememberScrollState()
+    val drag = remember(scroll) { CardTransferDrag(scroll) }
+    val density = LocalDensity.current
+    BackHandler(enabled = drawnId != null) { drawnId = null }
 
-    // Owner's request (2026-12-21): Total assets floats, half see-through, over the card list so
-    // the cards scroll underneath it instead of being cut off by a solid bar.
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bgCanvas),
-    ) {
-        if (!state.loading) {
-            AccountCardList(
-                cards = state.cards,
-                hideAmounts = state.hideAmounts,
-                topInset = AssetsWrapTopPadding + MoneySize.AssetsBlock + AssetsWrapBottomPadding + 4.dp,
-                bottomInset = IouBarHeight + IouBarBottomPadding + IouBarListClearance,
-                onOpenCreate = { showCreateSheet = true },
-                onOpenAccount = actions.onOpenAccount,
-                onTransfer = actions.onTransfer,
-                onSettings = { card -> editingAccountId = card.id },
+    BoxWithConstraints(modifier.fillMaxSize().background(MoneyTheme.colors.bgCanvas).clipToBounds()) {
+        val cardWidth = maxWidth - HeaderSideInset * 2
+        val pageHeight = maxHeight
+        val left = pageHeight - with(density) { drag.cardsTop.toDp() } - BottomInset
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = BottomInset)) {
+            AccountsHeader(
+                state = state,
+                actions = actions,
+                onAdd = { showCreateSheet = true },
+                modifier = Modifier.onSizeChanged { drag.cardsTop = it.height.toFloat() },
             )
+            when {
+                state.loading -> Unit
+                state.cards.isEmpty() -> AddAccountCard(
+                    onClick = { showCreateSheet = true },
+                    modifier = Modifier.padding(horizontal = HeaderSideInset).fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO).testTag(ACTIVE_CARD_TEST_TAG),
+                )
+                layout == AccountsLayout.List -> AccountRows(
+                    cards = state.cards,
+                    hideAmounts = state.hideAmounts,
+                    drag = drag,
+                    onOpenAccount = actions.onOpenAccount,
+                    onSettings = { editingAccountId = it.id },
+                    onTransfer = actions.onTransfer,
+                )
+                else -> AccountStack(
+                    cards = state.cards,
+                    hideAmounts = state.hideAmounts,
+                    drag = drag,
+                    drawnId = drawnId,
+                    viewport = left,
+                    cardWidth = cardWidth,
+                    onDraw = { drawnId = it },
+                    onOpenAccount = actions.onOpenAccount,
+                    onSettings = { editingAccountId = it.id },
+                    onTransfer = actions.onTransfer,
+                    onDrawn = { top, bottom ->
+                        // The page has its new height from the next frame on.
+                        withFrameNanos { }
+                        val air = with(density) { 20.dp.toPx() }
+                        val from = drag.cardsTop + top - air
+                        val to = drag.cardsTop + bottom + air - scroll.viewportSize
+                        if (to > scroll.value) scroll.animateScrollTo(to.roundToInt()) else if (from < scroll.value) scroll.animateScrollTo(from.roundToInt())
+                    },
+                )
+            }
         }
-        TotalAssetsBlock(
-            totalAssetsSen = state.totalAssetsSen,
-            loading = state.loading,
-            hideAmounts = state.hideAmounts,
-            onToggleHideAmounts = actions.onToggleHideAmounts,
-        )
-        if (!state.loading) {
-            IousDockBar(
-                totals = state.iouTotals,
-                hideAmounts = state.hideAmounts,
-                onClick = actions.onOpenIous,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
+        DraggedCard(drag, state.cards, state.hideAmounts, cardWidth)
     }
 
     val editingCard = editingAccountId?.let { id -> state.cards.firstOrNull { it.id == id } }
@@ -153,95 +173,45 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
     }
 }
 
+/** The total and the IOUs, written on the page itself. */
 @Composable
-private fun TotalAssetsBlock(
-    totalAssetsSen: Long,
-    loading: Boolean,
-    hideAmounts: Boolean,
-    onToggleHideAmounts: () -> Unit,
-) {
+private fun AccountsHeader(state: AccountsUiState, actions: AccountsActions, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
-    val cardShape = RoundedCornerShape(MoneyRadius.Card)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = AssetsWrapHorizontalPadding,
-                top = AssetsWrapTopPadding,
-                end = AssetsWrapHorizontalPadding,
-                bottom = AssetsWrapBottomPadding,
-            ),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = MoneySize.AssetsBlock)
-                .shadow(
-                    elevation = 2.dp,
-                    shape = cardShape,
-                    ambientColor = colors.shade.copy(alpha = 0.08f),
-                    spotColor = colors.shade.copy(alpha = 0.08f),
-                )
-                .clip(cardShape)
-                .background(colors.bgSurface.copy(alpha = FloatingAssetsAlpha))
-                .border(1.dp, colors.borderHairline.copy(alpha = FloatingAssetsAlpha), cardShape),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, top = 9.dp, end = 52.dp, bottom = 9.dp),
-            ) {
+    Column(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = HeaderSideInset, end = HeaderSideInset - 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.accounts_total_assets), fontSize = 13.sp, lineHeight = 17.sp, color = colors.inkMuted, maxLines = 1)
                 Text(
-                    text = stringResource(R.string.accounts_total_assets),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 16.sp,
-                    color = colors.inkMuted,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = if (loading) "" else formatMoney(totalAssetsSen, hide = hideAmounts),
-                    style = MoneyTheme.type.assetsAmount,
+                    text = if (state.loading) "" else formatMoney(state.totalAssetsSen, hide = state.hideAmounts),
+                    style = MoneyTheme.type.cardBalance,
                     color = colors.inkPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-
-            IconButton(
-                onClick = onToggleHideAmounts,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(EyeButtonTouchSize),
-            ) {
-                Icon(
-                    imageVector = if (hideAmounts) MoneyIcons.EyeOff else MoneyIcons.Eye,
-                    contentDescription = stringResource(
-                        if (hideAmounts) {
-                            R.string.accounts_show_amounts_cd
-                        } else {
-                            R.string.accounts_hide_amounts_cd
-                        },
-                    ),
-                    tint = colors.inkSecondary,
-                    modifier = Modifier.size(EyeIconSize),
-                )
-            }
+            HeaderButton(
+                if (state.hideAmounts) MoneyIcons.EyeOff else MoneyIcons.Eye,
+                stringResource(if (state.hideAmounts) R.string.accounts_show_amounts_cd else R.string.accounts_hide_amounts_cd),
+                actions.onToggleHideAmounts,
+            )
+            HeaderButton(MoneyIcons.Plus, stringResource(R.string.accounts_add_card_title), onAdd)
         }
+        if (!state.loading) IousLine(state.iouTotals, state.hideAmounts, actions.onOpenIous)
     }
 }
 
 @Composable
-private fun IousDockBar(
+private fun HeaderButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick) { Icon(icon, contentDescription = label, tint = MoneyTheme.colors.inkSecondary, modifier = Modifier.size(20.dp)) }
+}
+
+@Composable
+private fun IousLine(
     totals: IouTotals,
     hideAmounts: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
-    val cardShape = RoundedCornerShape(MoneyRadius.Card)
     val openLabel = stringResource(R.string.ious_bar_open_cd)
     val hasOwed = totals.owedToYouSen > 0L
     val hasOwe = totals.youOweSen > 0L
@@ -251,106 +221,85 @@ private fun IousDockBar(
     val oweText = oweAmount?.let { stringResource(R.string.ious_bar_owe, it) }
     val separator = stringResource(R.string.ious_meta_sep, "", "")
 
-    Box(
-        modifier = modifier
+    Row(
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                start = IouBarHorizontalPadding,
-                end = IouBarHorizontalPadding,
-                bottom = IouBarBottomPadding,
-            ),
+            .padding(horizontal = HeaderSideInset - 12.dp)
+            .clip(RoundedCornerShape(MoneyRadius.Tile))
+            .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onClick)
+            .height(44.dp)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IouBarHeight)
-                .shadow(
-                    elevation = 2.dp,
-                    shape = cardShape,
-                    ambientColor = colors.shade.copy(alpha = 0.08f),
-                    spotColor = colors.shade.copy(alpha = 0.08f),
-                )
-                .clip(cardShape)
-                .background(colors.bgSurface.copy(alpha = FloatingAssetsAlpha))
-                .border(1.dp, colors.borderHairline.copy(alpha = FloatingAssetsAlpha), cardShape)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = openLabel,
-                    onClick = onClick,
-                )
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.ious_bar_title),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.inkPrimary,
-                maxLines = 1,
-            )
+        Text(
+            text = stringResource(R.string.ious_bar_title),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.inkPrimary,
+            maxLines = 1,
+        )
 
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                if (owedText != null || oweText != null) {
-                    val summary = buildAnnotatedString {
-                        if (owedText != null) {
-                            val start = length
-                            append(owedText)
-                            addStyle(SpanStyle(color = colors.inkSecondary), start, length)
-                            val amountStart = owedText.indexOf(owedAmount)
-                            if (amountStart >= 0) {
-                                addStyle(
-                                    SpanStyle(color = colors.accentInk, fontWeight = FontWeight.Bold),
-                                    start + amountStart,
-                                    start + amountStart + owedAmount.length,
-                                )
-                            }
-                        }
-                        if (owedText != null && oweText != null) {
-                            val sepStart = length
-                            append(separator)
-                            addStyle(SpanStyle(color = colors.inkMuted), sepStart, length)
-                        }
-                        if (oweText != null) {
-                            val start = length
-                            append(oweText)
-                            addStyle(SpanStyle(color = colors.inkSecondary), start, length)
-                            val amountStart = oweText.indexOf(oweAmount)
-                            if (amountStart >= 0) {
-                                addStyle(
-                                    SpanStyle(color = colors.inkPrimary, fontWeight = FontWeight.Bold),
-                                    start + amountStart,
-                                    start + amountStart + oweAmount.length,
-                                )
-                            }
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            if (owedText != null || oweText != null) {
+                val summary = buildAnnotatedString {
+                    if (owedText != null) {
+                        val start = length
+                        append(owedText)
+                        addStyle(SpanStyle(color = colors.inkSecondary), start, length)
+                        val amountStart = owedText.indexOf(owedAmount)
+                        if (amountStart >= 0) {
+                            addStyle(
+                                SpanStyle(color = colors.accentInk, fontWeight = FontWeight.Bold),
+                                start + amountStart,
+                                start + amountStart + owedAmount.length,
+                            )
                         }
                     }
-                    Text(
-                        text = summary,
-                        style = MoneyTheme.type.rowAmount.copy(
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Normal,
-                            lineHeight = 16.sp,
-                        ),
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (owedText != null && oweText != null) {
+                        val sepStart = length
+                        append(separator)
+                        addStyle(SpanStyle(color = colors.inkMuted), sepStart, length)
+                    }
+                    if (oweText != null) {
+                        val start = length
+                        append(oweText)
+                        addStyle(SpanStyle(color = colors.inkSecondary), start, length)
+                        val amountStart = oweText.indexOf(oweAmount)
+                        if (amountStart >= 0) {
+                            addStyle(
+                                SpanStyle(color = colors.inkPrimary, fontWeight = FontWeight.Bold),
+                                start + amountStart,
+                                start + amountStart + oweAmount.length,
+                            )
+                        }
+                    }
                 }
+                Text(
+                    text = summary,
+                    style = MoneyTheme.type.rowAmount.copy(
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 16.sp,
+                    ),
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-
-            Icon(
-                imageVector = MoneyIcons.ChevronLeft,
-                contentDescription = null,
-                tint = colors.inkMuted,
-                modifier = Modifier
-                    .size(IouBarChevronSize)
-                    .graphicsLayer { scaleX = -1f },
-            )
         }
+
+        Icon(
+            imageVector = MoneyIcons.ChevronLeft,
+            contentDescription = null,
+            tint = colors.inkMuted,
+            modifier = Modifier
+                .size(16.dp)
+                .graphicsLayer { scaleX = -1f },
+        )
     }
 }
 

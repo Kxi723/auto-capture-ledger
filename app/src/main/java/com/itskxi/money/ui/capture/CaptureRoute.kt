@@ -27,6 +27,8 @@ data class CaptureActions(
     val onOpenAccessSettings: () -> Unit = {},
     /** Account that payments of a source are recorded in. */
     val onChooseAccount: (source: PaymentSourceUi, accountId: String) -> Unit = { _, _ -> },
+    val onSetOwnName: (String) -> Unit = {},
+    val onChooseOwnBank: (accountId: String) -> Unit = {},
 )
 
 /** The Auto-add payments page wired to its [CaptureViewModel]. It takes the place of the Me tab's content. */
@@ -48,14 +50,13 @@ fun CaptureRoute(
         onPauseOrDispose { }
     }
     val actions = remember(viewModel, context, resources) {
+        val added: (Int) -> Unit = { showMessage(resources.getQuantityString(R.plurals.capture_msg_added, it, it)) }
         CaptureActions(
             onBack = { close() },
             onOpenAccessSettings = { openAccessSettings(context) },
-            onChooseAccount = { source, accountId ->
-                viewModel.chooseAccount(source, accountId) { added ->
-                    showMessage(resources.getQuantityString(R.plurals.capture_msg_added, added, added))
-                }
-            },
+            onChooseAccount = { source, accountId -> viewModel.chooseAccount(source, accountId, added) },
+            onSetOwnName = { viewModel.setOwnName(it, added) },
+            onChooseOwnBank = { viewModel.chooseOwnBank(it, added) },
         )
     }
     BackHandler(onBack = actions.onBack)

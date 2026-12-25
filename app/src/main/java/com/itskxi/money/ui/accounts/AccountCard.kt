@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,21 +42,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
-import com.itskxi.money.domain.AccountType
-import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.CardSkin
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 
-// Owner's decisions (2026-12-21): every card uses the Bank gradient (deep blue to light blue)
-// unless the owner uploads a photo; the card no longer flips. The front carries the name mark,
-// a settings gear and the balance. Tapping the card opens that account's ledger.
 /** The single preset card face; an uploaded photo replaces it. */
 val DefaultCardSkin = CardSkin.Bank
 
-private val CardShadow = 10.dp
 private val CardHorizontalPadding = 20.dp
 private val CardVerticalPadding = 18.dp
 private val GearTouchSize = 40.dp
@@ -66,46 +59,7 @@ private val DashSegmentLength = 8.dp
 private val DashGapLength = 6.dp
 
 /**
- * One account on the Accounts list: card face with the name, the balance and a settings gear.
- *
- * @param card account data to display.
- * @param hideAmounts true to show the balance as "****".
- * @param onClick opens this account's ledger.
- * @param onSettings opens the account settings sheet.
- */
-@Composable
-fun AccountCard(
-    card: AccountCardUi,
-    hideAmounts: Boolean,
-    onClick: () -> Unit,
-    onSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MoneyTheme.colors
-    val shape = RoundedCornerShape(MoneyRadius.Hero)
-    AccountCardFace(
-        name = card.name,
-        coverImagePath = card.coverImagePath,
-        balanceText = formatMoney(card.balanceSen, card.currency, hide = hideAmounts),
-        onSettings = onSettings,
-        modifier = modifier
-            .shadow(
-                elevation = CardShadow,
-                shape = shape,
-                ambientColor = colors.shade.copy(alpha = 0.22f),
-                spotColor = colors.shade.copy(alpha = 0.22f),
-            )
-            .clip(shape)
-            .clickable(
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.accounts_open_ledger_action),
-                onClick = onClick,
-            ),
-    )
-}
-
-/**
- * Card face shared by the list and the settings sheet preview.
+ * Card face of the settings sheet preview and of the ledger rows.
  *
  * @param name account name, shown upper case in the top-left mark. A photo shows whose card it is by itself, so
  *   there the name is only read out by screen readers.
@@ -235,7 +189,7 @@ fun AccountCardFace(
 }
 
 /**
- * Dashed "Add account" card at the end of the list (alone when there are no accounts yet).
+ * Dashed "Add account" card, shown when there are no accounts yet.
  *
  * @param onClick opens the new-account sheet.
  */
@@ -284,26 +238,6 @@ fun AddAccountCard(
             }
             Spacer(Modifier.height(12.dp))
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary, maxLines = 1)
-        }
-    }
-}
-
-@Preview(widthDp = 360, showBackground = true)
-@Composable
-private fun AccountCardPreview() {
-    MoneyTheme {
-        Box(Modifier.background(MoneyTheme.colors.bgCanvas).padding(16.dp)) {
-            AccountCard(
-                card = AccountCardUi(
-                    id = "preview", name = "Savings", type = AccountType.BANK, skin = CardSkin.Bank,
-                    coverImagePath = null, last4 = null, currency = "MYR", includeInTotal = true,
-                    balanceSen = 481_255L, monthInSen = 0L, monthOutSen = 0L,
-                ),
-                hideAmounts = false,
-                onClick = {},
-                onSettings = {},
-                modifier = Modifier.fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO),
-            )
         }
     }
 }

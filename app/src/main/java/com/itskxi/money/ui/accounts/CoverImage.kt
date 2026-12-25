@@ -10,8 +10,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Recently shown card photos, so swiping the wheel back and forth does not decode them again. */
-private val coverCache = LruCache<String, ImageBitmap>(8)
+/** Recently shown card photos, so coming back to the page does not decode them again. */
+private val coverCache = LruCache<String, ImageBitmap>(16)
 
 /**
  * The account's card photo, decoded off the main thread.

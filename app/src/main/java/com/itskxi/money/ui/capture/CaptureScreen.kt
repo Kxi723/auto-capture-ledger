@@ -17,10 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +39,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -60,6 +64,8 @@ private val PrimaryButtonHeight = 46.dp
 @Composable
 fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
+    var editName by rememberSaveable { mutableStateOf(false) }
+    var chooseBank by rememberSaveable { mutableStateOf(false) }
     var chooseAccountFor by rememberSaveable { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxSize().background(colors.bgCanvas)) {
         SettingsHeader(stringResource(R.string.capture_title), actions.onBack)
@@ -71,6 +77,7 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
                 CaptureStatusCard(state.allowed, actions.onOpenAccessSettings)
                 if (state.accounts.isNotEmpty()) {
                     PaymentAccounts(state.accounts, state.sources, onChoose = { chooseAccountFor = it })
+                    OwnTransfers(state, onEditName = { editName = true }, onChooseBank = { chooseBank = true })
                     Text(
                         stringResource(R.string.capture_accounts_hint),
                         fontSize = 12.5.sp,
@@ -83,6 +90,18 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
         }
     }
 
+    if (editName) {
+        OwnNameDialog(state.ownName, onSave = { editName = false; actions.onSetOwnName(it) }, onDismiss = { editName = false })
+    }
+    if (chooseBank) {
+        AccountPickerSheet(
+            title = stringResource(R.string.capture_own_bank),
+            accounts = state.accounts,
+            selectedAccountId = state.ownBankId,
+            onSelect = actions.onChooseOwnBank,
+            onDismiss = { chooseBank = false },
+        )
+    }
     state.sources.firstOrNull { it.key == chooseAccountFor }?.let { source ->
         AccountPickerSheet(
             title = source.label,
@@ -92,6 +111,72 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
             onDismiss = { chooseAccountFor = null },
         )
     }
+}
+
+/** Whose name on a transfer means the owner's own money, and which account it comes from. */
+@Composable
+private fun OwnTransfers(state: CaptureUiState, onEditName: () -> Unit, onChooseBank: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsGroup(stringResource(R.string.capture_own_title)) {
+            ValueRow(stringResource(R.string.capture_own_name), state.ownName.ifEmpty { null }, stringResource(R.string.capture_own_name_set), onEditName)
+            if (state.ownName.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MoneyTheme.colors.borderHairline)
+                val bank = state.accounts.firstOrNull { it.id == state.ownBankId }?.name
+                ValueRow(stringResource(R.string.capture_own_bank), bank, stringResource(R.string.capture_account_choose), onChooseBank)
+            }
+        }
+        Text(
+            stringResource(R.string.capture_own_hint),
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
+            color = MoneyTheme.colors.inkMuted,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun ValueRow(label: String, value: String?, empty: String, onClick: () -> Unit) {
+    val colors = MoneyTheme.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).defaultMinSize(minHeight = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.inkPrimary)
+        Text(
+            value ?: empty,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (value == null) colors.accentInk else colors.inkSecondary,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun OwnNameDialog(name: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    val colors = MoneyTheme.colors
+    var text by rememberSaveable { mutableStateOf(name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.bgSurface,
+        title = { Text(stringResource(R.string.capture_own_name), color = colors.inkPrimary) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(80) },
+                singleLine = true,
+                supportingText = { Text(stringResource(R.string.capture_own_name_hint)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+            )
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.accounts_dialog_cancel), color = colors.inkSecondary) } },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.ai_key_save), color = colors.accentInk, fontWeight = FontWeight.Bold) } },
+    )
 }
 
 /** Which account the payments of each source are recorded in; tap one to change it. */

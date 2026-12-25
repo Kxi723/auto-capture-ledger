@@ -30,4 +30,10 @@
         <item quantity="one">%1$d payment added. Confirm it in the ledger.</item>
         <item quantity="other">%1$d payments added. Confirm them in the ledger.</item>
     </plurals>
+    <string name="capture_own_title">My own transfers</string>
+    <string name="capture_own_name">My name</string>
+    <string name="capture_own_name_set">Add</string>
+    <string name="capture_own_name_hint">As your bank writes it. It stays on this phone.</string>
+    <string name="capture_own_bank">From account</string>
+    <string name="capture_own_hint">Money you send to your eWallet is added as a transfer, not as income.</string>
 </resources>

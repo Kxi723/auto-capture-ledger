@@ -33,6 +33,8 @@ class CaptureScreenshotTest {
     private val sample = CaptureUiState(
         loading = false,
         allowed = true,
+        ownName = "ALEX SAMPLE TAN",
+        ownBankId = "acc-1",
         accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
         sources = listOf(
             PaymentSourceUi("tng_account", "TnG eWallet", "acc-2"),

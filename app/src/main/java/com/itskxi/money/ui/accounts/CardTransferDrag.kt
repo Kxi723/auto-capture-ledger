@@ -1,16 +1,15 @@
 package com.itskxi.money.ui.accounts
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -23,24 +22,26 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 
+/** Where a card can be seen on the page, in pixels from the top of the first card. */
+internal data class CardSlot(val id: String, val top: Float, val bottom: Float)
+
 /**
  * Dragging one account card onto another to transfer between them. Hold a card to lift it; [finger] is
- * inside the list's viewport, and [targetId] is the card under it.
+ * inside the page's viewport, and [targetId] is the card under it.
  */
-internal class CardTransferDrag(val list: LazyListState) {
+internal class CardTransferDrag(val scroll: ScrollState) {
     /** Card being dragged, or null. */
     var fromId by mutableStateOf<String?>(null)
         private set
@@ -48,21 +49,23 @@ internal class CardTransferDrag(val list: LazyListState) {
     var finger by mutableStateOf(Offset.Zero)
         private set
 
-    /** Set by the list: cards in order. Anything else in the list is no target. */
-    var cardIds: List<String> = emptyList()
+    /** Set by the layout that shows the cards. */
+    var slots by mutableStateOf(emptyList<CardSlot>())
+
+    /** Where the first card starts on the page: below the total. */
+    var cardsTop by mutableFloatStateOf(0f)
 
     val targetId: String?
         get() {
             val from = fromId ?: return null
-            val y = finger.y + list.layoutInfo.viewportStartOffset
-            val item = list.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }
-            return (item?.key as? String)?.takeIf { it != from && it in cardIds }
+            val y = finger.y + scroll.value - cardsTop
+            return slots.firstOrNull { y >= it.top && y < it.bottom }?.id?.takeIf { it != from }
         }
 
     /** @param within where the finger is inside the card. */
     fun start(cardId: String, within: Offset) {
-        val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == cardId } ?: return
-        finger = Offset(within.x, within.y + item.offset - list.layoutInfo.viewportStartOffset)
+        val slot = slots.firstOrNull { it.id == cardId } ?: return
+        finger = Offset(within.x, within.y + slot.top + cardsTop - scroll.value)
         fromId = cardId
     }
 
@@ -82,26 +85,26 @@ internal class CardTransferDrag(val list: LazyListState) {
     }
 }
 
-/** Keeps the list moving while a card is held near its top or bottom edge. */
+/** Keeps the page moving while a card is held near its top or bottom edge. */
 @Composable
-internal fun ScrollWhileDragging(drag: CardTransferDrag, topInsetPx: Float, bottomInsetPx: Float) {
+internal fun ScrollWhileDragging(drag: CardTransferDrag) {
     val step = with(LocalDensity.current) { 7.dp.toPx() }
     val edge = with(LocalDensity.current) { 64.dp.toPx() }
-    val direction by remember(drag, topInsetPx, bottomInsetPx) {
+    val direction by remember(drag) {
         derivedStateOf {
             when {
                 drag.fromId == null -> 0
-                drag.finger.y < topInsetPx + edge -> -1
-                drag.finger.y > drag.list.layoutInfo.viewportSize.height - bottomInsetPx - edge -> 1
+                drag.finger.y < edge -> -1
+                drag.finger.y > drag.scroll.viewportSize - edge -> 1
                 else -> 0
             }
         }
     }
     LaunchedEffect(direction) {
-        // Runs only near an edge, and stops at the end of the list.
-        while (if (direction > 0) drag.list.canScrollForward else direction < 0 && drag.list.canScrollBackward) {
+        // Runs only near an edge, and stops at the end of the page.
+        while (if (direction > 0) drag.scroll.canScrollForward else direction < 0 && drag.scroll.canScrollBackward) {
             withFrameNanos { }
-            drag.list.scrollBy(direction * step)
+            drag.scroll.scrollBy(direction * step)
         }
     }
 }
@@ -114,21 +117,9 @@ internal fun Modifier.cardTransferSource(
     onTransfer: (fromId: String, toId: String) -> Unit,
 ): Modifier = composed {
     val haptics = LocalHapticFeedback.current
-    // Without this the list would drop the card, and the gesture with it, once it scrolls out of view.
-    val pinnable = LocalPinnableContainer.current
     val transfer by rememberUpdatedState(onTransfer)
     if (!enabled) return@composed Modifier
-    val dragging = drag.fromId == cardId
-    LaunchedEffect(dragging) {
-        if (!dragging) return@LaunchedEffect
-        val pin = pinnable?.pin()
-        try {
-            kotlinx.coroutines.awaitCancellation()
-        } finally {
-            pin?.release()
-        }
-    }
-    remember(cardId) { Modifier }.pointerInput(cardId) {
+    Modifier.pointerInput(cardId) {
         detectDragGesturesAfterLongPress(
             onDragStart = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -147,29 +138,32 @@ internal fun Modifier.cardTransferSource(
     }
 }
 
+/**
+ * While a card is dragged, its place fades, and the card it would land on gets a ring.
+ *
+ * @param visible how much of the card can be seen from its top.
+ */
 @Composable
-internal fun rememberCardTransferDrag(cards: List<AccountCardUi>): CardTransferDrag {
-    val list = rememberLazyListState()
-    return remember(list) { CardTransferDrag(list) }.also { drag -> drag.cardIds = cards.map { it.id } }
-}
-
-/** While a card is dragged, its place in the list fades, and the card it would land on gets a ring. */
-@Composable
-internal fun Modifier.cardTransferLook(drag: CardTransferDrag, cardId: String): Modifier {
+internal fun Modifier.cardTransferLook(
+    drag: CardTransferDrag,
+    cardId: String,
+    visible: Dp,
+    corner: Dp,
+    ring: Color = MoneyTheme.colors.onAccent,
+): Modifier {
     val target by remember(drag) { derivedStateOf { drag.targetId } }
-    val ring = MoneyTheme.colors.onAccent
     return when (cardId) {
         drag.fromId -> alpha(0.35f)
         target -> drawWithContent {
             drawContent()
             // Over the card, a little inside its edge, so it shows on every photo.
-            val inset = 5.dp.toPx()
+            val inset = 4.dp.toPx()
             drawRoundRect(
                 color = ring,
                 topLeft = Offset(inset, inset),
-                size = Size(size.width - inset * 2, size.height - inset * 2),
-                cornerRadius = CornerRadius(MoneyRadius.Hero.toPx() - inset),
-                style = Stroke(3.dp.toPx()),
+                size = Size(size.width - inset * 2, minOf(size.height, visible.toPx()) - inset * 2),
+                cornerRadius = CornerRadius(corner.toPx() - inset),
+                style = Stroke(2.5.dp.toPx()),
             )
         }
         else -> this
@@ -178,23 +172,24 @@ internal fun Modifier.cardTransferLook(drag: CardTransferDrag, cardId: String): 
 
 /** The small copy of the card that follows the finger. */
 @Composable
-internal fun DraggedCard(drag: CardTransferDrag, cards: List<AccountCardUi>, hideAmounts: Boolean, topInset: Dp, bottomInset: Dp) {
-    val density = LocalDensity.current
-    ScrollWhileDragging(drag, with(density) { topInset.toPx() }, with(density) { bottomInset.toPx() })
+internal fun DraggedCard(drag: CardTransferDrag, cards: List<AccountCardUi>, hideAmounts: Boolean, cardWidth: Dp) {
+    ScrollWhileDragging(drag)
     val card = cards.firstOrNull { it.id == drag.fromId } ?: return
-    AccountCard(
+    DeckCard(
         card = card,
         hideAmounts = hideAmounts,
+        stripHeight = 54.dp,
+        whole = false,
         onClick = {},
         onSettings = {},
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .width(cardWidth)
             .aspectRatio(MoneySize.CARD_ASPECT_RATIO)
             .graphicsLayer {
                 // Above the finger, so the card it would land on stays visible.
                 scaleX = DRAGGED_SCALE
                 scaleY = DRAGGED_SCALE
+                rotationZ = -4f
                 translationX = drag.finger.x - size.width / 2
                 translationY = drag.finger.y - size.height * (0.5f + DRAGGED_SCALE * 0.6f)
                 alpha = 0.95f

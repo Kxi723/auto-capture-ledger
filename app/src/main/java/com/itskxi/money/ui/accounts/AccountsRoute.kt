@@ -9,9 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.itskxi.money.MoneyApplication
 import com.itskxi.money.R
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.ui.formatMoney
@@ -75,7 +77,9 @@ fun AccountsRoute(
             onTransfer = { from, to -> transfer(from, to) },
         )
     }
-    AccountsScreen(state = state, actions = actions, modifier = modifier)
+    val container = (LocalContext.current.applicationContext as MoneyApplication).container
+    val layout by container.trial.accountsLayout.collectAsStateWithLifecycle()
+    AccountsScreen(state = state, actions = actions, modifier = modifier, layout = AccountsLayout.entries[layout])
 }
 
 private fun AccountsMessage.text(resources: Resources, hideAmounts: Boolean): String = when (this) {
