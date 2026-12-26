@@ -216,7 +216,7 @@
     <string name="backup_msg_restored">Backup restored</string>
     <string name="backup_msg_exported">Backup file saved</string>
     <string name="backup_msg_no_backups">No backups in Google Drive yet</string>
-    <string name="backup_msg_not_a_backup">That file is not a Money backup</string>
+    <string name="backup_msg_not_a_backup">That file is not a Kept backup</string>
     <string name="backup_msg_failed">Backup failed</string>
 
     <string name="page_back_cd">Back</string>

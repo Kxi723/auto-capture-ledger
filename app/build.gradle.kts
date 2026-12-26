@@ -30,12 +30,12 @@ android {
             // The owner uses this build every day, and a debuggable one draws far more slowly. Turn it on only to debug.
             isDebuggable = false
             versionNameSuffix = "-dev"
-            resValue("string", "app_name", "Money Dev")
+            resValue("string", "app_name", "Kept Dev")
         }
         release {
             isMinifyEnabled = false
-            // Placeholder name until the owner picks one.
-            resValue("string", "app_name", "Money")
+            // Chosen by the owner on 2026-12-26. The package name stays, or the phone would take it for another app.
+            resValue("string", "app_name", "Kept")
             // Built unsigned; tools/build-release.ps1 signs it, so Gradle never sees the key or password.
         }
     }

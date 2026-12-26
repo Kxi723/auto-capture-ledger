@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="k2-bg" x1="16" y1="8" x2="92" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F6F9"/>
+      <stop offset="58%" stop-color="#E3EBF5"/>
+      <stop offset="100%" stop-color="#C7D6EA"/>
+    </linearGradient>
+    <radialGradient id="k2-bg-light" cx="44" cy="36" r="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="k2-ground" cx="54" cy="81" r="24" gradientTransform="translate(0 65) scale(1 0.2)" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3C5A89" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#3C5A89" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="k2-lower" x1="-18" y1="-8" x2="18" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3C5A89"/>
+      <stop offset="50%" stop-color="#4E6FA3"/>
+      <stop offset="100%" stop-color="#3C5A89"/>
+    </linearGradient>
+    <linearGradient id="k2-upper" x1="-18" y1="-8" x2="18" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4E6FA3"/>
+      <stop offset="45%" stop-color="#6A8BBF"/>
+      <stop offset="100%" stop-color="#7C9BCE"/>
+    </linearGradient>
+    <linearGradient id="k2-spine" x1="32" y1="29" x2="47" y2="79" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3C5A89"/>
+      <stop offset="55%" stop-color="#27436E"/>
+      <stop offset="100%" stop-color="#1B365D"/>
+    </linearGradient>
+    <linearGradient id="k2-spine-edge" x1="31.5" y1="29" x2="35" y2="29" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C7D6EA" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#C7D6EA" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="k2-fold-shadow" x1="-18" y1="0" x2="-4" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B365D" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#1B365D" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="k2-spine-shadow" x1="46.5" y1="54" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B365D" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#1B365D" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="k2-pin" cx="38.1" cy="35.6" r="3.4" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5DF9F"/>
+      <stop offset="55%" stop-color="#E3BE6A"/>
+      <stop offset="100%" stop-color="#BA8E3A"/>
+    </radialGradient>
+    <clipPath id="k2-clip-lower">
+      <rect x="-17.5" y="-7.5" width="35" height="15" rx="5"/>
+    </clipPath>
+    <clipPath id="k2-clip-upper">
+      <rect x="-19.5" y="-7.5" width="39" height="15" rx="5"/>
+    </clipPath>
+    <clipPath id="k2-clip-spine">
+      <rect x="31.5" y="29" width="15" height="50" rx="5"/>
+    </clipPath>
+  </defs>
+
+  <rect x="0" y="0" width="108" height="108" fill="url(#k2-bg)"/>
+  <circle cx="44" cy="36" r="52" fill="url(#k2-bg-light)"/>
+
+  <ellipse cx="54" cy="81" rx="24" ry="4.5" fill="url(#k2-ground)"/>
+
+  <g transform="translate(61 63.5) rotate(45)">
+    <rect x="-17.5" y="-7.5" width="35" height="15" rx="5" fill="url(#k2-lower)"/>
+    <g clip-path="url(#k2-clip-lower)">
+      <rect x="-18" y="-8" width="15" height="16" fill="url(#k2-fold-shadow)"/>
+    </g>
+  </g>
+
+  <g transform="translate(58.5 46) rotate(-45)">
+    <rect x="-19.5" y="-7.5" width="39" height="15" rx="5" fill="url(#k2-upper)"/>
+    <g clip-path="url(#k2-clip-upper)">
+      <rect x="-19.5" y="-7.5" width="39" height="2.4" fill="#E3EBF5" fill-opacity="0.36"/>
+    </g>
+  </g>
+
+  <g clip-path="url(#k2-clip-upper)" transform="translate(58.5 46) rotate(-45)">
+    <g transform="rotate(45) translate(-58.5 -46)">
+      <rect x="46.5" y="40" width="7.5" height="26" fill="url(#k2-spine-shadow)"/>
+    </g>
+  </g>
+
+  <rect x="31.5" y="29" width="15" height="50" rx="5" fill="url(#k2-spine)"/>
+  <g clip-path="url(#k2-clip-spine)">
+    <rect x="31.5" y="29" width="3.5" height="50" fill="url(#k2-spine-edge)"/>
+  </g>
+
+  <circle cx="39" cy="36.8" r="2.7" fill="#132744" fill-opacity="0.5"/>
+  <circle cx="39" cy="36.3" r="2.5" fill="url(#k2-pin)"/>
+</svg>

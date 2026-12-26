@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="v2-bg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F6F9" />
+      <stop offset="55%" stop-color="#E3EBF5" />
+      <stop offset="100%" stop-color="#C7D6EA" />
+    </linearGradient>
+    <linearGradient id="v2-card-shadow" x1="0" y1="79" x2="0" y2="93" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B365D" stop-opacity="0.28" />
+      <stop offset="38%" stop-color="#1B365D" stop-opacity="0.11" />
+      <stop offset="100%" stop-color="#1B365D" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="v2-card-upper" x1="18" y1="31" x2="90" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6A8BBF" />
+      <stop offset="52%" stop-color="#4E6FA3" />
+      <stop offset="100%" stop-color="#426294" />
+    </linearGradient>
+    <linearGradient id="v2-card-lower" x1="18" y1="55" x2="90" y2="79" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4E6FA3" />
+      <stop offset="55%" stop-color="#3C5A89" />
+      <stop offset="100%" stop-color="#304A73" />
+    </linearGradient>
+    <linearGradient id="v2-card-sheen" x1="16" y1="31" x2="72" y2="79" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E3EBF5" stop-opacity="0.2" />
+      <stop offset="55%" stop-color="#C7D6EA" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#C7D6EA" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="v2-top-bevel" x1="16" y1="31" x2="92" y2="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E3EBF5" stop-opacity="0.65" />
+      <stop offset="55%" stop-color="#C7D6EA" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#C7D6EA" stop-opacity="0.15" />
+    </linearGradient>
+    <linearGradient id="v2-slot-cavity" x1="0" y1="52" x2="0" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#112442" />
+      <stop offset="65%" stop-color="#1B365D" />
+      <stop offset="100%" stop-color="#162D4F" />
+    </linearGradient>
+    <linearGradient id="v2-slot-lip" x1="18" y1="57.5" x2="90" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6A8BBF" stop-opacity="0.35" />
+      <stop offset="50%" stop-color="#C7D6EA" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#6A8BBF" stop-opacity="0.25" />
+    </linearGradient>
+    <radialGradient id="v2-coin-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1B365D" stop-opacity="0.44" />
+      <stop offset="58%" stop-color="#1B365D" stop-opacity="0.24" />
+      <stop offset="82%" stop-color="#1B365D" stop-opacity="0.07" />
+      <stop offset="100%" stop-color="#1B365D" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="v2-coin-rim" x1="40" y1="39" x2="68" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6E2A6" />
+      <stop offset="46%" stop-color="#E3BE6A" />
+      <stop offset="100%" stop-color="#BC903B" />
+    </linearGradient>
+    <linearGradient id="v2-coin-inner" x1="42" y1="41" x2="66" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C49940" />
+      <stop offset="48%" stop-color="#E3BE6A" />
+      <stop offset="100%" stop-color="#F2D995" />
+    </linearGradient>
+    <linearGradient id="v2-coin-glint" x1="38" y1="37" x2="62" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF7DE" stop-opacity="0.36" />
+      <stop offset="55%" stop-color="#FFF7DE" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#FFF7DE" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="v2-coin-slot-shade" x1="0" y1="49.5" x2="0" y2="55.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B365D" stop-opacity="0" />
+      <stop offset="100%" stop-color="#1B365D" stop-opacity="0.36" />
+    </linearGradient>
+    <linearGradient id="v2-bar-fill" x1="0" y1="64" x2="0" y2="73" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C7D6EA" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#6A8BBF" stop-opacity="0.36" />
+    </linearGradient>
+    <clipPath id="v2-slot-above">
+      <rect x="-24" y="0" width="156" height="55.5" />
+    </clipPath>
+    <clipPath id="v2-coin-exposed">
+      <path d="M 37.62 55.5 A 16.5 16.5 0 1 1 70.38 55.5 Z" />
+    </clipPath>
+  </defs>
+  <rect x="0" y="0" width="108" height="108" fill="url(#v2-bg)" />
+  <g transform="rotate(-20 54 54)">
+    <rect x="-24" y="79" width="156" height="14" fill="url(#v2-card-shadow)" />
+    <rect x="-24" y="31" width="156" height="24" fill="url(#v2-card-upper)" />
+    <rect x="-24" y="55" width="156" height="24" fill="url(#v2-card-lower)" />
+    <path d="M -24 31 L 68 31 L 46 79 L -24 79 Z" fill="url(#v2-card-sheen)" />
+    <rect x="-24" y="31" width="156" height="2" fill="url(#v2-top-bevel)" />
+    <rect x="-24" y="76.8" width="156" height="2.2" fill="#1B365D" opacity="0.52" />
+    <rect x="-24" y="52" width="156" height="5.5" fill="url(#v2-slot-cavity)" />
+    <circle cx="55.6" cy="56.2" r="20.5" fill="url(#v2-coin-shadow)" clip-path="url(#v2-slot-above)" />
+    <circle cx="54.7" cy="54.1" r="16.5" fill="#AD8230" clip-path="url(#v2-slot-above)" />
+    <circle cx="54" cy="53.5" r="16.5" fill="url(#v2-coin-rim)" clip-path="url(#v2-slot-above)" />
+    <circle cx="54.4" cy="53.9" r="12.9" fill="#F5E2A6" opacity="0.45" clip-path="url(#v2-slot-above)" />
+    <circle cx="54" cy="53.5" r="12.9" fill="url(#v2-coin-inner)" clip-path="url(#v2-slot-above)" />
+    <path d="M 36 36 L 56 36 L 44 56 L 36 56 Z" fill="url(#v2-coin-glint)" clip-path="url(#v2-coin-exposed)" />
+    <rect x="36" y="49.5" width="36" height="6" fill="url(#v2-coin-slot-shade)" clip-path="url(#v2-coin-exposed)" />
+    <rect x="37" y="55.5" width="34" height="2" fill="#0F213B" opacity="0.55" />
+    <rect x="-24" y="57.5" width="156" height="1.8" fill="url(#v2-slot-lip)" />
+    <rect x="30" y="65.3" width="15" height="3" rx="1.5" fill="#1B365D" opacity="0.24" />
+    <rect x="30" y="64.5" width="15" height="3" rx="1.5" fill="url(#v2-bar-fill)" />
+    <rect x="30" y="70.8" width="9.5" height="3" rx="1.5" fill="#1B365D" opacity="0.24" />
+    <rect x="30" y="70" width="9.5" height="3" rx="1.5" fill="url(#v2-bar-fill)" />
+  </g>
+</svg>

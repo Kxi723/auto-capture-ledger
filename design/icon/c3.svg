@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="k3-bg" x1="16" y1="8" x2="92" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6A8BBF"/>
+      <stop offset="52%" stop-color="#4E6FA3"/>
+      <stop offset="100%" stop-color="#3C5A89"/>
+    </linearGradient>
+    <radialGradient id="k3-bg-glow" cx="54" cy="40" r="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C7D6EA" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#3C5A89" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="k3-ground" cx="54" cy="80.5" r="22" gradientTransform="translate(0 64.5) scale(1 0.2)" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B365D" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#1B365D" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="k3-pouch" x1="36" y1="45" x2="72" y2="79" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F6F9"/>
+      <stop offset="60%" stop-color="#E3EBF5"/>
+      <stop offset="100%" stop-color="#C7D6EA"/>
+    </linearGradient>
+    <linearGradient id="k3-pouch-under-frame" x1="54" y1="43" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3C5A89" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#3C5A89" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="k3-pleat" x1="54" y1="46" x2="54" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6A8BBF" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#6A8BBF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="k3-frame" x1="40" y1="36" x2="68" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3C5A89"/>
+      <stop offset="50%" stop-color="#27436E"/>
+      <stop offset="100%" stop-color="#1B365D"/>
+    </linearGradient>
+    <linearGradient id="k3-frame-sheen" x1="34" y1="38" x2="74" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C7D6EA" stop-opacity="0.15"/>
+      <stop offset="50%" stop-color="#E3EBF5" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#C7D6EA" stop-opacity="0.12"/>
+    </linearGradient>
+    <radialGradient id="k3-gold-l" cx="48.2" cy="29.6" r="5.8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6E2A6"/>
+      <stop offset="52%" stop-color="#E3BE6A"/>
+      <stop offset="100%" stop-color="#B98E3A"/>
+    </radialGradient>
+    <radialGradient id="k3-gold-r" cx="56.8" cy="29.6" r="5.8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6E2A6"/>
+      <stop offset="52%" stop-color="#E3BE6A"/>
+      <stop offset="100%" stop-color="#B98E3A"/>
+    </radialGradient>
+    <linearGradient id="k3-stem" x1="54" y1="33" x2="54" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C99E48"/>
+      <stop offset="100%" stop-color="#9E762A"/>
+    </linearGradient>
+    <clipPath id="k3-clip-pouch">
+      <path d="M 33.5 47.5 C 39 44 46 43 54 43 C 62 43 69 44 74.5 47.5 C 77.5 52.5 81.5 59.5 81.5 66 C 81.5 74.5 73.5 78.5 54 78.5 C 34.5 78.5 26.5 74.5 26.5 66 C 26.5 59.5 30.5 52.5 33.5 47.5 Z"/>
+    </clipPath>
+    <clipPath id="k3-clip-frame">
+      <path d="M 31 49 C 31.5 40.5 40 37.5 54 37.5 C 68 37.5 76.5 40.5 77 49 C 77.2 51.2 75.5 52.5 73.5 52 C 69.5 47 63 44.5 54 44.5 C 45 44.5 38.5 47 34.5 52 C 32.5 52.5 30.8 51.2 31 49 Z"/>
+    </clipPath>
+  </defs>
+
+  <rect x="0" y="0" width="108" height="108" fill="url(#k3-bg)"/>
+  <circle cx="54" cy="40" r="46" fill="url(#k3-bg-glow)"/>
+
+  <ellipse cx="54" cy="80.5" rx="22" ry="4.2" fill="url(#k3-ground)"/>
+
+  <path d="M 49.4 33 L 52.2 33 L 53.2 39 L 50.4 39 Z" fill="url(#k3-stem)"/>
+  <path d="M 55.8 33 L 58.6 33 L 57.6 39 L 54.8 39 Z" fill="url(#k3-stem)"/>
+
+  <circle cx="49.7" cy="31.2" r="4.3" fill="url(#k3-gold-l)"/>
+  <circle cx="55.2" cy="31.6" r="3.4" fill="#1B365D" fill-opacity="0.22"/>
+  <circle cx="58.3" cy="31.2" r="4.3" fill="url(#k3-gold-r)"/>
+
+  <path d="M 33.5 47.5 C 39 44 46 43 54 43 C 62 43 69 44 74.5 47.5 C 77.5 52.5 81.5 59.5 81.5 66 C 81.5 74.5 73.5 78.5 54 78.5 C 34.5 78.5 26.5 74.5 26.5 66 C 26.5 59.5 30.5 52.5 33.5 47.5 Z" fill="url(#k3-pouch)"/>
+
+  <g clip-path="url(#k3-clip-pouch)">
+    <path d="M 48 45 L 54 45 L 50.5 76 L 41 76 Z" fill="url(#k3-pleat)"/>
+    <path d="M 60 45 L 54 45 L 57.5 76 L 67 76 Z" fill="url(#k3-pleat)"/>
+    <path d="M 28 43 L 80 43 L 80 55 C 70 49.5 62 47.5 54 47.5 C 46 47.5 38 49.5 28 55 Z" fill="url(#k3-pouch-under-frame)"/>
+    <path d="M 26 70 C 35 76 73 76 82 70 L 82 80 L 26 80 Z" fill="#4E6FA3" fill-opacity="0.16"/>
+  </g>
+
+  <path d="M 31 49 C 31.5 40.5 40 37.5 54 37.5 C 68 37.5 76.5 40.5 77 49 C 77.2 51.2 75.5 52.5 73.5 52 C 69.5 47 63 44.5 54 44.5 C 45 44.5 38.5 47 34.5 52 C 32.5 52.5 30.8 51.2 31 49 Z" fill="url(#k3-frame)"/>
+
+  <g clip-path="url(#k3-clip-frame)">
+    <path d="M 32 48.5 C 32.5 41.2 40.5 38.5 54 38.5 C 67.5 38.5 75.5 41.2 76 48.5" fill="none" stroke="url(#k3-frame-sheen)" stroke-width="2"/>
+  </g>
+</svg>
