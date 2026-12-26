@@ -18,13 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,12 +41,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
@@ -79,8 +76,6 @@ private val TransferFrontTop = 18.dp
 private val PendingSideGap = 4.dp
 private val PendingRunEdgeGap = 5.dp
 private val PendingBetweenHalfGap = 3.dp
-private val PendingBadgeCornerRadius = 5.dp
-private val PendingSourceIconSize = 11.dp
 
 private const val CARDS_ALPHA = 0.52f
 
@@ -348,6 +343,7 @@ private fun LedgerRowForeground(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
+    val pendingLabel = stringResource(R.string.ledger_pending_badge)
     val sideGap = if (isPending) PendingSideGap else 0.dp
     val haloShadow = Shadow(color = colors.bgSurface, offset = Offset.Zero, blurRadius = 8f)
 
@@ -375,6 +371,8 @@ private fun LedgerRowForeground(
             .fillMaxWidth()
             .height(MoneySize.LedgerRow)
             .clickable(role = Role.Button, onClick = onClick)
+            // The ring says it to the eye only.
+            .then(if (isPending) Modifier.semantics { stateDescription = pendingLabel } else Modifier)
             // A pending row lies a little further in; its words stay in line with the others.
             .padding(start = MoneySize.LedgerTextStart - sideGap, end = RowEndPadding - sideGap),
         verticalAlignment = Alignment.CenterVertically,
@@ -401,46 +399,12 @@ private fun LedgerRowForeground(
             )
         }
 
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = ledgerAmountText(row, hideAmounts),
-                style = MoneyTheme.type.rowAmount,
-                color = ledgerAmountColor(row.type),
-                maxLines = 1,
-            )
-            if (isPending) {
-                Spacer(Modifier.height(2.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = ledgerSourceIcon(row.source),
-                        contentDescription = null,
-                        tint = colors.inkSecondary,
-                        modifier = Modifier.size(PendingSourceIconSize),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(PendingBadgeCornerRadius))
-                            .background(colors.bgAccentSoft)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ledger_pending_badge),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 11.sp,
-                            color = colors.accentInk,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
+        Text(
+            text = ledgerAmountText(row, hideAmounts),
+            style = MoneyTheme.type.rowAmount,
+            color = ledgerAmountColor(row.type),
+            maxLines = 1,
+        )
     }
 }
 

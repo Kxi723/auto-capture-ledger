@@ -129,7 +129,8 @@ class LedgerViewModel(
 
     private val monthEntries: Flow<Pair<Controls, Loaded>> =
         controls.map { it.month }.distinctUntilChanged().flatMapLatest { month ->
-            transactions.observeMonths(month.minusMonths(NEARBY), month.plusMonths(NEARBY)).map { Loaded(month, it) }
+            // One more on each side: the calendar shows a few days of the months around its own.
+            transactions.observeMonths(month.minusMonths(NEARBY + 1), month.plusMonths(NEARBY + 1)).map { Loaded(month, it) }
         }.let { loaded -> combine(controls, loaded, ::Pair) }
             // After a jump far away the old months arrive once more; they have nothing to show for it.
             .filter { (c, loaded) -> c.month in loaded }
@@ -172,7 +173,10 @@ class LedgerViewModel(
             return LedgerPageUi(
                 month = month,
                 isCurrentMonth = month == YearMonth.from(today),
-                calendar = ledgerCalendar(month, rows, today, c.accountId, countPending),
+                calendar = ledgerCalendar(
+                    month, rows, today, c.accountId, countPending,
+                    around = rowsByMonth[month.minusMonths(1)].orEmpty() + rowsByMonth[month.plusMonths(1)].orEmpty(),
+                ),
                 summary = summarize(counted, c.accountId),
                 pendingCount = rows.count { it.isPending },
                 days = groupByDay(shown, counted, c.accountId),
@@ -205,9 +209,9 @@ class LedgerViewModel(
     /** Jumps back to the current month. */
     fun thisMonth() = controls.update { it.copy(month = YearMonth.now(clock), day = null) }
 
-    /** Shows only [day] of the current month; the same day again, or null, shows the whole month. */
+    /** Shows only [day], in its month; the same day again, or null, shows the whole month. */
     fun selectDay(day: LocalDate?) = controls.update {
-        it.copy(day = day.takeIf { picked -> picked != it.day && (picked == null || YearMonth.from(picked) == it.month) })
+        if (day == null || day == it.day) it.copy(day = null) else it.copy(month = YearMonth.from(day), day = day)
     }
 
     /** The calendar was opened; its hint has done its job. */

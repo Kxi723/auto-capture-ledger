@@ -58,7 +58,7 @@ private val FilterChipHeight = 28.dp
 
 /**
  * Fixed top chrome of the Ledger screen: month switcher, optional pills for the chosen day
- * and account, and the Spent/Income/Net strip.
+ * and account, and the Income/Spent/Net strip.
  *
  * @param month currently displayed year and month.
  * @param isCurrentMonth true when [month] is the current month; tapping the title jumps back otherwise.
@@ -262,9 +262,9 @@ private fun SummaryStrip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SummaryCell(
-            label = stringResource(R.string.ledger_summary_spent),
-            value = formatMoney(summary.spentSen, currency = currency, hide = hideAmounts),
-            valueColor = colors.expense,
+            label = stringResource(R.string.ledger_summary_income),
+            value = formatMoney(summary.incomeSen, currency = currency, hide = hideAmounts),
+            valueColor = colors.income,
             modifier = Modifier.weight(1f),
         )
         Box(
@@ -275,9 +275,9 @@ private fun SummaryStrip(
                 .background(colors.borderHairline),
         )
         SummaryCell(
-            label = stringResource(R.string.ledger_summary_income),
-            value = formatMoney(summary.incomeSen, currency = currency, hide = hideAmounts),
-            valueColor = colors.income,
+            label = stringResource(R.string.ledger_summary_spent),
+            value = formatMoney(summary.spentSen, currency = currency, hide = hideAmounts),
+            valueColor = colors.expense,
             modifier = Modifier.weight(1f),
         )
         Box(

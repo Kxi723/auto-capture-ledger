@@ -3,6 +3,9 @@ package com.itskxi.money.ui.ledger
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -195,6 +198,33 @@ class LedgerScreenshotTest {
     }
 
     @Test
+    fun ledgerCalendarDark() = capturePickedDay("ledger-calendar-dark", ThemePalette.Dark, day = null)
+
+    /** The calendar stays above the entries of the picked day. */
+    @Test
+    fun ledgerCalendarDay() = capturePickedDay("ledger-calendar-day", ThemePalette.Light, SampleToday)
+
+    @Test
+    fun ledgerCalendarEmptyDay() = capturePickedDay("ledger-calendar-day-empty", ThemePalette.Dark, SampleToday.plusDays(2))
+
+    private fun capturePickedDay(name: String, palette: ThemePalette, day: LocalDate?) {
+        var state by mutableStateOf(sampleCalendarLedgerState(hideAmounts = false))
+        compose.setContent {
+            MoneyTheme(palette) {
+                LedgerScreen(state, LedgerActions(onSelectDay = { state = sampleLedgerState(rows = sampleRows() + calendarExtraRows(), selectedDay = it) }))
+            }
+        }
+        compose.onNodeWithContentDescription("Open calendar").performClick()
+        compose.waitForIdle()
+        if (day != null) {
+            compose.onNodeWithContentDescription("${day.dayOfMonth} Dec", substring = true).performClick()
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Close calendar").assertExists()
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test
     fun ledgerCalendarHidden() {
         compose.setContent {
             MoneyTheme {
@@ -263,7 +293,7 @@ private fun sampleLedgerState(
         isCurrentMonth = true,
         accountFilter = accountFilter,
         selectedDay = selectedDay,
-        calendar = ledgerCalendar(SampleMonth, scoped, SampleToday, accountFilter?.id),
+        calendar = ledgerCalendar(SampleMonth, scoped, SampleToday, accountFilter?.id, around = aroundRows()),
         showCalendarHint = showCalendarHint,
         summary = summarize(scoped, accountFilter?.id),
         pendingCount = scoped.count { it.isPending },
@@ -279,6 +309,10 @@ private fun sampleCalendarLedgerState(hideAmounts: Boolean): LedgerUiState =
     )
 
 private fun singleDaysState() = sampleLedgerState(rows = sampleRows().take(2) + sampleRows().first { it.type == TransactionType.INCOME } + calendarExtraRows())
+
+/** Entries just before and after the month, for the days that fill its first and last week. */
+private fun aroundRows(): List<LedgerRowUi> = listOf(LocalDate.of(2026, 11, 29) to 1_890L, LocalDate.of(2026, 11, 30) to 10_250L, LocalDate.of(2027, 1, 1) to 760L)
+    .map { (date, sen) -> sampleRows().first { it.type == TransactionType.EXPENSE && !it.isPending }.copy(id = "around-$date", occurredAt = date.atTime(9, 0), amountSen = sen) }
 
 private fun calendarExtraRows(): List<LedgerRowUi> {
     fun expense(

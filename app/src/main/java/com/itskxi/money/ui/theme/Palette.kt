@@ -106,7 +106,7 @@ val DarkBlueColors = MoneyColors(
     borderHairline = Color(0xFF283345),
     borderStrong = Color(0xFF3D4B62),
     heat = listOf(
-        Color(0xFF1F2A3B), Color(0xFF283A55), Color(0xFF345077), Color(0xFF43679D), Color(0xFF5B82BF),
+        Color(0xFF232C3B), Color(0xFF2A384F), Color(0xFF334766), Color(0xFF3F5980), Color(0xFF4E6D9D),
     ),
     chart = listOf(
         Color(0xFF7C9DCF), Color(0xFF4F75AF), Color(0xFFB4C9EA), Color(0xFF3F5B87),

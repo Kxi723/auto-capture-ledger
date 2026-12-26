@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -61,13 +62,14 @@ private val PendingDotOuterSize = PendingDotSize + PendingDotRingWidth * 2
 private val PendingDotInset = 3.5.dp
 private val LegendSwatchSize = 11.dp
 private val LegendSwatchShape = RoundedCornerShape(3.dp)
-private val LegendPendingDotSize = 7.dp
 private val HandleHeight = 18.dp
 private val HandlePillClosedWidth = 30.dp
 private val HandlePillOpenWidth = 36.dp
 private val HandlePillHeight = 3.5.dp
 
 private const val AmountAlpha = 0.88f
+private const val OUTSIDE_TEXT_ALPHA = 0.55f
+private const val OUTSIDE_BACKGROUND_ALPHA = 0.55f
 
 private val WeekdayStringRes = intArrayOf(
     R.string.ledger_cal_sun,
@@ -87,12 +89,14 @@ private data class PreparedCalendarCell(
     val heat: Int,
     val hasPending: Boolean,
     val isToday: Boolean,
+    /** Belongs to the month before or after. */
+    val outside: Boolean,
     val contentDescription: String,
 )
 
 @Immutable
 private data class PreparedCalendar(
-    val weeks: List<List<PreparedCalendarCell?>>,
+    val weeks: List<List<PreparedCalendarCell>>,
     val hasAnyPending: Boolean,
 )
 
@@ -120,12 +124,7 @@ fun LedgerCalendar(
     val cardShape = remember { RoundedCornerShape(MoneyRadius.Tile) }
 
     val prepared = remember(calendar, hideAmounts, resources) {
-        val blanks = calendar.leadingBlanks.coerceIn(0, 6)
-        var anyPending = false
-        val cells = ArrayList<PreparedCalendarCell?>(blanks + calendar.days.size + 6)
-        repeat(blanks) { cells.add(null) }
-        for (day in calendar.days) {
-            if (day.hasPending) anyPending = true
+        fun prepare(day: LedgerCalendarDayUi, outside: Boolean): PreparedCalendarCell {
             val dateText = day.date.format(CellDateFormatter)
             val baseDescription = when {
                 hideAmounts -> dateText
@@ -141,21 +140,21 @@ fun LedgerCalendar(
             } else {
                 baseDescription
             }
-            cells.add(
-                PreparedCalendarCell(
-                    date = day.date,
-                    dayLabel = day.date.dayOfMonth.toString(),
-                    amountLabel = calendarAmountText(day.spentSen, hide = hideAmounts),
-                    heat = day.heat,
-                    hasPending = day.hasPending,
-                    isToday = day.isToday,
-                    contentDescription = fullDescription,
-                ),
+            return PreparedCalendarCell(
+                date = day.date,
+                dayLabel = day.date.dayOfMonth.toString(),
+                amountLabel = calendarAmountText(day.spentSen, hide = hideAmounts),
+                heat = day.heat,
+                hasPending = day.hasPending,
+                isToday = day.isToday,
+                outside = outside,
+                contentDescription = fullDescription,
             )
         }
-        val remainder = cells.size % 7
-        if (remainder != 0) repeat(7 - remainder) { cells.add(null) }
-        PreparedCalendar(weeks = cells.chunked(7), hasAnyPending = anyPending)
+        val cells = calendar.before.map { prepare(it, outside = true) } +
+            calendar.days.map { prepare(it, outside = false) } +
+            calendar.after.map { prepare(it, outside = true) }
+        PreparedCalendar(weeks = cells.chunked(7), hasAnyPending = cells.any { it.hasPending })
     }
 
     Box(
@@ -191,20 +190,12 @@ fun LedgerCalendar(
                         horizontalArrangement = Arrangement.spacedBy(CellGap),
                     ) {
                         week.forEach { cell ->
-                            if (cell == null) {
-                                Spacer(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(MoneySize.CalendarCell),
-                                )
-                            } else {
-                                CalendarDayCell(
-                                    cell = cell,
-                                    isSelected = cell.date == selectedDay,
-                                    onClick = { onSelectDay(cell.date) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+                            CalendarDayCell(
+                                cell = cell,
+                                isSelected = cell.date == selectedDay,
+                                onClick = { onSelectDay(cell.date) },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
@@ -246,12 +237,16 @@ private fun CalendarDayCell(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
-    val backgroundColor = if (cell.heat in 1..colors.heat.size) {
-        colors.heat[cell.heat - 1]
-    } else {
-        Color.Unspecified
+    val backgroundColor = when {
+        cell.heat in 1..colors.heat.size -> colors.heat[cell.heat - 1]
+        cell.outside && cell.amountLabel.isNotEmpty() -> colors.bgSubtle.copy(alpha = OUTSIDE_BACKGROUND_ALPHA)
+        else -> Color.Unspecified
     }
-    val textColor = if (cell.heat >= 4) colors.onAccent else colors.inkPrimary
+    val textColor = when {
+        cell.outside -> colors.inkMuted.copy(alpha = OUTSIDE_TEXT_ALPHA)
+        cell.heat >= 4 -> colors.onAccent
+        else -> colors.inkPrimary
+    }
     val borderColor = when {
         isSelected -> colors.inkPrimary
         cell.isToday -> colors.accent
@@ -297,7 +292,7 @@ private fun CalendarDayCell(
             Text(
                 text = cell.amountLabel,
                 style = MoneyTheme.type.calendarAmount,
-                color = textColor.copy(alpha = AmountAlpha),
+                color = textColor.copy(alpha = textColor.alpha * AmountAlpha),
                 minLines = 1,
                 maxLines = 1,
                 softWrap = false,
@@ -307,6 +302,7 @@ private fun CalendarDayCell(
         if (cell.hasPending) {
             PendingDot(
                 modifier = Modifier
+                    .alpha(if (cell.outside) OUTSIDE_TEXT_ALPHA else 1f)
                     .align(Alignment.TopEnd)
                     .padding(top = PendingDotInset, end = PendingDotInset),
             )
@@ -314,9 +310,10 @@ private fun CalendarDayCell(
     }
 }
 
+/** Outlined against the colours around it: dark on the light look, white on the dark one. */
 @Composable
 private fun PendingDot(modifier: Modifier = Modifier) {
-    val ringColor = MoneyTheme.colors.bgSurface
+    val ringColor = if (MoneyTheme.colors.isDark) MoneyTheme.colors.onAccent else MoneyTheme.colors.inkPrimary
     Box(modifier.size(PendingDotOuterSize).background(ringColor, CircleShape), contentAlignment = Alignment.Center) {
         Box(Modifier.size(PendingDotSize).pendingDot())
     }
@@ -367,11 +364,7 @@ private fun CalendarLegend(showPending: Boolean) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(LegendPendingDotSize)
-                        .pendingDot(),
-                )
+                PendingDot()
                 Text(
                     text = stringResource(R.string.ledger_cal_legend_pending),
                     style = labelStyle,
@@ -467,7 +460,8 @@ private fun LedgerCalendarPreview() {
         20 to (5_770L to 3),
     )
     val calendar = LedgerCalendarUi(
-        leadingBlanks = month.atDay(1).dayOfWeek.value % 7,
+        before = listOf(29, 30).map { LedgerCalendarDayUi(LocalDate.of(2026, 11, it), spentSen = 1_800) },
+        after = listOf(1, 2).map { LedgerCalendarDayUi(LocalDate.of(2027, 1, it)) },
         days = (1..month.lengthOfMonth()).map { day ->
             val date = month.atDay(day)
             val entry = spentByDay[day]

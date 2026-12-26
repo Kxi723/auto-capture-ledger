@@ -53,6 +53,8 @@ private val FlickSpeed = 500.dp
  *   it by accident.
  * - Pushing up closes the calendar first, then the same drag goes on scrolling the list.
  *
+ * While [locked], the calendar stays where it is and only a drag on the header itself closes it.
+ *
  * The gestures are read by [calendarGestures] on the parent of header and list, which never moves. The
  * list itself slides down with the calendar, so drags measured there would lag behind the finger.
  */
@@ -70,6 +72,9 @@ class LedgerCalendarState internal constructor(
     /** Where the calendar rests, or is heading once the finger lets go. */
     var isOpen by mutableStateOf(false)
         private set
+
+    /** True while the list shows the one day picked in the calendar: scrolling it leaves the calendar open. */
+    internal var locked = false
 
     private var fullHeightPx = 0
     private var settling: Job? = null
@@ -122,7 +127,7 @@ class LedgerCalendarState internal constructor(
     /** Whether a drag that started at [startY] and now goes [down] (or up) is for the calendar. */
     internal fun wants(startY: Float, down: Boolean): Boolean = when {
         fullHeightPx == 0 -> false
-        !down -> progress > 0f
+        !down -> progress > 0f && (!locked || startY < headerHeightPx)
         progress == 1f -> false
         else -> progress > 0f || startY < headerHeightPx || !list().canScrollBackward
     }

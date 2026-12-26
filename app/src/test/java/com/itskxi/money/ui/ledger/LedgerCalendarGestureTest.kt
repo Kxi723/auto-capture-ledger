@@ -110,6 +110,17 @@ class LedgerCalendarGestureTest {
     }
 
     @Test
+    fun staysOpenAboveThePickedDayUntilTheHeaderIsPushed() {
+        compose.runOnIdle { state.open(); state.locked = true }
+        compose.waitForIdle()
+        touch { drag(700f, -200f) }
+        assertEquals(1f, state.progress, 0f)
+        assertTrue(scrolledPx() > 150)
+        touch { drag(300f, -200f) }
+        assertFalse(state.isOpen)
+    }
+
+    @Test
     fun oneLongPushClosesAndGoesOnScrolling() {
         compose.runOnIdle { state.open() }
         compose.waitForIdle()

@@ -158,8 +158,10 @@ class LedgerViewModelTest {
         awaitState { it.selectedDay == payday }
         viewModel.previousMonth()
         assertNull(awaitState { it.month == YearMonth.of(2026, 11) }.selectedDay)
+        // A day of another month, which fills a week of the calendar, brings its month along.
         viewModel.selectDay(payday)
-        assertNull(viewModel.state.value.selectedDay)
+        val back = awaitState { it.selectedDay == payday }
+        assertEquals(YearMonth.of(2026, 12) to listOf(payday), back.month to back.days.map { it.date })
     }
 
     @Test

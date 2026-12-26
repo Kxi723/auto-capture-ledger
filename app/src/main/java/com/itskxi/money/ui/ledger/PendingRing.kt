@@ -22,6 +22,9 @@ private val RingWidth = 1.6.dp
 private val Glow = listOf(3.dp, 5.dp, 7.dp, 9.dp, 11.dp, 13.dp)
 private const val GLOW_ALPHA = 0.07f
 
+/** On white the same light looks stronger. */
+private const val LIGHT_GLOW_ALPHA = 0.04f
+
 /** [colors] once around an oval of [size], so that they share a long, flat outline evenly. */
 private fun ringBrush(colors: List<Color>, size: Size): ShaderBrush {
     val shader = SweepGradient(0f, 0f, (colors + colors.first()).map { it.toArgb() }.toIntArray(), null)
@@ -45,6 +48,7 @@ private const val START_DEGREES = 200f
 @Composable
 internal fun Modifier.pendingRing(radius: Dp, glow: Boolean = false): Modifier {
     val colors = MoneyTheme.colors.pendingRing
+    val glowAlpha = if (MoneyTheme.colors.isDark) GLOW_ALPHA else LIGHT_GLOW_ALPHA
     return drawWithCache {
         val ring = ringBrush(colors, size)
         val inset = RingWidth.toPx() / 2f
@@ -54,7 +58,7 @@ internal fun Modifier.pendingRing(radius: Dp, glow: Boolean = false): Modifier {
             fun stroke(width: Dp, alpha: Float) =
                 drawRoundRect(ring, Offset(inset, inset), area, corner, alpha = alpha, style = Stroke(width.toPx()))
             drawContent()
-            if (glow) Glow.forEach { width -> stroke(width, GLOW_ALPHA) }
+            if (glow) Glow.forEach { width -> stroke(width, glowAlpha) }
             stroke(RingWidth, 1f)
         }
     }

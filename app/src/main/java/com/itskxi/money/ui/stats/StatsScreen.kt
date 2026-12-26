@@ -258,9 +258,9 @@ private fun StatsSummaryStrip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StatsSummaryCell(
-            label = stringResource(R.string.stats_summary_spent),
-            value = formatMoney(summary.spentSen, hide = hideAmounts),
-            valueColor = colors.expense,
+            label = stringResource(R.string.stats_summary_income),
+            value = formatMoney(summary.incomeSen, hide = hideAmounts),
+            valueColor = colors.income,
             modifier = Modifier.weight(1f),
         )
         Box(
@@ -271,9 +271,9 @@ private fun StatsSummaryStrip(
                 .background(colors.borderHairline),
         )
         StatsSummaryCell(
-            label = stringResource(R.string.stats_summary_income),
-            value = formatMoney(summary.incomeSen, hide = hideAmounts),
-            valueColor = colors.income,
+            label = stringResource(R.string.stats_summary_spent),
+            value = formatMoney(summary.spentSen, hide = hideAmounts),
+            valueColor = colors.expense,
             modifier = Modifier.weight(1f),
         )
         Box(

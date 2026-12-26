@@ -27,11 +27,26 @@ class LedgerCalendarModelTest {
     @Test
     fun coversTheWholeMonthStartingOnSunday() {
         val calendar = ledgerCalendar(month, emptyList(), today)
-        assertEquals(2, calendar.leadingBlanks) // 1 December 2026 is a Tuesday.
+        // 1 December 2026 is a Tuesday, so two days of November and two of January fill the weeks.
+        assertEquals(listOf(LocalDate.of(2026, 11, 29), LocalDate.of(2026, 11, 30)), calendar.before.map { it.date })
+        assertEquals(listOf(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 2)), calendar.after.map { it.date })
         assertEquals(31, calendar.days.size)
-        assertEquals(0, ledgerCalendar(YearMonth.of(2026, 11), emptyList(), today).leadingBlanks) // A Sunday.
+        assertEquals(0, ledgerCalendar(YearMonth.of(2026, 11), emptyList(), today).before.size) // A Sunday.
         assertEquals(listOf(today), calendar.days.filter { it.isToday }.map { it.date })
         assertTrue(calendar.days.all { it.heat == 0 })
+    }
+
+    @Test
+    fun daysAroundTheMonthHaveAmountsButNoHeat() {
+        fun at(date: LocalDate, sen: Long, pending: Boolean = false) = row(1, TransactionType.EXPENSE, sen, pending = pending).copy(occurredAt = date.atTime(9, 0))
+        val own = listOf(row(3, TransactionType.EXPENSE, 1000), row(4, TransactionType.EXPENSE, 200))
+        val around = listOf(at(LocalDate.of(2026, 11, 30), 90_000), at(LocalDate.of(2026, 11, 3), 700), at(LocalDate.of(2027, 1, 2), 300, pending = true))
+        val calendar = ledgerCalendar(month, own, today, around = around)
+        assertEquals(listOf(0L, 90_000L), calendar.before.map { it.spentSen })
+        assertEquals(listOf(0L, 300L), calendar.after.map { it.spentSen })
+        assertEquals(listOf(false, true), calendar.after.map { it.hasPending })
+        assertTrue((calendar.before + calendar.after).all { it.heat == 0 })
+        assertEquals(ledgerCalendar(month, own, today).days, calendar.days)
     }
 
     @Test

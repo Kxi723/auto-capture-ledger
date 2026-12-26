@@ -20,6 +20,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +78,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
     val page = state.page(month)
     val selectedDay = state.selectedDay.takeIf { month == state.month }
     val calendar = rememberLedgerCalendarState(pager.listOf(month, selectedDay))
+    SideEffect { calendar.locked = selectedDay != null }
     // While it is closed, the calendar can wait for the pages to come to rest.
     val calendarShows by remember(calendar) { derivedStateOf { calendar.progress > 0f } }
     val calendarPage = rememberSame(if (calendarShows) page else state.page(state.month))
@@ -98,16 +100,14 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             hideAmounts = state.hideAmounts,
             actions = actions,
             modifier = Modifier.onSizeChanged { calendar.headerHeightPx = it.height },
-            selectedDay = selectedDay,
+            // The open calendar marks the day itself.
+            selectedDay = selectedDay.takeUnless { calendar.isOpen },
             calendar = {
                 LedgerCalendar(
                     calendar = calendarPage?.calendar ?: LedgerCalendarUi(),
                     selectedDay = state.selectedDay.takeIf { calendarPage?.month == state.month },
                     hideAmounts = state.hideAmounts,
-                    onSelectDay = { day ->
-                        actions.onSelectDay(day)
-                        calendar.close()
-                    },
+                    onSelectDay = actions.onSelectDay,
                     modifier = with(calendar) { Modifier.turnsPages(pager).calendarReveal() },
                 )
                 LedgerCalendarHandle(
@@ -136,7 +136,8 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
                 LedgerPage(
                     page = shown,
                     listState = pager.listOf(pageMonth, pageDay),
-                    filtered = state.accountFilter != null || pageDay != null,
+                    filtered = state.accountFilter != null,
+                    day = pageDay,
                     today = today,
                     currency = summaryCurrency,
                     hideAmounts = state.hideAmounts,
@@ -178,6 +179,7 @@ private fun LedgerPage(
     page: LedgerPageUi,
     listState: LazyListState,
     filtered: Boolean,
+    day: LocalDate?,
     today: LocalDate,
     currency: String,
     hideAmounts: Boolean,
@@ -187,10 +189,10 @@ private fun LedgerPage(
     if (daySections.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
             Text(
-                text = if (filtered) {
-                    stringResource(R.string.ledger_empty_filtered)
-                } else {
-                    stringResource(R.string.ledger_empty_month, page.month.format(MonthNameFormatter))
+                text = when {
+                    day != null -> stringResource(R.string.ledger_empty_day, day.format(DayHeaderFormatter))
+                    filtered -> stringResource(R.string.ledger_empty_filtered)
+                    else -> stringResource(R.string.ledger_empty_month, page.month.format(MonthNameFormatter))
                 },
                 style = MoneyTheme.type.rowTitle.copy(fontWeight = FontWeight.Normal),
                 color = MoneyTheme.colors.inkMuted,

@@ -6,7 +6,7 @@ import java.time.YearMonth
 /** One day of the pull-down calendar. */
 data class LedgerCalendarDayUi(
     val date: LocalDate,
-    /** Spent on that day (expenses and transfer fees), whatever chip is selected. */
+    /** Spent on that day (expenses and transfer fees). */
     val spentSen: Long = 0,
     /** Colour level: 0 for no spending, else 1 (light) to 5 (dark), an index into colors.heat plus 1. */
     val heat: Int = 0,
@@ -16,14 +16,17 @@ data class LedgerCalendarDayUi(
 
 /** The pull-down calendar of one month; weeks start on Sunday. */
 data class LedgerCalendarUi(
-    /** Empty cells before the 1st (0 to 6). */
-    val leadingBlanks: Int = 0,
     val days: List<LedgerCalendarDayUi> = emptyList(),
+    /** The last days of the month before, which fill the first week (0 to 6). They have no heat. */
+    val before: List<LedgerCalendarDayUi> = emptyList(),
+    /** The first days of the month after, which fill the last week. */
+    val after: List<LedgerCalendarDayUi> = emptyList(),
 )
 
 /**
  * Builds the calendar of [month] from its [rows] (after the account filter, before the others).
  *
+ * @param around rows of the months before and after, for the days that fill the first and the last week.
  * @param accountId the account filter, so a transfer fee counts only for the account that paid it.
  * @param countPending false to leave entries to confirm out of the amounts; their mark stays.
  */
@@ -33,23 +36,30 @@ internal fun ledgerCalendar(
     today: LocalDate,
     accountId: String? = null,
     countPending: Boolean = true,
+    around: List<LedgerRowUi> = emptyList(),
 ): LedgerCalendarUi {
-    val byDay = rows.groupBy { it.occurredAt.toLocalDate() }
+    val first = month.atDay(1)
+    val last = month.atEndOfMonth()
+    val gridStart = first.minusDays(first.dayOfWeek.value % 7L)
+    val gridEnd = last.plusDays(6L - last.dayOfWeek.value % 7)
+    val byDay = (rows + around.filter { it.occurredAt.toLocalDate() in gridStart..gridEnd }).groupBy { it.occurredAt.toLocalDate() }
     val spent = byDay.mapValues { (_, own) -> summarize(own.filter { countPending || !it.isPending }, accountId).spentSen }
-    val reference = heatReference(spent.values)
+    val reference = heatReference(spent.filterKeys { YearMonth.from(it) == month }.values)
+    fun day(date: LocalDate): LedgerCalendarDayUi {
+        val sen = spent[date] ?: 0L
+        return LedgerCalendarDayUi(
+            date = date,
+            spentSen = sen,
+            heat = if (YearMonth.from(date) == month) heatLevel(sen, reference) else 0,
+            hasPending = byDay[date].orEmpty().any { it.isPending },
+            isToday = date == today,
+        )
+    }
+    fun days(from: LocalDate, to: LocalDate) = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.map(::day).toList()
     return LedgerCalendarUi(
-        leadingBlanks = month.atDay(1).dayOfWeek.value % 7,
-        days = (1..month.lengthOfMonth()).map { day ->
-            val date = month.atDay(day)
-            val sen = spent[date] ?: 0L
-            LedgerCalendarDayUi(
-                date = date,
-                spentSen = sen,
-                heat = heatLevel(sen, reference),
-                hasPending = byDay[date].orEmpty().any { it.isPending },
-                isToday = date == today,
-            )
-        },
+        days = days(first, last),
+        before = days(gridStart, first.minusDays(1)),
+        after = days(last.plusDays(1), gridEnd),
     )
 }
 
