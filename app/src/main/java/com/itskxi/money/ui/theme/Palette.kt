@@ -24,8 +24,6 @@ data class MoneyColors(
     val pendingBg: Color,
     val pendingBadgeBg: Color,
     val pendingInk: Color,
-    val pendingBorder: Color,
-    val pendingShadow: Color,
     val inkPrimary: Color,
     val inkSecondary: Color,
     val inkMuted: Color,
@@ -37,6 +35,10 @@ data class MoneyColors(
     val chart: List<Color>,
     /** Words of deleting and of errors. */
     val danger: Color,
+    /** Money coming in. */
+    val income: Color,
+    /** Runs once around an entry that waits for a look: red, blue, teal, yellow. */
+    val pendingRing: List<Color>,
     /** Shadows, and the wash over card photos. Dark on both looks. */
     val shade: Color,
     val isDark: Boolean,
@@ -59,8 +61,6 @@ val DustyBlueColors = MoneyColors(
     pendingBg = Color(0xFFF8F8FC),
     pendingBadgeBg = Color(0xFFECECF8),
     pendingInk = Color(0xFF575BA6),
-    pendingBorder = Color(0x527478C4),
-    pendingShadow = Color(0x267478C4),
     inkPrimary = Color(0xFF1C2636),
     inkSecondary = Color(0xFF4C5B70),
     inkMuted = Color(0xFF5D6C82),
@@ -74,6 +74,8 @@ val DustyBlueColors = MoneyColors(
         Color(0xFFB1C4E2), Color(0xFF6F829E), Color(0xFFCBD7EA),
     ),
     danger = Color(0xFF9F4949),
+    income = Color(0xFF456596),
+    pendingRing = listOf(Color(0xFFEA4335), Color(0xFF4285F4), Color(0xFF1FB08F), Color(0xFFFBBC04)),
     shade = Color(0xFF1C2636),
     isDark = false,
 )
@@ -95,8 +97,6 @@ val DarkBlueColors = MoneyColors(
     pendingBg = Color(0xFF1E2136),
     pendingBadgeBg = Color(0xFF2E3152),
     pendingInk = Color(0xFFB9BCF0),
-    pendingBorder = Color(0x807478C4),
-    pendingShadow = Color(0x00000000),
     inkPrimary = Color(0xFFE6ECF5),
     inkSecondary = Color(0xFFB3BFD1),
     inkMuted = Color(0xFF8D9BB1),
@@ -110,6 +110,8 @@ val DarkBlueColors = MoneyColors(
         Color(0xFF93A5C0), Color(0xFF647795), Color(0xFFD5E1F3),
     ),
     danger = Color(0xFFE58F8F),
+    income = Color(0xFF7FD6AE),
+    pendingRing = listOf(Color(0xFFF2685C), Color(0xFF6BA1F8), Color(0xFF3CC7A6), Color(0xFFFCCB45)),
     shade = Color(0xFF000000),
     isDark = true,
 )

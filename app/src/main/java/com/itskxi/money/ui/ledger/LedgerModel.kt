@@ -78,7 +78,11 @@ data class LedgerDayUi(
     /** Expenses of the day (header right side, "Spent RM 57.70"). */
     val spentSen: Long,
     val rows: List<LedgerRowUi>,
-)
+) {
+    /** True when the day's total only says again what its single expense says. */
+    val repeatsItsOnlyRow: Boolean
+        get() = rows.singleOrNull()?.let { it.type == TransactionType.EXPENSE && it.amountSen == spentSen } ?: false
+}
 
 /** Spent, Income and Net for the summary strip. Transfers, adjustments and IOUs never count. */
 data class LedgerSummary(val spentSen: Long = 0, val incomeSen: Long = 0) {

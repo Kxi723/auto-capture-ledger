@@ -471,7 +471,7 @@ private fun recurringAmountColor(type: TransactionType, stopped: Boolean): Color
     if (stopped) return colors.inkMuted
     return when (type) {
         TransactionType.EXPENSE -> colors.inkPrimary
-        TransactionType.INCOME -> colors.accentInk
+        TransactionType.INCOME -> colors.income
         else -> colors.inkSecondary
     }
 }

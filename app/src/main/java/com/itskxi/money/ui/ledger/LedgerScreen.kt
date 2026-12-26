@@ -1,6 +1,8 @@
 package com.itskxi.money.ui.ledger
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -28,6 +30,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +43,7 @@ import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.formatMoney
+import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 import java.time.LocalDate
@@ -50,6 +55,7 @@ import java.util.Locale
 private val MonthNameFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
 private val DayHeaderFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
 
+private const val RING_TURN_MILLIS = 2_400
 private val DayHeaderHorizontalPadding = 14.dp
 private val ListBottomPadding = 16.dp
 
@@ -214,27 +220,35 @@ private fun LedgerList(
     onRowClick: (LedgerRowUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The ring of what is pending turns once when the page appears, then rests, so nothing keeps drawing.
+    val ringTurn = remember { Animatable(0f) }
+    LaunchedEffect(ringTurn) { ringTurn.animateTo(1f, tween(RING_TURN_MILLIS, easing = MoneyMotion.Decelerate)) }
+
     LazyColumn(
         state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(bottom = ListBottomPadding),
     ) {
-        daySections.forEach { (day, segments) ->
+        daySections.forEachIndexed { index, (day, segments) ->
             stickyHeader(key = "day-${day.date}") {
                 DayStickyHeader(
                     date = day.date,
                     today = today,
-                    spentSen = day.spentSen,
+                    spentSen = if (day.repeatsItsOnlyRow) 0L else day.spentSen,
+                    first = index == 0,
+                    below = segments.firstOrNull(),
                     currency = currency,
                     hideAmounts = hideAmounts,
                 )
             }
-            items(
+            itemsIndexed(
                 items = segments,
-                key = { it.key },
-            ) { segment ->
+                key = { _, segment -> segment.key },
+            ) { at, segment ->
                 LedgerSegmentItem(
                     segment = segment,
+                    lastOfDay = at == segments.lastIndex,
+                    ringTurn = { ringTurn.value },
                     hideAmounts = hideAmounts,
                     onRowClick = onRowClick,
                 )
@@ -243,11 +257,14 @@ private fun LedgerList(
     }
 }
 
+/** The date belongs to the rows below it: the same surface and no line between, only one above, against the day before. */
 @Composable
 private fun DayStickyHeader(
     date: LocalDate,
     today: LocalDate,
     spentSen: Long,
+    first: Boolean,
+    below: LedgerSegment?,
     currency: String,
     hideAmounts: Boolean,
 ) {
@@ -261,35 +278,39 @@ private fun DayStickyHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.bgCanvas),
+            .background(colors.bgSurface),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(MoneySize.DayHeader)
-                .padding(horizontal = DayHeaderHorizontalPadding),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = dateLabel,
-                style = MoneyTheme.type.dayHeader,
-                color = colors.inkMuted,
-                maxLines = 1,
-            )
-            if (spentSen > 0L) {
+        if (!first) HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+        Box {
+            CardsAbove(below, MoneySize.DayHeader, Modifier.matchParentSize())
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(MoneySize.DayHeader)
+                    .padding(horizontal = DayHeaderHorizontalPadding),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = stringResource(
-                        R.string.ledger_day_spent,
-                        formatMoney(spentSen, currency = currency, hide = hideAmounts),
-                    ),
-                    style = MoneyTheme.type.dayHeader,
-                    color = colors.inkMuted,
+                    text = dateLabel,
+                    // The glow keeps it readable over a card photo.
+                    style = MoneyTheme.type.dayHeader.copy(shadow = Shadow(colors.bgSurface, Offset.Zero, blurRadius = 8f)),
+                    color = colors.inkPrimary,
                     maxLines = 1,
                 )
+                if (spentSen > 0L) {
+                    Text(
+                        text = stringResource(
+                            R.string.ledger_day_spent,
+                            formatMoney(spentSen, currency = currency, hide = hideAmounts),
+                        ),
+                        style = MoneyTheme.type.dayHeader,
+                        color = colors.inkMuted,
+                        maxLines = 1,
+                    )
+                }
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
     }
 }
 

@@ -273,7 +273,7 @@ private fun StatsSummaryStrip(
         StatsSummaryCell(
             label = stringResource(R.string.stats_summary_income),
             value = formatMoney(summary.incomeSen, hide = hideAmounts),
-            valueColor = colors.accentInk,
+            valueColor = colors.income,
             modifier = Modifier.weight(1f),
         )
         Box(

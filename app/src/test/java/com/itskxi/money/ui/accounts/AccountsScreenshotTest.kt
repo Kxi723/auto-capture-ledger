@@ -64,7 +64,7 @@ class AccountsScreenshotTest {
         val names = listOf("Savings", "E-wallet", "Travel", "Cash", "Joint", "Transit", "Fixed", "Bonus", "Spare")
         val base = sampleAccountsState(hideAmounts = false)
         val cards = names.mapIndexed { i, n ->
-            base.cards[i % 4].copy(id = n, name = n, coverImagePath = if (i % 3 == 0) null else photo(i), shape = if (n == "Cash") AccountShape.NOTE else AccountShape.CARD)
+            base.cards[i % 4].copy(id = n, name = n, coverImagePath = if (i % 3 == 0) null else samplePhoto(i), shape = if (n == "Cash") AccountShape.NOTE else AccountShape.CARD)
         }
         compose.setContent { MoneyTheme(palette) { AccountsScreen(base.copy(cards = cards), AccountsActions()) } }
         // The photos are read on another thread.
@@ -76,23 +76,6 @@ class AccountsScreenshotTest {
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
-
-    /** A made up card face. */
-    private fun photo(seed: Int): String = File.createTempFile("card", ".png").also { file ->
-        file.deleteOnExit()
-        val bitmap = Bitmap.createBitmap(793, 500, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val hue = seed * 47f % 360
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.shader = LinearGradient(0f, 0f, 793f, 500f, AndroidColor.HSVToColor(floatArrayOf(hue, 0.7f, 0.9f)), AndroidColor.HSVToColor(floatArrayOf(hue + 40, 0.5f, 0.6f)), Shader.TileMode.CLAMP)
-        canvas.drawPaint(paint)
-        paint.shader = null
-        paint.color = AndroidColor.WHITE
-        paint.textSize = 56f
-        canvas.drawText("SAMPLE BANK", 40f, 90f, paint)
-        canvas.drawCircle(680f, 400f, 60f, paint)
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }.absolutePath
 
     @Test fun fan() = many("accounts-fan", ThemePalette.Light)
 
@@ -288,3 +271,20 @@ private fun sampleAccountsState(hideAmounts: Boolean): AccountsUiState {
         iouTotals = IouTotals(owedToYouSen = 2_576L, youOweSen = 2_000L),
     )
 }
+
+/** A made up card face. */
+internal fun samplePhoto(seed: Int): String = File.createTempFile("card", ".png").also { file ->
+    file.deleteOnExit()
+    val bitmap = Bitmap.createBitmap(793, 500, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val hue = seed * 47f % 360
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.shader = LinearGradient(0f, 0f, 793f, 500f, AndroidColor.HSVToColor(floatArrayOf(hue, 0.7f, 0.9f)), AndroidColor.HSVToColor(floatArrayOf(hue + 40, 0.5f, 0.6f)), Shader.TileMode.CLAMP)
+    canvas.drawPaint(paint)
+    paint.shader = null
+    paint.color = AndroidColor.WHITE
+    paint.textSize = 56f
+    canvas.drawText("SAMPLE BANK", 40f, 90f, paint)
+    canvas.drawCircle(680f, 400f, 60f, paint)
+    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+}.absolutePath

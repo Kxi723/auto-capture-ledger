@@ -309,7 +309,7 @@ private fun SummaryStrip(
         SummaryCell(
             label = stringResource(R.string.ledger_summary_income),
             value = formatMoney(summary.incomeSen, currency = currency, hide = hideAmounts),
-            valueColor = colors.accentInk,
+            valueColor = colors.income,
             modifier = Modifier.weight(1f),
         )
         Box(
@@ -456,6 +456,9 @@ private fun DayFilterChip(
     }
 }
 
+/** More than half the height of a chip, which makes its ring fully round. */
+private val ChipRingRadius = 40.dp
+
 @Composable
 private fun LedgerFilterChip(
     label: String,
@@ -465,20 +468,15 @@ private fun LedgerFilterChip(
 ) {
     val colors = MoneyTheme.colors
     val backgroundColor = when {
-        isPending && selected -> colors.pendingAccent
-        isPending -> colors.pendingBg
         selected -> colors.accent
         else -> colors.bgSurface
     }
     val borderColor = when {
-        isPending && selected -> colors.pendingAccent
-        isPending -> colors.pendingBorder
         selected -> colors.accent
         else -> colors.borderHairline
     }
     val contentColor = when {
         selected -> colors.onAccent
-        isPending -> colors.pendingInk
         else -> colors.inkSecondary
     }
 
@@ -487,7 +485,7 @@ private fun LedgerFilterChip(
             .defaultMinSize(minHeight = FilterChipHeight)
             .clip(CircleShape)
             .background(backgroundColor)
-            .border(1.dp, borderColor, CircleShape)
+            .then(if (isPending) Modifier.pendingRing(ChipRingRadius) else Modifier.border(1.dp, borderColor, CircleShape))
             .semantics { this.selected = selected }
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 5.dp),
@@ -513,7 +511,7 @@ private fun ConfirmAllBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.pendingBg),
+            .background(colors.bgSurface),
     ) {
         Row(
             modifier = Modifier
@@ -529,13 +527,12 @@ private fun ConfirmAllBar(
                 Box(
                     modifier = Modifier
                         .size(PendingDotSize)
-                        .clip(CircleShape)
-                        .background(colors.pendingAccent),
+                        .pendingDot(),
                 )
                 Text(
                     text = stringResource(R.string.ledger_pending_to_review, count),
                     style = MoneyTheme.type.dayHeader.copy(fontSize = 12.sp),
-                    color = colors.pendingInk,
+                    color = colors.inkSecondary,
                     maxLines = 1,
                 )
             }
@@ -544,7 +541,7 @@ private fun ConfirmAllBar(
                 modifier = Modifier
                     .defaultMinSize(minHeight = ConfirmAllButtonHeight)
                     .clip(CircleShape)
-                    .background(colors.pendingAccent)
+                    .background(colors.accent)
                     .clickable(role = Role.Button, onClick = onConfirmAll)
                     .padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,

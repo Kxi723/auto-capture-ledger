@@ -1,5 +1,6 @@
 package com.itskxi.money.ui.ledger
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,8 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +53,8 @@ import com.itskxi.money.R
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
-import com.itskxi.money.ui.accounts.AccountCardFace
+import com.itskxi.money.ui.accounts.DefaultCardSkin
+import com.itskxi.money.ui.accounts.rememberCoverBitmap
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
@@ -64,34 +67,31 @@ import java.util.Locale
 private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
 private val RowEndPadding = 14.dp
-private val MiniCardSingleWidth = 104.dp
-private val MiniCardSingleHeight = 66.dp
-private val MiniCardMaxHeight = 260.dp
-private val MiniCardLeftOffset = 4.dp
-private val MiniCardTopOffset = 0.dp
-private val TransferBackWidth = 104.dp
-private val TransferBackHeight = 66.dp
-private val TransferFrontWidth = 100.dp
-private val TransferFrontHeight = 63.dp
-private val TransferBackLeftOffset = 2.dp
-private val TransferBackTopOffset = (-2).dp
-private val TransferFrontLeftOffset = 8.dp
-private val TransferFrontTopOffset = 10.dp
-private val CardFadeFullEnd = 40.dp
-private val PendingBorderWidth = 0.8.dp
-private val PendingRunEdgeGap = 3.dp
-private val PendingBetweenHalfGap = 1.dp
+private val CardLeft = (-6).dp
+private val CardTop = (-46).dp
+private val CardMinHeight = 160.dp
+private val CardMaxHeight = 340.dp
+private val TransferBackTop = (-58).dp
+private val TransferFrontTop = (-20).dp
+private val CardFadeFullEnd = 14.dp
+private val PendingSideGap = 4.dp
+private val PendingRunEdgeGap = 5.dp
+private val PendingBetweenHalfGap = 3.dp
 private val PendingBadgeCornerRadius = 5.dp
 private val PendingSourceIconSize = 11.dp
 
-private const val SingleCardAlpha = 0.50f
+private const val SingleCardAlpha = 0.52f
+
+/** On the dark look the same card needs more of itself to be seen. */
+private const val DARK_CARD_BOOST = 1.25f
 private const val TransferBackTiltDegrees = 12f
 private const val TransferBackAlpha = 0.45f
 private const val TransferFrontAlpha = 0.54f
-private const val CardFadeTextStartAlpha = 0.14f
-private const val CardFadeMidFraction = 0.30f
-private const val CardFadeMidAlpha = 0.05f
-private const val CardFadeClearFraction = 0.60f
+private const val CARD_GROWTH = 1.25f
+private const val CardFadeTextStartAlpha = 0.56f
+private const val CardFadeMidFraction = 0.40f
+private const val CardFadeMidAlpha = 0.30f
+private const val CardFadeClearFraction = 0.86f
 private const val MaxMergedGroupRows = 5
 
 /**
@@ -168,6 +168,8 @@ internal fun segmentDayRows(rows: List<LedgerRowUi>): List<LedgerSegment> {
  * Renders one [LedgerSegment] (a merged account group, a transfer row, or a pending card row).
  *
  * @param segment pre-grouped block of one or more rows.
+ * @param lastOfDay true when no line follows, because the next day begins with one.
+ * @param ringTurn how far the ring of a pending row has turned, 0..1; read only while drawing.
  * @param hideAmounts true when every amount should render as "RM ***".
  * @param onRowClick called when the user taps a row to open its detail sheet.
  */
@@ -177,22 +179,27 @@ internal fun LedgerSegmentItem(
     hideAmounts: Boolean,
     onRowClick: (LedgerRowUi) -> Unit,
     modifier: Modifier = Modifier,
+    lastOfDay: Boolean = false,
+    ringTurn: () -> Float = { 0f },
 ) {
     when (segment) {
         is LedgerSegment.AccountGroup -> AccountGroupBlock(
             group = segment,
+            lastOfDay = lastOfDay,
             hideAmounts = hideAmounts,
             onRowClick = onRowClick,
             modifier = modifier,
         )
         is LedgerSegment.Transfer -> TransferRowBlock(
             row = segment.row,
+            lastOfDay = lastOfDay,
             hideAmounts = hideAmounts,
             onClick = { onRowClick(segment.row) },
             modifier = modifier,
         )
         is LedgerSegment.Pending -> PendingRowBlock(
             segment = segment,
+            ringTurn = ringTurn,
             hideAmounts = hideAmounts,
             onClick = { onRowClick(segment.row) },
             modifier = modifier,
@@ -203,6 +210,7 @@ internal fun LedgerSegmentItem(
 @Composable
 private fun AccountGroupBlock(
     group: LedgerSegment.AccountGroup,
+    lastOfDay: Boolean,
     hideAmounts: Boolean,
     onRowClick: (LedgerRowUi) -> Unit,
     modifier: Modifier = Modifier,
@@ -230,23 +238,30 @@ private fun AccountGroupBlock(
                             onClick = { onRowClick(row) },
                         )
                         if (index < group.rows.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = MoneySize.LedgerTextStart),
-                                thickness = 1.dp,
-                                color = colors.borderHairline,
-                            )
+                            RowDivider()
                         }
                     }
                 }
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+        if (!lastOfDay) RowDivider()
     }
+}
+
+/** Between the rows of a day, from where the text starts. */
+@Composable
+private fun RowDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = MoneySize.LedgerTextStart),
+        thickness = 1.dp,
+        color = MoneyTheme.colors.borderHairline,
+    )
 }
 
 @Composable
 private fun TransferRowBlock(
     row: LedgerRowUi,
+    lastOfDay: Boolean,
     hideAmounts: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -271,13 +286,14 @@ private fun TransferRowBlock(
                 onClick = onClick,
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+        if (!lastOfDay) RowDivider()
     }
 }
 
 @Composable
 private fun PendingRowBlock(
     segment: LedgerSegment.Pending,
+    ringTurn: () -> Float,
     hideAmounts: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -290,20 +306,13 @@ private fun PendingRowBlock(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.bgSurface)
-            .padding(top = segment.topGap, bottom = segment.bottomGap),
+            .padding(start = PendingSideGap, end = PendingSideGap, top = segment.topGap, bottom = segment.bottomGap),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(
-                    elevation = 2.dp,
-                    shape = shape,
-                    ambientColor = colors.pendingShadow,
-                    spotColor = colors.pendingShadow,
-                )
-                .clip(shape)
-                .background(colors.pendingBg)
-                .border(PendingBorderWidth, colors.pendingBorder, shape),
+                .pendingRing(MoneyRadius.Pending, glow = true, turn = ringTurn)
+                .clip(shape),
         ) {
             if (row.type == TransactionType.TRANSFER && row.toAccount != null) {
                 TransferFanCardsBackground(
@@ -337,8 +346,8 @@ private fun LedgerRowForeground(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
-    val haloColor = if (isPending) colors.pendingBg else colors.bgSurface
-    val haloShadow = Shadow(color = haloColor, offset = Offset.Zero, blurRadius = 8f)
+    val sideGap = if (isPending) PendingSideGap else 0.dp
+    val haloShadow = Shadow(color = colors.bgSurface, offset = Offset.Zero, blurRadius = 8f)
 
     val primaryLabel = when (row.type) {
         TransactionType.EXPENSE, TransactionType.INCOME -> row.categoryName ?: ledgerTypeLabel(row.type)
@@ -364,7 +373,8 @@ private fun LedgerRowForeground(
             .fillMaxWidth()
             .height(MoneySize.LedgerRow)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = MoneySize.LedgerTextStart, end = RowEndPadding),
+            // A pending row lies a little further in; its words stay in line with the others.
+            .padding(start = MoneySize.LedgerTextStart - sideGap, end = RowEndPadding - sideGap),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -408,13 +418,13 @@ private fun LedgerRowForeground(
                     Icon(
                         imageVector = ledgerSourceIcon(row.source),
                         contentDescription = null,
-                        tint = colors.pendingInk,
+                        tint = colors.inkSecondary,
                         modifier = Modifier.size(PendingSourceIconSize),
                     )
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(PendingBadgeCornerRadius))
-                            .background(colors.pendingBadgeBg)
+                            .background(colors.bgAccentSoft)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         Text(
@@ -422,7 +432,7 @@ private fun LedgerRowForeground(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 11.sp,
-                            color = colors.pendingInk,
+                            color = colors.accentInk,
                             maxLines = 1,
                         )
                     }
@@ -432,113 +442,83 @@ private fun LedgerRowForeground(
     }
 }
 
+/**
+ * The part of [segment]'s cards that reaches into the date line of [height] above it, so that a date and its first
+ * entries are one picture. A pending row keeps to its own ring.
+ */
+@Composable
+internal fun CardsAbove(segment: LedgerSegment?, height: Dp, modifier: Modifier = Modifier) {
+    when (segment) {
+        is LedgerSegment.AccountGroup -> SingleMiniCardBackground(segment.account, segment.rows.size, modifier, above = height)
+        is LedgerSegment.Transfer -> TransferFanCardsBackground(segment.row.account, segment.row.toAccount, modifier, above = height)
+        is LedgerSegment.Pending, null -> Unit
+    }
+}
+
+/** One tilted card behind the [rowCount] rows of an account. It starts above them, so that it reaches past the middle. */
 @Composable
 private fun SingleMiniCardBackground(
     account: LedgerAccountUi,
     rowCount: Int,
     modifier: Modifier = Modifier,
+    above: Dp = 0.dp,
 ) {
-    val maskColor = MoneyTheme.colors.inkPrimary
-    val cardHeight = if (rowCount <= 1) {
-        MiniCardSingleHeight
-    } else {
-        (MoneySize.LedgerRow * rowCount * 0.96f + 16.dp).coerceAtMost(MiniCardMaxHeight)
-    }
-    val cardWidth = if (rowCount <= 1) {
-        MiniCardSingleWidth
-    } else {
-        cardHeight * MoneySize.CARD_ASPECT_RATIO
-    }
-
-    Box(
-        modifier = modifier.cardHorizontalFade(maskColor),
-        contentAlignment = Alignment.TopStart,
-    ) {
-        Box(
-            modifier = Modifier
-                .wrapContentSize(align = Alignment.TopStart, unbounded = true)
-                .offset(x = MiniCardLeftOffset, y = MiniCardTopOffset)
-                .size(width = cardWidth, height = cardHeight)
-                .graphicsLayer {
-                    rotationZ = MoneySize.ROW_CARD_TILT_DEGREES
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    alpha = SingleCardAlpha
-                },
-        ) {
-            AccountCardFace(
-                name = account.name,
-                coverImagePath = account.coverImagePath,
-                balanceText = null,
-                compact = true,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+    val height = ((MoneySize.LedgerRow * rowCount - CardTop) * CARD_GROWTH).coerceIn(CardMinHeight, CardMaxHeight)
+    Box(modifier.cardHorizontalFade(MoneyTheme.colors.inkPrimary)) {
+        TiltedCard(account, CardTop + above, height, MoneySize.ROW_CARD_TILT_DEGREES, SingleCardAlpha)
     }
 }
 
+/** The card the money leaves, with the card it goes to fanned out over it. */
 @Composable
 private fun TransferFanCardsBackground(
     fromAccount: LedgerAccountUi,
     toAccount: LedgerAccountUi?,
     modifier: Modifier = Modifier,
+    above: Dp = 0.dp,
 ) {
-    val colors = MoneyTheme.colors
-    val maskColor = colors.inkPrimary
-    val cardShape = RoundedCornerShape(MoneyRadius.Tile)
-
-    Box(
-        modifier = modifier.cardHorizontalFade(maskColor),
-        contentAlignment = Alignment.TopStart,
-    ) {
-        Box(
-            modifier = Modifier
-                .wrapContentSize(align = Alignment.TopStart, unbounded = true)
-                .offset(x = TransferBackLeftOffset, y = TransferBackTopOffset)
-                .size(width = TransferBackWidth, height = TransferBackHeight)
-                .graphicsLayer {
-                    rotationZ = TransferBackTiltDegrees
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    alpha = TransferBackAlpha
-                },
-        ) {
-            AccountCardFace(
-                name = fromAccount.name,
-                coverImagePath = fromAccount.coverImagePath,
-                balanceText = null,
-                compact = true,
-                modifier = Modifier.fillMaxSize(),
+    Box(modifier.cardHorizontalFade(MoneyTheme.colors.inkPrimary)) {
+        TiltedCard(fromAccount, TransferBackTop + above, CardMinHeight, TransferBackTiltDegrees, TransferBackAlpha)
+        if (toAccount != null) {
+            TiltedCard(
+                account = toAccount,
+                top = TransferFrontTop + above,
+                height = CardMinHeight,
+                tilt = MoneySize.ROW_CARD_TILT_DEGREES,
+                alpha = TransferFrontAlpha,
+                edge = MoneyTheme.colors.onAccent.copy(alpha = 0.85f),
             )
         }
+    }
+}
 
-        if (toAccount != null) {
-            Box(
-                modifier = Modifier
-                    .wrapContentSize(align = Alignment.TopStart, unbounded = true)
-                    .offset(x = TransferFrontLeftOffset, y = TransferFrontTopOffset)
-                    .size(width = TransferFrontWidth, height = TransferFrontHeight)
-                    .graphicsLayer {
-                        rotationZ = MoneySize.ROW_CARD_TILT_DEGREES
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        alpha = TransferFrontAlpha
-                    },
-            ) {
-                AccountCardFace(
-                    name = toAccount.name,
-                    coverImagePath = toAccount.coverImagePath,
-                    balanceText = null,
-                    compact = true,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .border(1.dp, colors.onAccent.copy(alpha = 0.85f), cardShape),
-                )
+/** The face of [account]'s card without its name, which the row says already. */
+@Composable
+private fun TiltedCard(account: LedgerAccountUi, top: Dp, height: Dp, tilt: Float, alpha: Float, edge: Color? = null) {
+    val photo = rememberCoverBitmap(account.coverImagePath)
+    val shape = RoundedCornerShape(MoneyRadius.Tile)
+    val shownAlpha = if (MoneyTheme.colors.isDark) alpha * DARK_CARD_BOOST else alpha
+    Box(
+        Modifier
+            .wrapContentSize(align = Alignment.TopStart, unbounded = true)
+            .offset(x = CardLeft, y = top)
+            .size(width = height * MoneySize.CARD_ASPECT_RATIO, height = height)
+            .graphicsLayer {
+                rotationZ = tilt
+                transformOrigin = TransformOrigin(0f, 0f)
+                this.alpha = shownAlpha
             }
-        }
+            .clip(shape)
+            .drawBehind { if (photo == null) drawRect(DefaultCardSkin.brush(size.width, size.height)) }
+            .then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier),
+    ) {
+        if (photo != null) Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 
 /**
  * Clips the card layer to its container and fades it smoothly to transparent across the row:
- * solid from 0 to 40dp, 14% at 64dp, 5% at 30% width, and 0% from 60% width onwards.
+ * strongest at the edge, about half behind the text, and gone where the amounts begin.
  */
 private fun Modifier.cardHorizontalFade(maskColor: Color): Modifier = this
     .clipToBounds()
@@ -588,7 +568,7 @@ internal fun ledgerAmountColor(type: TransactionType): Color {
     val colors = MoneyTheme.colors
     return when (type) {
         TransactionType.EXPENSE -> colors.inkPrimary
-        TransactionType.INCOME -> colors.accentInk
+        TransactionType.INCOME -> colors.income
         else -> colors.inkSecondary
     }
 }

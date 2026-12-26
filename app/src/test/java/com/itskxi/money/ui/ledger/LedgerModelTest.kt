@@ -4,6 +4,7 @@ import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -89,5 +90,14 @@ class LedgerModelTest {
         assertEquals(1, days.size)
         assertEquals(1000L, days.single().spentSen)
         assertTrue(groupByDay(emptyList(), rows).isEmpty())
+    }
+
+    @Test
+    fun onlyASingleExpenseMakesTheDayTotalARepeat() {
+        fun day(vararg shown: LedgerRowUi) = groupByDay(shown.toList(), rows).single()
+        assertTrue(day(rows[0]).repeatsItsOnlyRow)
+        assertFalse(day(rows[1]).repeatsItsOnlyRow)
+        assertFalse(day(rows[4]).repeatsItsOnlyRow)
+        assertFalse(day(rows[0], rows[1]).repeatsItsOnlyRow)
     }
 }

@@ -9,14 +9,14 @@ object MoneyRadius {
     val Card = 18.dp
     val Hero = 22.dp
     val Tile = 14.dp
-    val Pending = 4.5.dp
+    val Pending = 10.dp
 }
 
 /** Fixed sizes used across screens (docs/DESIGN.md, sections 4 to 7). */
 object MoneySize {
     val LedgerRow = 48.dp
     val LedgerTextStart = 64.dp
-    val DayHeader = 25.dp
+    val DayHeader = 28.dp
     val CalendarCell = 58.dp
     val AssetsBlock = 69.dp
     val IouDock = 42.dp

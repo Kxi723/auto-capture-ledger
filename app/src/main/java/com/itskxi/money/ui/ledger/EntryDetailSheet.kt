@@ -240,7 +240,7 @@ fun EntryDetailContent(
                     label = stringResource(R.string.ledger_detail_source),
                     value = entrySourceLabel(row.source),
                     icon = ledgerSourceIcon(row.source),
-                    valueColor = if (row.isPending) colors.pendingInk else colors.inkPrimary,
+                    valueColor = colors.inkPrimary,
                 ),
             )
         }
@@ -270,13 +270,13 @@ fun EntryDetailContent(
                     modifier = Modifier
                         .size(HeroIconCircleSize)
                         .clip(CircleShape)
-                        .background(if (row.isPending) colors.pendingBadgeBg else colors.bgSubtle),
+                        .background(if (row.isPending) colors.bgAccentSoft else colors.bgSubtle),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = detailIcon(row),
                         contentDescription = null,
-                        tint = if (row.isPending) colors.pendingInk else colors.accentInk,
+                        tint = colors.accentInk,
                         modifier = Modifier.size(HeroIconSize),
                     )
                 }
@@ -307,7 +307,7 @@ fun EntryDetailContent(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(colors.pendingBadgeBg)
+                                .background(colors.bgAccentSoft)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         ) {
                             Text(
@@ -315,7 +315,7 @@ fun EntryDetailContent(
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 lineHeight = 12.sp,
-                                color = colors.pendingInk,
+                                color = colors.accentInk,
                             )
                         }
                     }

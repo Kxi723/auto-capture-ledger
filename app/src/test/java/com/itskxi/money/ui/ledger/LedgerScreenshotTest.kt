@@ -14,7 +14,9 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.ui.accounts.samplePhoto
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.ThemePalette
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +50,36 @@ class LedgerScreenshotTest {
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-month.png")
+    }
+
+    @Test
+    fun ledgerSingleDays() = capture("ledger-single-days", ThemePalette.Light, singleDaysState())
+
+    @Test
+    fun ledgerSingleDaysDark() = capture("ledger-single-days-dark", ThemePalette.Dark, singleDaysState())
+
+    @Test
+    fun ledgerMonthDark() = capture("ledger-month-dark", ThemePalette.Dark, sampleLedgerState())
+
+    @Test
+    fun ledgerPhotos() = capture("ledger-photos", ThemePalette.Light, photoState())
+
+    @Test
+    fun ledgerPhotosDark() = capture("ledger-photos-dark", ThemePalette.Dark, photoState())
+
+    private fun photoState(): LedgerUiState {
+        val photos = listOf(SampleSavings, SampleEWallet, SampleCash).mapIndexed { i, account -> account.id to samplePhoto(i * 2 + 1) }.toMap()
+        fun LedgerAccountUi.withPhoto() = copy(coverImagePath = photos[id])
+        return sampleLedgerState(rows = sampleRows().map { it.copy(account = it.account.withPhoto(), toAccount = it.toAccount?.withPhoto()) })
+    }
+
+    private fun capture(name: String, palette: ThemePalette, state: LedgerUiState) {
+        compose.setContent { MoneyTheme(palette) { LedgerScreen(state = state, actions = LedgerActions()) } }
+        compose.waitForIdle()
+        // The card photos are read on another thread.
+        Thread.sleep(400)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
 
     @Test
@@ -262,6 +294,8 @@ private fun sampleCalendarLedgerState(hideAmounts: Boolean): LedgerUiState =
         hideAmounts = hideAmounts,
         rows = sampleRows() + calendarExtraRows(),
     )
+
+private fun singleDaysState() = sampleLedgerState(rows = sampleRows().take(2) + sampleRows().first { it.type == TransactionType.INCOME } + calendarExtraRows())
 
 private fun calendarExtraRows(): List<LedgerRowUi> {
     fun expense(

@@ -3,7 +3,6 @@ package com.itskxi.money.ui.ledger
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -318,10 +317,8 @@ private fun CalendarDayCell(
 @Composable
 private fun PendingDot(modifier: Modifier = Modifier) {
     val ringColor = MoneyTheme.colors.bgSurface
-    val dotColor = MoneyTheme.colors.pendingAccent
-    Canvas(modifier = modifier.size(PendingDotOuterSize)) {
-        drawCircle(color = ringColor, radius = size.minDimension / 2f)
-        drawCircle(color = dotColor, radius = (PendingDotSize / 2f).toPx())
+    Box(modifier.size(PendingDotOuterSize).background(ringColor, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(PendingDotSize).pendingDot())
     }
 }
 
@@ -373,8 +370,7 @@ private fun CalendarLegend(showPending: Boolean) {
                 Box(
                     modifier = Modifier
                         .size(LegendPendingDotSize)
-                        .clip(CircleShape)
-                        .background(colors.pendingAccent),
+                        .pendingDot(),
                 )
                 Text(
                     text = stringResource(R.string.ledger_cal_legend_pending),
