@@ -1,6 +1,6 @@
 package com.itskxi.money.ui.accounts
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,7 +13,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -71,6 +71,7 @@ import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlin.math.max
 
@@ -233,7 +234,7 @@ internal fun AccountFan(
                         // Only once the cards rest: it would flash by on every card they pass.
                         androidx.compose.animation.AnimatedVisibility(
                             visible = open && spin.resting,
-                            enter = fadeIn(tween(160)),
+                            enter = fadeIn(tween(110)),
                             exit = fadeOut(tween(60)),
                             modifier = Modifier.align(Alignment.BottomEnd),
                         ) { SettingsButton { callbacks.onSettings(card) } }
@@ -288,8 +289,22 @@ internal fun PlainCard(card: AccountCardUi, modifier: Modifier = Modifier, balan
     val photo = rememberCoverBitmap(card.coverImagePath)
     val shape = CardShape
     val touches = remember { MutableInteractionSource() }
-    val pressed by touches.collectIsPressedAsState()
-    val give = animateFloatAsState(if (pressed) 0.965f else 1f, spring(dampingRatio = 0.55f, stiffness = 520f), label = "press")
+    val give = remember { Animatable(1f) }
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(touches) {
+        // Not from the pressed state: a quick tap is over before that could be seen.
+        touches.interactions.collectLatest { touch ->
+            when (touch) {
+                is PressInteraction.Press -> give.animateTo(PRESSED_SCALE, tween(90))
+                is PressInteraction.Release -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    give.animateTo(PRESSED_SCALE, tween(70))
+                    give.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 420f))
+                }
+                is PressInteraction.Cancel -> give.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 420f))
+            }
+        }
+    }
     Box(
         modifier
             .graphicsLayer {
@@ -327,6 +342,9 @@ internal fun PlainCard(card: AccountCardUi, modifier: Modifier = Modifier, balan
         Box(Modifier.fillMaxSize().border(1.dp, colors.onAccent.copy(alpha = 0.16f), shape))
     }
 }
+
+/** How small a card gets under the finger. */
+private const val PRESSED_SCALE = 0.93f
 
 /** The face of a card alone, small, for lists. */
 @Composable

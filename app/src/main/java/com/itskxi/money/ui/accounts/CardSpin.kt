@@ -12,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -45,7 +44,10 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
     var moving by mutableStateOf(false)
         private set
 
-    /** True once the cards have come to rest; false as soon as they are touched. */
+    /**
+     * True once the cards have all but come to rest, so what waits for it does not wait for the last pixels;
+     * false as soon as they are touched.
+     */
     var resting by mutableStateOf(true)
         private set
 
@@ -75,7 +77,10 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
         // A long glide is softer than a short step.
         val stiffness = if (abs(end - raw) > 1.5f) 110f else 210f
         move {
-            animate(raw, end, velocity.coerceIn(-MAX_SPEED, MAX_SPEED), spring(0.86f, stiffness, visibilityThreshold = 0.0008f)) { value, _ -> raw = value }
+            animate(raw, end, velocity.coerceIn(-MAX_SPEED, MAX_SPEED), spring(0.86f, stiffness, visibilityThreshold = 0.0008f)) { value, speed ->
+                raw = value
+                if (abs(end - value) < NEAR && abs(speed) < NEAR_SPEED) resting = true
+            }
         }
     }
 
@@ -90,6 +95,7 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
                 animate(0f, 1f, animationSpec = tween(JUMP_MILLIS, easing = FastOutSlowInEasing)) { value, _ ->
                     jumped = value
                     raw = from + (index - from) * value
+                    if (value > 1f - NEAR) resting = true
                 }
             } finally {
                 if (jump === next) {
@@ -107,14 +113,16 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
         motion = scope.launch {
             animation()
             moving = false
-            delay(REST_MILLIS)
             resting = true
         }
     }
 
     companion object {
         const val JUMP_MILLIS = 320
-        private const val REST_MILLIS = 150L
+
+        /** Close enough to the end to count as rest, in cards, and slow enough, in cards a second. */
+        private const val NEAR = 0.04f
+        private const val NEAR_SPEED = 0.8f
         private const val GLIDE_SECONDS = 0.1f
         private const val MAX_GLIDE = 5f
         private const val MAX_SPEED = 22f

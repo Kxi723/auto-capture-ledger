@@ -186,6 +186,26 @@ class CardTransferDragTest {
     }
 
     @Test
+    fun aQuickTapIsSeenAndTheButtonComesAtOnce() {
+        show()
+        fun width() = compose.onNodeWithContentDescription("Savings RM 123.45").fetchSemanticsNode().boundsInRoot.width
+        val whole = width()
+        compose.mainClock.autoAdvance = false
+        val at = cardMiddle("Savings").center
+        // Down and up between two frames.
+        compose.onRoot().performTouchInput { down(at); up() }
+        var least = whole
+        repeat(12) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle(); least = minOf(least, width()) }
+        assertTrue("$least of $whole", least < whole * 0.95f)
+        compose.mainClock.advanceTimeBy(1_500)
+        assertEquals(whole, width(), 2f)
+
+        compose.onRoot().performTouchInput { click(edge("Wallet")) }
+        compose.mainClock.advanceTimeBy(CardSpin.JUMP_MILLIS + 60L)
+        compose.onNodeWithContentDescription("Edit account").assertExists()
+    }
+
+    @Test
     fun thePageMovesAlongToTheLastCard() {
         show(more = listOf("Joint", "Fixed", "Bonus", "Final"))
         val page = compose.onNodeWithTag(CARD_DECK_TEST_TAG).fetchSemanticsNode().boundsInRoot
