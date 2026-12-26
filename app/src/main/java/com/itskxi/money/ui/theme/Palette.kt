@@ -35,6 +35,8 @@ data class MoneyColors(
     val chart: List<Color>,
     /** Words of deleting and of errors. */
     val danger: Color,
+    /** Money going out. */
+    val expense: Color,
     /** Money coming in. */
     val income: Color,
     /** Runs once around an entry that waits for a look: red, blue, teal, yellow. */
@@ -74,7 +76,8 @@ val DustyBlueColors = MoneyColors(
         Color(0xFFB1C4E2), Color(0xFF6F829E), Color(0xFFCBD7EA),
     ),
     danger = Color(0xFF9F4949),
-    income = Color(0xFF456596),
+    expense = Color(0xFFCF4B4B),
+    income = Color(0xFF1C2636),
     pendingRing = listOf(Color(0xFFEA4335), Color(0xFF4285F4), Color(0xFF1FB08F), Color(0xFFFBBC04)),
     shade = Color(0xFF1C2636),
     isDark = false,
@@ -110,6 +113,7 @@ val DarkBlueColors = MoneyColors(
         Color(0xFF93A5C0), Color(0xFF647795), Color(0xFFD5E1F3),
     ),
     danger = Color(0xFFE58F8F),
+    expense = Color(0xFFE6ECF5),
     income = Color(0xFF7FD6AE),
     pendingRing = listOf(Color(0xFFF2685C), Color(0xFF6BA1F8), Color(0xFF3CC7A6), Color(0xFFFCCB45)),
     shade = Color(0xFF000000),

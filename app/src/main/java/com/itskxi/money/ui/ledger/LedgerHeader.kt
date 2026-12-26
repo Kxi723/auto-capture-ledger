@@ -296,7 +296,7 @@ private fun SummaryStrip(
         SummaryCell(
             label = stringResource(R.string.ledger_summary_spent),
             value = formatMoney(summary.spentSen, currency = currency, hide = hideAmounts),
-            valueColor = colors.inkPrimary,
+            valueColor = colors.expense,
             modifier = Modifier.weight(1f),
         )
         Box(

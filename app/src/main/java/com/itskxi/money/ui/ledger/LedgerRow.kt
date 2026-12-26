@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +55,7 @@ import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.accounts.DefaultCardSkin
+import com.itskxi.money.ui.accounts.hasLogoInMiddle
 import com.itskxi.money.ui.accounts.rememberCoverBitmap
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
@@ -63,17 +65,17 @@ import com.itskxi.money.ui.theme.MoneyTheme
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.tan
 
 private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
 private val RowEndPadding = 14.dp
 private val CardLeft = 3.dp
 private val CardTop = 2.dp
-private val CardMinHeight = 136.dp
-private val CardMaxHeight = 340.dp
-private val CardOverhang = 28.dp
+/** What a card leaves free on the right for the amounts. */
+private val AmountRoom = 113.dp
 private val TransferBackTop = 1.dp
-private val TransferFrontTop = 17.dp
+private val TransferFrontTop = 18.dp
 private val CardFadeFullEnd = 40.dp
 private val PendingSideGap = 4.dp
 private val PendingRunEdgeGap = 5.dp
@@ -81,18 +83,20 @@ private val PendingBetweenHalfGap = 3.dp
 private val PendingBadgeCornerRadius = 5.dp
 private val PendingSourceIconSize = 11.dp
 
-private const val SingleCardAlpha = 0.52f
+private const val CARDS_ALPHA = 0.52f
 
 /** On the dark look the same card needs more of itself to be seen. */
-private const val DARK_CARD_BOOST = 1.25f
-private const val TransferBackTiltDegrees = 4f
-private const val TransferBackAlpha = 0.45f
-private const val TransferFrontAlpha = 0.54f
+private const val DARK_CARDS_ALPHA = 0.65f
+private const val TRANSFER_BACK_TILT_DEGREES = 1.5f
 private const val CardFadeTextStartAlpha = 0.62f
 private const val CardFadeMidFraction = 0.40f
-private const val CardFadeMidAlpha = 0.40f
-private const val CardFadeClearFraction = 0.86f
-private const val MaxMergedGroupRows = 5
+private const val CardFadeMidAlpha = 0.46f
+private const val CARD_FADE_END_ALPHA = 0.30f
+
+/** Where a logo in the middle of a card has its centre and its top, as parts of the card's height. */
+private const val MIDDLE_LOGO_CENTER = 0.43f
+private const val MIDDLE_LOGO_TOP = 0.27f
+private const val MaxMergedGroupRows = 3
 
 /**
  * One renderable block inside a day section. Consecutive confirmed non-transfer rows from the same
@@ -442,95 +446,100 @@ private fun LedgerRowForeground(
     }
 }
 
-/** One tilted card behind the [rowCount] rows of an account. Its top lies at theirs, because that is where a card carries its name. */
+/** One tilted card behind the [rowCount] rows of an account. */
 @Composable
 private fun SingleMiniCardBackground(
     account: LedgerAccountUi,
     rowCount: Int,
     modifier: Modifier = Modifier,
 ) {
-    val height = (MoneySize.LedgerRow * rowCount + CardOverhang).coerceIn(CardMinHeight, CardMaxHeight)
-    Box(modifier.cardHorizontalFade(MoneyTheme.colors.inkPrimary)) {
-        TiltedCard(account, CardTop, height, MoneySize.ROW_CARD_TILT_DEGREES, SingleCardAlpha)
+    Box(modifier.cardLayer()) {
+        TiltedCard(account, CardTop, MoneySize.ROW_CARD_TILT_DEGREES, rowsHeight = MoneySize.LedgerRow * rowCount)
     }
 }
 
-/** The card the money leaves, with the card it goes to fanned out over it. */
+/** The card the money leaves, with the card it goes to fanned out over it and hiding what it covers. */
 @Composable
 private fun TransferFanCardsBackground(
     fromAccount: LedgerAccountUi,
     toAccount: LedgerAccountUi?,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.cardHorizontalFade(MoneyTheme.colors.inkPrimary)) {
-        TiltedCard(fromAccount, TransferBackTop, CardMinHeight, TransferBackTiltDegrees, TransferBackAlpha)
+    Box(modifier.cardLayer()) {
+        TiltedCard(fromAccount, TransferBackTop, TRANSFER_BACK_TILT_DEGREES)
         if (toAccount != null) {
-            TiltedCard(
-                account = toAccount,
-                top = TransferFrontTop,
-                height = CardMinHeight,
-                tilt = MoneySize.ROW_CARD_TILT_DEGREES,
-                alpha = TransferFrontAlpha,
-                edge = MoneyTheme.colors.onAccent.copy(alpha = 0.85f),
-            )
+            TiltedCard(toAccount, TransferFrontTop, MoneySize.ROW_CARD_TILT_DEGREES, edge = MoneyTheme.colors.onAccent)
         }
     }
 }
 
-/** The face of [account]'s card without its name, which the row says already. */
+/**
+ * The face of [account]'s card without its name, which the row says already. It is as wide as the amounts allow and
+ * shows its upper part, where most cards carry their mark. When the mark is in the middle, the card moves up behind
+ * its rows of [rowsHeight]; without a height the card stays at [top] and only its picture moves up.
+ */
 @Composable
-private fun TiltedCard(account: LedgerAccountUi, top: Dp, height: Dp, tilt: Float, alpha: Float, edge: Color? = null) {
+private fun TiltedCard(account: LedgerAccountUi, top: Dp, tilt: Float, rowsHeight: Dp? = null, edge: Color? = null) {
     val photo = rememberCoverBitmap(account.coverImagePath)
     val shape = RoundedCornerShape(MoneyRadius.Tile)
-    val shownAlpha = if (MoneyTheme.colors.isDark) alpha * DARK_CARD_BOOST else alpha
+    val width = LocalConfiguration.current.screenWidthDp.dp - AmountRoom
+    val height = width / MoneySize.CARD_ASPECT_RATIO
+    val middle = photo != null && hasLogoInMiddle(account.coverImagePath)
+    val drop = width / 2 * tan(Math.toRadians(tilt.toDouble())).toFloat()
+    val shownTop = if (middle && rowsHeight != null) minOf(top, rowsHeight / 2 - height * MIDDLE_LOGO_CENTER - drop) else top
+    val pictureUp = if (middle && rowsHeight == null) height * MIDDLE_LOGO_TOP else 0.dp
     Box(
         Modifier
             .wrapContentSize(align = Alignment.TopStart, unbounded = true)
-            .offset(x = CardLeft, y = top)
-            .size(width = height * MoneySize.CARD_ASPECT_RATIO, height = height)
+            .offset(x = CardLeft, y = shownTop)
+            .size(width = width, height = height)
             .graphicsLayer {
                 rotationZ = tilt
                 transformOrigin = TransformOrigin(0f, 0f)
-                this.alpha = shownAlpha
             }
             .clip(shape)
             .drawBehind { if (photo == null) drawRect(DefaultCardSkin.brush(size.width, size.height)) }
             .then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier),
     ) {
-        if (photo != null) Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (photo != null) {
+            Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().offset(y = -pictureUp))
+        }
     }
 }
 
 /**
- * Clips the card layer to its container and fades it smoothly to transparent across the row:
- * strongest at the edge, about half behind the text, and gone where the amounts begin.
+ * Keeps the cards inside their rows and makes them faint together, so that one card never shines through another:
+ * strongest at the edge of the screen, about half of that behind the text, and less towards the amounts.
  */
-private fun Modifier.cardHorizontalFade(maskColor: Color): Modifier = this
-    .clipToBounds()
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        val width = size.width
-        if (width > 0f) {
-            val stopFull = (CardFadeFullEnd.toPx() / width).coerceIn(0f, 1f)
-            val stopTextStart = (MoneySize.LedgerTextStart.toPx() / width).coerceIn(stopFull, 1f)
-            val stopMid = CardFadeMidFraction.coerceAtLeast(stopTextStart)
-            val stopClear = CardFadeClearFraction.coerceAtLeast(stopMid)
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colorStops = arrayOf(
-                        0f to maskColor,
-                        stopFull to maskColor,
-                        stopTextStart to maskColor.copy(alpha = CardFadeTextStartAlpha),
-                        stopMid to maskColor.copy(alpha = CardFadeMidAlpha),
-                        stopClear to maskColor.copy(alpha = 0f),
-                        1f to maskColor.copy(alpha = 0f),
-                    ),
-                ),
-                blendMode = BlendMode.DstIn,
-            )
+@Composable
+private fun Modifier.cardLayer(): Modifier {
+    val mask = MoneyTheme.colors.shade
+    val layerAlpha = if (MoneyTheme.colors.isDark) DARK_CARDS_ALPHA else CARDS_ALPHA
+    return clipToBounds()
+        .graphicsLayer {
+            compositingStrategy = CompositingStrategy.Offscreen
+            alpha = layerAlpha
         }
-    }
+        .drawWithContent {
+            drawContent()
+            val width = size.width
+            if (width > 0f) {
+                val stopFull = (CardFadeFullEnd.toPx() / width).coerceIn(0f, 1f)
+                val stopTextStart = (MoneySize.LedgerTextStart.toPx() / width).coerceIn(stopFull, 1f)
+                val stopMid = CardFadeMidFraction.coerceAtLeast(stopTextStart)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to mask,
+                        stopFull to mask,
+                        stopTextStart to mask.copy(alpha = CardFadeTextStartAlpha),
+                        stopMid to mask.copy(alpha = CardFadeMidAlpha),
+                        1f to mask.copy(alpha = CARD_FADE_END_ALPHA),
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }
+}
 
 /** Formats [row]'s amount with the sign rule for its [TransactionType] and [hideAmounts]. */
 internal fun ledgerAmountText(row: LedgerRowUi, hideAmounts: Boolean): String = when (row.type) {
@@ -552,7 +561,7 @@ internal fun ledgerAmountText(row: LedgerRowUi, hideAmounts: Boolean): String = 
 internal fun ledgerAmountColor(type: TransactionType): Color {
     val colors = MoneyTheme.colors
     return when (type) {
-        TransactionType.EXPENSE -> colors.inkPrimary
+        TransactionType.EXPENSE -> colors.expense
         TransactionType.INCOME -> colors.income
         else -> colors.inkSecondary
     }

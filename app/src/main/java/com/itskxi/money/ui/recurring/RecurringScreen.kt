@@ -470,7 +470,7 @@ private fun recurringAmountColor(type: TransactionType, stopped: Boolean): Color
     val colors = MoneyTheme.colors
     if (stopped) return colors.inkMuted
     return when (type) {
-        TransactionType.EXPENSE -> colors.inkPrimary
+        TransactionType.EXPENSE -> colors.expense
         TransactionType.INCOME -> colors.income
         else -> colors.inkSecondary
     }

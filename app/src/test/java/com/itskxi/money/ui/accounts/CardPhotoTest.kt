@@ -18,6 +18,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -61,5 +63,19 @@ class CardPhotoTest {
         compose.onNodeWithContentDescription("Travel").assertExists()
         compose.onNodeWithText("SAVINGS").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/card-photo.png")
+    }
+
+    @Test
+    fun aLogoInTheMiddleIsFound() {
+        fun card(vararg textAt: Float): Bitmap = Bitmap.createBitmap(793, 500, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(0xFF2F6FBF.toInt())
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 90f }
+            textAt.forEach { canvas.drawText("SAMPLE", 200f, it, paint) }
+        }
+        assertTrue(showsLogoInMiddle(card(270f)))
+        assertFalse(showsLogoInMiddle(card(110f)))
+        assertFalse(showsLogoInMiddle(card(110f, 270f)))
+        assertFalse(showsLogoInMiddle(card()))
     }
 }

@@ -28,7 +28,7 @@ object MoneySize {
     const val CARD_ASPECT_RATIO = 1.586f
 
     /** Clockwise tilt of the account card art drawn behind ledger rows. */
-    const val ROW_CARD_TILT_DEGREES = 10f
+    const val ROW_CARD_TILT_DEGREES = 5f
 }
 
 /** Animation timing (docs/DESIGN.md, section 3). */
