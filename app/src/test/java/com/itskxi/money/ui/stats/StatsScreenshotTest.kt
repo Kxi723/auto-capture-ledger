@@ -6,12 +6,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.ThemePalette
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.LocalDate
 import java.time.YearMonth
 
 /**
@@ -38,6 +38,21 @@ class StatsScreenshotTest {
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/stats-month.png")
+    }
+
+    @Test
+    fun statsDark() = capture("stats-dark", ThemePalette.Dark, sampleStatsState())
+
+    @Test
+    fun statsMany() = capture("stats-many", ThemePalette.Light, sampleStatsState().copy(categories = manyCategories()))
+
+    @Test
+    fun statsManyDark() = capture("stats-many-dark", ThemePalette.Dark, sampleStatsState(selectedCategoryId = "expense.transport").copy(categories = manyCategories()))
+
+    private fun capture(name: String, palette: ThemePalette, state: StatsUiState) {
+        compose.setContent { MoneyTheme(palette) { StatsScreen(state = state, actions = StatsActions()) } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
 
     @Test
@@ -84,9 +99,6 @@ class StatsScreenshotTest {
                         trend = (5 downTo 0).map { back ->
                             StatsMonthUi(emptyMonth.minusMonths(back.toLong()))
                         },
-                        accounts = sampleAccounts(),
-                        balanceAccountId = null,
-                        balance = emptyList(),
                         hideAmounts = false,
                     ),
                     actions = StatsActions(),
@@ -111,11 +123,6 @@ class StatsScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/stats-hidden.png")
     }
 }
-
-private fun sampleAccounts(): List<StatsAccountUi> = listOf(
-    StatsAccountUi("acc-savings", "Savings"),
-    StatsAccountUi("acc-ewallet", "E-wallet"),
-)
 
 private fun sampleStatsState(
     kind: CategoryKind = CategoryKind.EXPENSE,
@@ -143,9 +150,7 @@ private fun sampleStatsState(
             StatsMonthUi(YearMonth.of(2026, 11), spentSen = 176_000L, incomeSen = 480_000L),
             StatsMonthUi(dec, spentSen = 160_000L, incomeSen = 510_000L),
         ),
-        accounts = sampleAccounts(),
-        balanceAccountId = null,
-        balance = sampleBalancePoints(),
+        pace = StatsPaceUi(dec, 31, samplePace(20, 8_000), samplePace(31, 8_600)),
         hideAmounts = hideAmounts,
     )
 }
@@ -257,19 +262,13 @@ private fun sampleIncomeCategories(): List<StatsCategoryUi> = listOf(
     ),
 )
 
-/** 173 daily points covering 1 Jul 2026 to 20 Dec 2026, matching the 6-month trend window. */
-private fun sampleBalancePoints(): List<StatsBalancePoint> {
-    val start = LocalDate.of(2026, 7, 1)
-    var balance = 380_000L
-    return List(173) { day ->
-        val date = start.plusDays(day.toLong())
-        balance += when {
-            date.dayOfMonth == 25 -> 480_000L
-            date.dayOfMonth == 1 -> -120_000L
-            date.dayOfMonth == 10 -> -35_000L
-            day % 3 == 0 -> -11_500L
-            else -> -4_200L
-        }
-        StatsBalancePoint(date, balance)
-    }
-}
+/** Rent on the 1st and uneven days after it. */
+private fun samplePace(days: Int, perDay: Long): List<Long> =
+    (1..days).map { day -> if (day == 1) 30_000L else perDay * listOf(3, 5, 12, 2, 8, 20, 6)[day % 7] / 10 }.runningReduce(Long::plus)
+
+/** Ten categories, the last ones tiny. */
+private fun manyCategories(): List<StatsCategoryUi> = listOf(
+    Triple("food", "Food & Drinks", 34f), Triple("transport", "Transport", 17f), Triple("shopping", "Shopping", 13f), Triple("dating", "Dating", 10f),
+    Triple("entertainment", "Entertainment", 8f), Triple("health", "Care & Health", 6f), Triple("bills", "Bills & Subscriptions", 5f), Triple("home", "Home", 3f),
+    Triple("education", "Education", 2.5f), Triple("other", "Other", 1.5f),
+).map { (id, name, percent) -> StatsCategoryUi("expense.$id", name, if (id == "education") "edu" else id, (percent * 1_600).toLong(), percent / 100, 2, emptyList()) }

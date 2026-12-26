@@ -171,10 +171,6 @@ class AddEntryCurrencyTest {
         val all = stats.state.first { !it.loading }
         assertEquals(3851L, all.summary.spentSen)
         assertEquals(3851L, all.categories.single().amountSen)
-        assertEquals(28_240L, all.balance.last().balanceSen)
-        stats.setBalanceAccount(sgCash)
-        val own = stats.state.first { it.balanceAccountId == sgCash }
-        assertEquals(SGD, own.balanceCurrency)
-        assertEquals(8_800L, own.balance.last().balanceSen)
+        assertEquals(all.summary.spentSen, all.pace!!.spent.last())
     }
 }

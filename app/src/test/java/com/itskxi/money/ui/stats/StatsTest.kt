@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,9 +98,9 @@ class StatsTest {
     @Test
     fun entriesToConfirmCanBeLeftOut() = runTest {
         ledger.addPending("n1", EntryDraft(TransactionType.EXPENSE, 500, "expense.food", wallet, occurredAt = noon), EntrySource.NOTIFICATION)
-        val with = state { it.totalSen == 10500L }.balance.last().balanceSen
+        assertEquals(10500L, state { it.totalSen == 10500L }.pace!!.spent.last())
         preferences.setCountPending(false)
-        assertEquals(with + 500, state { it.totalSen == 10000L }.balance.last().balanceSen)
+        assertEquals(10000L, state { it.totalSen == 10000L }.pace!!.spent.last())
     }
 
     @Test
@@ -138,19 +139,52 @@ class StatsTest {
     }
 
     @Test
-    fun balanceLineEndsAtTheCurrentBalance() = runTest {
-        val total = state().balance
-        assertEquals(LocalDate.of(2026, 7, 1), total.first().date)
-        // The salary of last year came before the line starts.
-        assertEquals(100000L, total.first().balanceSen)
-        assertEquals(LocalDate.of(2026, 12, 20), total.last().date)
-        val bankNow = 100000L + 50000 - 700 - 3900 - 20100
-        assertEquals(bankNow + 99999, total.last().balanceSen)
+    fun paceComparesWithTheMonthsBefore() = runTest {
+        val pace = state().pace!!
+        assertEquals(31 to 20, pace.days to pace.spent.size)
+        // The transfer fee of the 17th, then food on the 18th, 19th and 20th.
+        assertEquals(listOf(0L, 100L, 1100L, 3100L, 10000L), pace.spent.takeLast(5))
+        // Only November had spending, 7.00 on the 20th; the empty months do not pull the average down.
+        assertEquals(listOf(0L, 700L, 700L), listOf(18, 19, 30).map { pace.usual!![it] })
+        assertEquals(9300L, pace.differenceSen)
 
-        viewModel.setBalanceAccount(bank)
-        assertEquals(bankNow, state { it.balanceAccountId == bank }.balance.last().balanceSen)
-        viewModel.selectMonth(YearMonth.of(2027, 8))
-        assertEquals(emptyList<Any>(), state { it.month.year == 2027 }.balance)
+        viewModel.previousMonth()
+        val november = state { it.month == december.minusMonths(1) }.pace!!
+        assertEquals(30, november.spent.size)
+        assertNull(november.usual)
+        viewModel.selectMonth(december.plusMonths(1))
+        assertNull(state { it.month.year == 2027 }.pace)
+    }
+
+    @Test
+    fun aLongMonthAgainstAShortOneKeepsItsTotal() = runTest {
+        val rows = ledger.observeAllActive().first().filter { it.type == TransactionType.EXPENSE }.take(1)
+            .flatMap { listOf(it.copy(amountSen = 900, occurredAt = LocalDateTime.of(2026, 2, 28, 9, 0)), it.copy(amountSen = 100, occurredAt = LocalDateTime.of(2026, 3, 1, 9, 0))) }
+        val march = spendingPace(rows, YearMonth.of(2026, 3), LocalDate.of(2026, 5, 1))!!
+        assertEquals(listOf(0L, 900L, 900L), listOf(26, 27, 30).map { march.usual!![it] })
+        assertEquals(-800L, march.differenceSen)
+    }
+
+    @Test
+    fun categoriesKeepTheirColour() {
+        val december = categoryColorSlots(listOf("expense.food", "expense.home", "expense.transport", "expense.other"), 8)
+        val november = categoryColorSlots(listOf("expense.transport", "expense.food"), 8)
+        assertEquals(december["expense.food"], november["expense.food"])
+        assertNull(december["expense.other"])
+        // More categories than hues: all different, and the smallest are grey.
+        val many = categoryColorSlots(listOf("expense.food", "expense.home", "expense.education", "a", "b", "c", "d", "e", "f", "g"), 8)
+        assertEquals((0..7).toSet(), many.values.filterNotNull().toSet())
+        assertEquals(setOf("f", "g"), many.filterValues { it == null }.keys)
+    }
+
+    @Test
+    fun badgesNeverOverlapAndStayNearTheirSlice() {
+        assertEquals(listOf(60f, 200f), badgeAngles(listOf(60f, 200f)))
+        val middles = listOf(70f, 180f, 260f, 310f, 325f, 332f, 338f, 344f, 349f, 354f)
+        val angles = badgeAngles(middles)
+        assertTrue(angles.size >= 6)
+        assertTrue(angles.zipWithNext().all { (a, b) -> b - a >= 13.4f } && angles.last() - angles.first() <= 346.6f)
+        assertTrue(angles.zip(middles).all { (a, b) -> kotlin.math.abs(a - b) <= 20f })
     }
 
     @Test

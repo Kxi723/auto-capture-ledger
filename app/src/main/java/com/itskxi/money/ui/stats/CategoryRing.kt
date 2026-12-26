@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -52,6 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
@@ -64,14 +68,33 @@ import com.itskxi.money.ui.theme.MoneyTheme
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private val MonthNameFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
 
-private val RingSize = 168.dp
-private val RingStrokeWidth = 18.dp
-private val RingSelectedStrokeWidth = 22.dp
+private val RingSize = 216.dp
+private val RingStrokeWidth = 30.dp
+private val RingSelectedStrokeWidth = 36.dp
+
+/** The ring with its badges around it. */
+private val RingAreaSize = 296.dp
+private val BadgeSize = 28.dp
+private val BadgeIconSize = 15.dp
+
+/** Middle of the ring to middle of a badge. */
+private val BadgeDistance = (RingAreaSize - BadgeSize) / 2
+
+/** Smaller slices have no badge; the list below names them. */
+private const val BADGE_MIN_SHARE = 0.02f
+
+/** Degrees between two badges, and how far one may move away from its slice. */
+private const val BADGE_STEP = 13.5f
+private const val BADGE_MAX_SHIFT = 20f
 private val RingHitSlop = 8.dp
 private const val RingSegmentGapDeg = 1.5f
 private const val RingMinSegmentSweepDeg = 3.5f
@@ -90,11 +113,22 @@ private data class RingSegment(
     val sweepAngle: Float,
     val hitStartDeg: Float,
     val hitEndDeg: Float,
-    val colorIndex: Int,
-)
+) {
+    /** Clockwise from the top. */
+    val middle: Float get() = startAngle + 90f + sweepAngle / 2f
+}
+
+/** The colour of each category, by id. */
+@Composable
+private fun rememberCategoryColors(categories: List<StatsCategoryUi>): Map<String, Color> {
+    val colors = MoneyTheme.colors
+    return remember(categories, colors) {
+        categoryColorSlots(categories.map { it.id }, colors.chart.size).mapValues { (_, slot) -> slot?.let(colors.chart::get) ?: colors.chartOther }
+    }
+}
 
 /**
- * Category breakdown card on the Stats screen: Spending / Income switch, centered interactive
+ * Category breakdown card on the Stats screen: Income / Spending switch, centered interactive
  * donut ring, and the ranked list of categories with expandable subcategories.
  *
  * @param kind whether spending or income categories are shown.
@@ -120,6 +154,7 @@ fun CategoryBreakdownCard(
 ) {
     val colors = MoneyTheme.colors
     val shape = RoundedCornerShape(MoneyRadius.Card)
+    val categoryColors = rememberCategoryColors(categories)
 
     Column(
         modifier = modifier
@@ -174,11 +209,10 @@ fun CategoryBreakdownCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                categories.forEachIndexed { index, category ->
-                    val segmentColor = colors.chart[index % colors.chart.size]
+                categories.forEach { category ->
                     CategoryRankingItem(
                         category = category,
-                        segmentColor = segmentColor,
+                        segmentColor = categoryColors.getValue(category.id),
                         isSelected = category.id == selectedCategoryId,
                         hideAmounts = hideAmounts,
                         onToggle = { onToggleCategory(category.id) },
@@ -191,7 +225,8 @@ fun CategoryBreakdownCard(
 
 /**
  * Centered donut ring showing each category's share clockwise from 12 o'clock, with the total or
- * selected category details in the middle. Tapping a segment on the ring toggles that category.
+ * selected category details in the middle, and the icon of every slice that is not tiny around it. Tapping a slice or
+ * its icon toggles that category.
  *
  * @param kind whether spending or income totals are displayed.
  * @param totalSen month total for [kind], in sen.
@@ -211,7 +246,13 @@ fun CategoryRing(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
+    val categoryColors = rememberCategoryColors(categories)
     val segments = remember(categories) { computeRingSegments(categories) }
+    val badges = remember(segments) {
+        val shares = categories.associate { it.id to it.share }
+        val shown = segments.filter { shares.getValue(it.categoryId) >= BADGE_MIN_SHARE }
+        shown.zip(badgeAngles(shown.map { it.middle }))
+    }
     val selectedCategory = remember(categories, selectedCategoryId) {
         selectedCategoryId?.let { id -> categories.firstOrNull { it.id == id } }
     }
@@ -220,9 +261,9 @@ fun CategoryRing(
 
     Box(
         modifier = modifier
-            .size(RingSize)
+            .size(RingAreaSize)
             .semantics { contentDescription = ringDescription }
-            .pointerInput(segments) {
+            .pointerInput(segments, badges) {
                 if (segments.isEmpty()) return@pointerInput
                 detectTapGestures { offset ->
                     val centerX = size.width / 2f
@@ -231,7 +272,12 @@ fun CategoryRing(
                     val dy = offset.y - centerY
                     val distance = hypot(dx, dy)
                     val selectedStrokePx = RingSelectedStrokeWidth.toPx()
-                    val ringRadius = minOf(size.width, size.height) / 2f - selectedStrokePx / 2f
+                    val badge = badges.minByOrNull { (_, angle) -> (offset - badgeCenter(angle)).getDistance() }
+                    if (badge != null && (offset - badgeCenter(badge.second)).getDistance() <= BadgeSize.toPx() * 0.7f) {
+                        currentOnToggle(badge.first.categoryId)
+                        return@detectTapGestures
+                    }
+                    val ringRadius = (RingSize.toPx() - selectedStrokePx) / 2f
                     val halfBand = selectedStrokePx / 2f + RingHitSlop.toPx()
                     if (distance < ringRadius - halfBand || distance > ringRadius + halfBand) {
                         return@detectTapGestures
@@ -251,9 +297,11 @@ fun CategoryRing(
                 val selectedStrokePx = RingSelectedStrokeWidth.toPx()
                 val normalStroke = Stroke(width = normalStrokePx, cap = StrokeCap.Butt)
                 val selectedStroke = Stroke(width = selectedStrokePx, cap = StrokeCap.Butt)
-                val inset = selectedStrokePx / 2f
+                val inset = (size.width - RingSize.toPx() + selectedStrokePx) / 2f
                 val arcTopLeft = Offset(inset, inset)
-                val arcSize = Size(size.width - selectedStrokePx, size.height - selectedStrokePx)
+                val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                val ringEdge = (RingSize.toPx() - selectedStrokePx + normalStrokePx) / 2f
+                val linePx = 1.5.dp.toPx()
 
                 onDrawBehind {
                     if (segments.isEmpty()) {
@@ -267,10 +315,13 @@ fun CategoryRing(
                             style = normalStroke,
                         )
                     } else {
+                        for ((segment, angle) in badges) {
+                            drawLine(categoryColors.getValue(segment.categoryId), onCircle(segment.middle, ringEdge), badgeCenter(angle), linePx)
+                        }
                         for (segment in segments) {
                             val isSelected = segment.categoryId == selectedCategoryId
                             drawArc(
-                                color = colors.chart[segment.colorIndex % colors.chart.size],
+                                color = categoryColors.getValue(segment.categoryId),
                                 startAngle = segment.startAngle,
                                 sweepAngle = segment.sweepAngle,
                                 useCenter = false,
@@ -284,8 +335,28 @@ fun CategoryRing(
             },
         contentAlignment = Alignment.Center,
     ) {
+        badges.forEach { (segment, angle) ->
+            val category = categories.first { it.id == segment.categoryId }
+            val color = categoryColors.getValue(category.id)
+            Box(
+                modifier = Modifier
+                    .offset {
+                        val center = onCircle(angle, BadgeDistance.toPx(), Offset.Zero)
+                        IntOffset(center.x.roundToInt(), center.y.roundToInt())
+                    }
+                    .size(BadgeSize)
+                    .clip(CircleShape)
+                    .background(colors.bgSurface)
+                    .background(color.copy(alpha = if (category.id == selectedCategoryId) 0.45f else BADGE_TINT))
+                    .border(1.5.dp, color, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(MoneyIcons.byKey(category.iconKey), contentDescription = null, tint = colors.inkPrimary, modifier = Modifier.size(BadgeIconSize))
+            }
+        }
+
         Column(
-            modifier = Modifier.padding(horizontal = 28.dp),
+            modifier = Modifier.width(RingSize - RingSelectedStrokeWidth * 2 - 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (selectedCategory == null) {
@@ -304,7 +375,7 @@ fun CategoryRing(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = formatMoney(totalSen, hide = hideAmounts),
-                    style = MoneyTheme.type.rowAmount.copy(fontSize = 15.sp, lineHeight = 19.sp),
+                    style = MoneyTheme.type.rowAmount.copy(fontSize = 19.sp, lineHeight = 24.sp),
                     color = colors.inkPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -325,7 +396,7 @@ fun CategoryRing(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = formatMoney(selectedCategory.amountSen, hide = hideAmounts),
-                    style = MoneyTheme.type.rowAmount.copy(fontSize = 14.5.sp, lineHeight = 18.sp),
+                    style = MoneyTheme.type.rowAmount.copy(fontSize = 18.sp, lineHeight = 23.sp),
                     color = colors.inkPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -334,7 +405,7 @@ fun CategoryRing(
                 Spacer(Modifier.height(1.dp))
                 Text(
                     text = percentText(selectedCategory.share),
-                    style = MoneyTheme.type.dayHeader.copy(fontSize = 11.sp, lineHeight = 13.sp),
+                    style = MoneyTheme.type.dayHeader.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
                     color = colors.accentInk,
                     maxLines = 1,
                     textAlign = TextAlign.Center,
@@ -360,15 +431,15 @@ private fun KindToggle(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KindSegment(
-            label = stringResource(R.string.stats_kind_spending),
-            selected = kind == CategoryKind.EXPENSE,
-            onClick = { onSetKind(CategoryKind.EXPENSE) },
-            modifier = Modifier.weight(1f),
-        )
-        KindSegment(
             label = stringResource(R.string.stats_kind_income),
             selected = kind == CategoryKind.INCOME,
             onClick = { onSetKind(CategoryKind.INCOME) },
+            modifier = Modifier.weight(1f),
+        )
+        KindSegment(
+            label = stringResource(R.string.stats_kind_spending),
+            selected = kind == CategoryKind.EXPENSE,
+            onClick = { onSetKind(CategoryKind.EXPENSE) },
             modifier = Modifier.weight(1f),
         )
     }
@@ -430,13 +501,13 @@ private fun CategoryRankingItem(
                 modifier = Modifier
                     .size(RankIconSize)
                     .clip(CircleShape)
-                    .background(colors.bgSubtle),
+                    .background(segmentColor.copy(alpha = BADGE_TINT)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = MoneyIcons.byKey(category.iconKey),
                     contentDescription = null,
-                    tint = colors.accentInk,
+                    tint = colors.inkPrimary,
                     modifier = Modifier.size(RankIconGlyphSize),
                 )
             }
@@ -583,6 +654,40 @@ private fun SubcategoryRow(
     }
 }
 
+/** How strong a category's colour is behind its icon. */
+private const val BADGE_TINT = 0.20f
+
+/** The point [degrees] clockwise from the top, [radius] away from [center]. */
+private fun onCircle(degrees: Float, radius: Float, center: Offset): Offset {
+    val radians = Math.toRadians(degrees - 90.0)
+    return center + Offset((cos(radians) * radius).toFloat(), (sin(radians) * radius).toFloat())
+}
+
+private fun DrawScope.onCircle(degrees: Float, radius: Float): Offset = onCircle(degrees, radius, center)
+
+private fun Density.badgeCenter(degrees: Float): Offset {
+    val middle = RingAreaSize.toPx() / 2f
+    return onCircle(degrees, BadgeDistance.toPx(), Offset(middle, middle))
+}
+
+/**
+ * Where the badges of slices with these [middles] go, in degrees clockwise: at their slice, or moved just enough to
+ * keep [BADGE_STEP] between them. Slices come largest first, so when a badge would end up too far away, the last ones
+ * lose theirs and the result is shorter than [middles].
+ */
+internal fun badgeAngles(middles: List<Float>): List<Float> {
+    var count = middles.size
+    while (count > 0) {
+        val angles = middles.take(count).toFloatArray()
+        for (i in 1 until count) angles[i] = maxOf(angles[i], angles[i - 1] + BADGE_STEP)
+        angles[count - 1] = minOf(angles[count - 1], angles[0] + 360f - BADGE_STEP)
+        for (i in count - 2 downTo 1) angles[i] = minOf(angles[i], angles[i + 1] - BADGE_STEP)
+        if (angles.indices.all { abs(angles[it] - middles[it]) <= BADGE_MAX_SHIFT }) return angles.asList()
+        count--
+    }
+    return emptyList()
+}
+
 /**
  * Computes clockwise arc geometry starting from 12 o'clock (-90°), guaranteeing tiny slices remain
  * visible while the sum of arcs and gaps never exceeds 360°.
@@ -598,7 +703,6 @@ private fun computeRingSegments(categories: List<StatsCategoryUi>): List<RingSeg
                 sweepAngle = 360f,
                 hitStartDeg = 0f,
                 hitEndDeg = 360f,
-                colorIndex = 0,
             ),
         )
     }
@@ -648,7 +752,6 @@ private fun computeRingSegments(categories: List<StatsCategoryUi>): List<RingSeg
             sweepAngle = sweep,
             hitStartDeg = hitStart,
             hitEndDeg = hitEnd,
-            colorIndex = i,
         )
     }
 }

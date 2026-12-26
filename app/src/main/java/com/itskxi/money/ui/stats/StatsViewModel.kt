@@ -14,7 +14,6 @@ import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.data.counted
 import com.itskxi.money.domain.CategoryKind
-import com.itskxi.money.domain.MYR
 import com.itskxi.money.ui.budgets.BudgetUi
 import com.itskxi.money.ui.budgets.monthBudgets
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,14 +43,8 @@ data class StatsUiState(
     val selectedCategoryId: String? = null,
     /** Six months, oldest first; one of them is [month]. */
     val trend: List<StatsMonthUi> = emptyList(),
-    /** Accounts the balance line can show. */
-    val accounts: List<StatsAccountUi> = emptyList(),
-    /** Account shown in the balance line, or null for total assets. */
-    val balanceAccountId: String? = null,
-    /** Currency of [balance]: the chosen account's, or MYR for total assets. */
-    val balanceCurrency: String = MYR,
-    /** One point per day over the same six months; empty for months in the future. */
-    val balance: List<StatsBalancePoint> = emptyList(),
+    /** How fast the month's money goes against the months before; null for a month in the future. */
+    val pace: StatsPaceUi? = null,
     /** The overall budget of the shown month, or null when none is set or the month is not the current one. */
     val budget: BudgetUi? = null,
     /** Show every amount as "RM ***" (eye button on Accounts). */
@@ -67,7 +60,6 @@ private data class StatsControls(
     val month: YearMonth,
     val kind: CategoryKind = CategoryKind.EXPENSE,
     val categoryId: String? = null,
-    val accountId: String? = null,
 )
 
 /** State and actions behind the Stats tab (docs/DESIGN.md, section 8). */
@@ -104,8 +96,6 @@ class StatsViewModel(
         val inMyr = entriesInMyr(entries, accountList, fx.rateMicros)
         val trend = monthTotals(inMyr, end)
         val ranking = categoryRanking(inMyr, c.month, c.kind, cats)
-        val shownAccounts = accountList.filter { !it.archived }
-        val accountId = c.accountId?.takeIf { id -> shownAccounts.any { it.id == id } }
         StatsUiState(
             loading = false,
             summary = trend.first { it.month == c.month },
@@ -114,10 +104,7 @@ class StatsViewModel(
             categories = ranking,
             selectedCategoryId = c.categoryId?.takeIf { id -> ranking.any { it.id == id } },
             trend = trend,
-            accounts = shownAccounts.map { StatsAccountUi(it.id, it.name) },
-            balanceAccountId = accountId,
-            balanceCurrency = accountList.firstOrNull { it.id == accountId }?.currency ?: MYR,
-            balance = balanceLine(entries, accountList, accountId, end, LocalDate.now(clock), fx.rateMicros),
+            pace = spendingPace(inMyr, c.month, LocalDate.now(clock)),
             budget = if (c.month == current) monthBudgets(budgetList, inMyr, cats, c.month, LocalDate.now(clock)).total else null,
             hideAmounts = hide,
         )
@@ -139,9 +126,6 @@ class StatsViewModel(
     /** Opens a category, or closes it when it is already open. */
     fun toggleCategory(categoryId: String) =
         controls.update { it.copy(categoryId = categoryId.takeIf { id -> id != it.categoryId }) }
-
-    /** Chooses the account of the balance line; null for total assets. */
-    fun setBalanceAccount(accountId: String?) = controls.update { it.copy(accountId = accountId) }
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {

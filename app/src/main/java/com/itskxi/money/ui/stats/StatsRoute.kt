@@ -23,8 +23,6 @@ data class StatsActions(
     val onSetKind: (CategoryKind) -> Unit = {},
     /** Tapping a ring segment or ranking row: opens the category, or closes the open one. */
     val onToggleCategory: (categoryId: String) -> Unit = {},
-    /** Account of the balance line; null for total assets. */
-    val onSetBalanceAccount: (accountId: String?) -> Unit = {},
     /** Tapping the budget card. */
     val onOpenBudgets: () -> Unit = {},
 )
@@ -46,7 +44,6 @@ fun StatsRoute(
             onSelectMonth = viewModel::selectMonth,
             onSetKind = viewModel::setKind,
             onToggleCategory = viewModel::toggleCategory,
-            onSetBalanceAccount = viewModel::setBalanceAccount,
             onOpenBudgets = { openBudgets() },
         )
     }

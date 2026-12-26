@@ -59,7 +59,7 @@
 `heat1 #EEF2F7` · `heat2 #DAE3F0` · `heat3 #B4C6DF` · `heat4 #819EC8` · `heat5 #4E6FA3`；深色 `#232C3B` · `#2A384F` · `#334766` · `#3F5980` · `#4E6D9D`（2026-12-27 定案）
 
 ### 统计图表
-`#6A8BBF` · `#4A6A9B` · `#8FAAD4` · `#36527D` · `#B1C4E2` · `#6F829E` · `#CBD7EA`
+浅色 `#3F74C4` · `#E2794E` · `#2A9A7E` · `#E0A528` · `#8062C6` · `#D4608F` · `#6E9A2E` · `#A8553F`，其他 `#9AA6B8`；深色 `#5C8FDB` · `#D4714A` · `#2FA287` · `#C79420` · `#8872DC` · `#D95C82` · `#7AA03A` · `#B5654F`，其他 `#6F7E95`（2026-12-27，项目主人同意图表不限蓝色；待试用）。每个分类有自己的固定颜色，被占用时才换下一个（`categoryColorSlots`）。
 
 ### 账户卡面（渐变 135°，起色 → 止色）
 | 账户类型 | 起色 | 止色 | 卡面文字 |
@@ -169,7 +169,7 @@
 ---
 ## 8. 统计页、我的页
 
-- **Stats**：月份切换、支出 / 收入切换、分类环形图 + 排行（金额、占比，点开看子分类）、近 6 个月收支柱状图、余额走势线（总资产或单一账户）、说明 “Transfers, balance adjustments and IOUs are not counted”。
+- **Stats**（2026-12-27 改版，待试用）：月份切换；`Income / Spending` 切换；分类环形图（216dp，环宽 30dp，占比 2% 以上的分类在外圈有图标，太挤时往旁边让开）+ 排行（金额、占比，点开看子分类）；近 6 个月收支横条，最新的在上，写出整数金额；`Spending pace`（这个月每天累计花费，对比前 3 个月的平均，按住图可以看某一天）；说明 “Transfers, balance adjustments and IOUs are not counted”。上方没有收支汇总，也没有余额走势（项目主人 2026-12-27 拿掉）。
 - **Me**（2026-12-26 重新分类，名称由 Gemini 建议）：每个设定只占一行，分四组，内容多的另开一页。
   - Tracking：Categories、Budgets、Repeating entries
   - Automatic entry：Auto-add payments、AI settings

@@ -4,12 +4,9 @@ import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.data.inMyr
-import com.itskxi.money.data.toBalanceEntry
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.TransactionType
-import com.itskxi.money.domain.accountBalances
-import com.itskxi.money.ui.accounts.toMyr
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -42,13 +39,25 @@ data class StatsSubcategoryUi(
     val entries: Int,
 )
 
-/** Balance at the end of a day. */
-data class StatsBalancePoint(val date: LocalDate, val balanceSen: Long)
+/** How fast the money goes in one month, day by day. */
+data class StatsPaceUi(
+    val month: YearMonth,
+    /** Days of the month. */
+    val days: Int,
+    /** Spent from the 1st up to each day; ends today in the current month. */
+    val spent: List<Long>,
+    /** The same for the average of up to [PACE_MONTHS] months before, for every day; null when there are none. */
+    val usual: List<Long>?,
+) {
+    /** How much more (or, below 0, less) was spent than usual by the last day of [spent]. */
+    val differenceSen: Long? get() = usual?.let { spent.last() - it[spent.lastIndex] }
+}
 
-data class StatsAccountUi(val id: String, val name: String)
-
-/** How many months the bar chart and the balance line cover. */
+/** How many months the bar chart covers. */
 const val STATS_MONTHS = 6
+
+/** How many months before make up the usual pace. */
+private const val PACE_MONTHS = 3L
 
 /** Category that transfer fees are counted under (docs/CATEGORIES.md: a fee is spending). */
 private const val FEE_CATEGORY = "expense.finance.bankfees"
@@ -150,47 +159,60 @@ internal fun categoryRanking(
 private fun share(part: Long, whole: Long): Float = if (whole == 0L) 0f else (part.toDouble() / whole).toFloat()
 
 /**
- * Closing balance of every day over the [STATS_MONTHS] months ending with [last], but never past
- * [today].
+ * The spending pace of [month], or null for a month that has not begun.
  *
- * @param accountId one account (in its own currency), or null for total assets in ringgit (same
- *   accounts as on the Accounts tab).
- * @param rateMicros latest MYR per SGD, for SGD accounts in the total.
+ * @param entries with amounts in ringgit. Months without any spending do not count towards the usual pace.
  */
-internal fun balanceLine(
-    entries: List<TransactionEntity>,
-    accounts: List<AccountEntity>,
-    accountId: String?,
-    last: YearMonth,
-    today: LocalDate,
-    rateMicros: Long? = null,
-): List<StatsBalancePoint> {
-    val shown = accounts.filter { if (accountId != null) it.id == accountId else !it.archived && it.includeInTotal }
-    val currencies = shown.associate { it.id to it.currency }
-    val start = last.minusMonths(STATS_MONTHS - 1L).atDay(1)
-    val end = minOf(last.atEndOfMonth(), today)
-    if (start > end) return emptyList()
+internal fun spendingPace(entries: List<TransactionEntity>, month: YearMonth, today: LocalDate): StatsPaceUi? {
+    val lastDay = minOf(month.atEndOfMonth(), today)
+    if (lastDay < month.atDay(1)) return null
+    val earliest = month.minusMonths(PACE_MONTHS)
+    val byMonth = entries.filter { YearMonth.from(it.occurredAt) in earliest..month }.groupBy { YearMonth.from(it.occurredAt) }
 
-    // Added up per currency and converted only for showing, so rounding never piles up.
-    val balances = HashMap<String, Long>()
-    fun add(rows: List<TransactionEntity>) =
-        accountBalances(rows.map { it.toBalanceEntry() }).forEach { (id, sen) ->
-            currencies[id]?.let { balances[it] = Math.addExact(balances[it] ?: 0L, sen) }
+    /** Spent up to each of [days] days; a shorter month stays at its total. */
+    fun spentUpTo(of: YearMonth, days: Int): List<Long> {
+        val perDay = LongArray(days)
+        byMonth[of].orEmpty().forEach { entry ->
+            val item = entry.counted()?.takeIf { it.kind == CategoryKind.EXPENSE } ?: return@forEach
+            val index = entry.occurredAt.dayOfMonth - 1
+            if (index < days) perDay[index] = Math.addExact(perDay[index], item.sen)
         }
-
-    fun total(): Long = if (accountId != null) {
-        balances.values.sum()
-    } else {
-        balances.entries.sumOf { (currency, sen) -> toMyr(sen, currency, rateMicros) }
+        return perDay.asList().runningReduce(Math::addExact)
     }
 
-    val (before, during) = entries.partition { it.occurredAt < start.atStartOfDay() }
-    val byDay = during.groupBy { it.occurredAt.toLocalDate() }
-    add(before)
-    return generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.map { day ->
-        byDay[day]?.let(::add)
-        StatsBalancePoint(day, total())
-    }.toList()
+    val days = month.lengthOfMonth()
+    val before = (1..PACE_MONTHS).map { spentUpTo(month.minusMonths(it), days) }.filter { it.last() > 0 }
+    return StatsPaceUi(
+        month = month,
+        days = days,
+        spent = spentUpTo(month, lastDay.dayOfMonth),
+        usual = if (before.isEmpty()) null else List(days) { day -> before.sumOf { it[day] } / before.size },
+    )
+}
+
+/** The hue of the categories people use most, by id. They keep it from month to month. */
+private val HomeSlots = mapOf(
+    "expense.home" to 0, "expense.food" to 1, "expense.transport" to 2, "expense.bills" to 3,
+    "expense.shopping" to 4, "expense.entertainment" to 5, "expense.health" to 6, "expense.finance" to 7,
+    "expense.dating" to 7, "expense.social" to 6, "expense.education" to 0,
+    "income.salary" to 0, "income.family" to 1, "income.interest" to 2, "income.cashback" to 3,
+    "income.gifts" to 5, "income.education" to 4,
+)
+
+/**
+ * Deals [hues] hues out to the categories [ids] (largest first): each its own when that is free, else the next free
+ * one. "Other" and what is left over get null, which means grey.
+ */
+internal fun categoryColorSlots(ids: List<String>, hues: Int): Map<String, Int?> {
+    val taken = BooleanArray(hues)
+    val slots = HashMap<String, Int?>()
+    ids.forEach { id -> HomeSlots[id]?.takeIf { it < hues && !taken[it] }?.let { taken[it] = true; slots[id] = it } }
+    ids.filter { it !in slots }.forEach { id ->
+        val free = if (id.endsWith(".other")) -1 else taken.indexOfFirst { !it }
+        if (free >= 0) taken[free] = true
+        slots[id] = free.takeIf { it >= 0 }
+    }
+    return slots
 }
 
 /** "42%", "<1%" for something tiny but not nothing. */

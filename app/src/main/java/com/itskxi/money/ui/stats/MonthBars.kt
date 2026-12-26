@@ -1,6 +1,6 @@
 package com.itskxi.money.ui.stats
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,24 +16,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
@@ -49,27 +54,22 @@ private val MonthShortFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern
 private val MonthYearShortFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 private val MonthYearFullFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
-private val BarChartHeight = 110.dp
-private val MinBarHeight = 3.dp
-private val BarWidth = 11.dp
-private val BarPairGap = 3.dp
-private val BarShape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 2.dp, bottomEnd = 2.dp)
+private val MonthLabelWidth = 32.dp
+private val AmountWidth = 72.dp
+private val BarHeight = 9.dp
+private val MinBarWidth = 3.dp
+private val BarLineHeight = 16.dp
 private val LegendDotSize = 8.dp
-private const val UnselectedBarAlpha = 0.55f
-
-private data class MonthBarHeights(
-    val spentHeight: Dp,
-    val incomeHeight: Dp,
-)
+private const val UnselectedBarAlpha = 0.6f
 
 /**
- * Six-month trend card showing side-by-side spending and income bars for each month. Tapping a
- * month column selects that month.
+ * Income and spending of six months, newest first, as lying bars with their amounts in whole ringgit. Tapping a month
+ * selects it.
  *
  * @param trend six months of totals, oldest first.
  * @param selectedMonth currently active month on the Stats screen.
  * @param isCurrentMonth true when [selectedMonth] is the current calendar month.
- * @param hideAmounts true when amounts in accessibility descriptions should be masked.
+ * @param hideAmounts true when amounts should be masked.
  * @param onSelectMonth called with the tapped month.
  */
 @Composable
@@ -91,15 +91,7 @@ fun MonthlyTrendCard(
     }
     val chartDescription = stringResource(R.string.stats_trend_chart_cd)
 
-    val heights = remember(trend) {
-        val maxSen = trend.maxOfOrNull { maxOf(it.spentSen, it.incomeSen) } ?: 0L
-        trend.map { item ->
-            MonthBarHeights(
-                spentHeight = barHeightDp(item.spentSen, maxSen),
-                incomeHeight = barHeightDp(item.incomeSen, maxSen),
-            )
-        }
-    }
+    val maxSen = trend.maxOfOrNull { maxOf(it.spentSen, it.incomeSen) } ?: 0L
 
     Column(
         modifier = modifier
@@ -136,38 +128,27 @@ fun MonthlyTrendCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 LegendEntry(
-                    color = colors.accent,
-                    label = stringResource(R.string.stats_trend_legend_spent),
-                )
-                LegendEntry(
                     color = colors.bgAccentTint,
                     label = stringResource(R.string.stats_trend_legend_income),
+                )
+                LegendEntry(
+                    color = colors.accent,
+                    label = stringResource(R.string.stats_trend_legend_spent),
                 )
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = chartDescription },
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                trend.forEachIndexed { index, item ->
-                    val isSelected = item.month == selectedMonth
-                    val barHeights = heights[index]
-                    MonthBarColumn(
+        Column(Modifier.fillMaxWidth().semantics { contentDescription = chartDescription }) {
+            trend.asReversed().forEach { item ->
+                key(item.month) {
+                    MonthRow(
                         item = item,
-                        targetSpentHeight = barHeights.spentHeight,
-                        targetIncomeHeight = barHeights.incomeHeight,
-                        isSelected = isSelected,
+                        maxSen = maxSen,
+                        isSelected = item.month == selectedMonth,
                         hideAmounts = hideAmounts,
                         onClick = { onSelectMonth(item.month) },
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -200,92 +181,77 @@ private fun LegendEntry(
 }
 
 @Composable
-private fun MonthBarColumn(
-    item: StatsMonthUi,
-    targetSpentHeight: Dp,
-    targetIncomeHeight: Dp,
-    isSelected: Boolean,
-    hideAmounts: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun MonthRow(item: StatsMonthUi, maxSen: Long, isSelected: Boolean, hideAmounts: Boolean, onClick: () -> Unit) {
     val colors = MoneyTheme.colors
-    val alpha = if (isSelected) 1f else UnselectedBarAlpha
-    val spentHeight by animateDpAsState(
-        targetValue = targetSpentHeight,
-        animationSpec = tween(MoneyMotion.MEDIUM_MILLIS, easing = MoneyMotion.Decelerate),
-        label = "spentBarHeight",
-    )
-    val incomeHeight by animateDpAsState(
-        targetValue = targetIncomeHeight,
-        animationSpec = tween(MoneyMotion.MEDIUM_MILLIS, easing = MoneyMotion.Decelerate),
-        label = "incomeBarHeight",
-    )
-    val columnDescription = stringResource(
+    val barAlpha = if (isSelected) 1f else UnselectedBarAlpha
+    val description = stringResource(
         R.string.stats_trend_bar_cd,
         item.month.format(MonthYearFullFormatter),
         formatMoney(item.spentSen, hide = hideAmounts),
         formatMoney(item.incomeSen, hide = hideAmounts),
     )
-
-    Column(
-        modifier = modifier
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .semantics(mergeDescendants = true) {
+            .background(if (isSelected) colors.bgAccentSoft.copy(alpha = 0.6f) else Color.Transparent)
+            .clearAndSetSemantics {
+                role = Role.Button
                 selected = isSelected
-                contentDescription = columnDescription
+                contentDescription = description
+                onClick { onClick(); true }
             }
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(BarChartHeight),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(BarPairGap),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(BarWidth)
-                        .height(spentHeight)
-                        .clip(BarShape)
-                        .background(colors.accent.copy(alpha = alpha)),
-                )
-                Box(
-                    modifier = Modifier
-                        .width(BarWidth)
-                        .height(incomeHeight)
-                        .clip(BarShape)
-                        .background(colors.bgAccentTint.copy(alpha = alpha)),
-                )
-            }
-        }
-
-        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-
-        Spacer(Modifier.height(6.dp))
-
         Text(
             text = item.month.format(MonthShortFormatter),
-            style = MoneyTheme.type.rowMeta.copy(
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            ),
-            color = if (isSelected) colors.accentInk else colors.inkMuted,
+            style = MoneyTheme.type.rowMeta.copy(fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
+            color = if (isSelected) colors.accentInk else colors.inkSecondary,
             maxLines = 1,
+            modifier = Modifier.width(MonthLabelWidth),
+        )
+        Column(Modifier.weight(1f)) {
+            MonthBar(item.incomeSen, maxSen, colors.bgAccentTint.copy(alpha = barAlpha), hideAmounts)
+            MonthBar(item.spentSen, maxSen, colors.accent.copy(alpha = barAlpha), hideAmounts)
+        }
+    }
+}
+
+@Composable
+private fun MonthBar(sen: Long, maxSen: Long, color: Color, hideAmounts: Boolean) {
+    val fraction by animateFloatAsState(
+        targetValue = if (maxSen <= 0L) 0f else (sen.toDouble() / maxSen).toFloat(),
+        animationSpec = tween(MoneyMotion.MEDIUM_MILLIS, easing = MoneyMotion.Decelerate),
+        label = "monthBar",
+    )
+    Row(Modifier.fillMaxWidth().height(BarLineHeight), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(
+            Modifier
+                .weight(1f)
+                .height(BarHeight)
+                .drawBehind {
+                    if (fraction > 0f) {
+                        val width = (size.width * fraction).coerceAtLeast(MinBarWidth.toPx())
+                        drawRoundRect(color, size = Size(width, size.height), cornerRadius = CornerRadius(4.dp.toPx()))
+                    }
+                },
+        )
+        Text(
+            text = wholeMoney(sen, hideAmounts),
+            style = MoneyTheme.type.rowAmount.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp),
+            color = MoneyTheme.colors.inkPrimary,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.width(AmountWidth),
         )
     }
 }
 
-private fun barHeightDp(amountSen: Long, maxSen: Long): Dp {
-    if (amountSen <= 0L || maxSen <= 0L) return 0.dp
-    val ratio = (amountSen.toDouble() / maxSen.toDouble()).toFloat().coerceIn(0f, 1f)
-    return (BarChartHeight.value * ratio).dp.coerceAtLeast(MinBarHeight)
-}
+/** An amount to the nearest ringgit, "RM 4,800", where the sen would only be noise. */
+internal fun wholeMoney(sen: Long, hide: Boolean = false): String =
+    formatMoney(Math.floorDiv(sen + 50, 100L) * 100, hide = hide).removeSuffix(".00")
 
 @Preview(widthDp = 352, showBackground = true)
 @Composable

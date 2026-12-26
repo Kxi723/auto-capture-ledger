@@ -307,9 +307,6 @@
     <string name="stats_prev_month_cd">Previous month</string>
     <string name="stats_next_month_cd">Next month</string>
     <string name="stats_this_month_action">Jump to current month</string>
-    <string name="stats_summary_spent">Spent</string>
-    <string name="stats_summary_income">Income</string>
-    <string name="stats_summary_net">Net</string>
     <string name="stats_kind_spending">Spending</string>
     <string name="stats_kind_income">Income</string>
     <string name="stats_total_spent">Total spent</string>
@@ -324,11 +321,15 @@
     <string name="stats_trend_legend_income">Income</string>
     <string name="stats_trend_chart_cd">Six month spending and income chart</string>
     <string name="stats_trend_bar_cd">%1$s, spent %2$s, income %3$s</string>
-    <string name="stats_balance_title">Balance</string>
-    <string name="stats_balance_total_assets">Total assets</string>
-    <string name="stats_balance_account_cd">Choose account for balance chart, %1$s selected</string>
-    <string name="stats_balance_empty">No balance to show yet</string>
-    <string name="stats_balance_chart_cd">Balance trend chart for %1$s</string>
+    <string name="stats_pace_title">Spending pace</string>
+    <string name="stats_pace_less">%1$s less than usual</string>
+    <string name="stats_pace_more">%1$s more than usual</string>
+    <string name="stats_pace_same">About the same as usual</string>
+    <string name="stats_pace_by_day">%1$s by day %2$d</string>
+    <string name="stats_pace_no_usual">No earlier months to compare with yet</string>
+    <string name="stats_pace_usual">Usual</string>
+    <string name="stats_pace_not_yet">Not yet</string>
+    <string name="stats_pace_explained">Usual is the average of up to 3 months before</string>
     <string name="stats_footnote">Transfers, balance adjustments and IOUs are not counted</string>
 
     <!-- IOUs (task 014). -->
