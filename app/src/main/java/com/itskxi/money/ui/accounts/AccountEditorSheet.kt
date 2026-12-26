@@ -250,6 +250,7 @@ fun AccountEditorContent(
                 coverImagePath = existing?.coverImagePath,
                 balanceText = null,
                 compact = true,
+                washed = false,
                 modifier = Modifier
                     .fillMaxWidth(PreviewCardWidthFraction)
                     .aspectRatio(shape.aspectRatio),

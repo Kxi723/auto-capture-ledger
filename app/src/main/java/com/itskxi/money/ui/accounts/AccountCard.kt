@@ -67,6 +67,7 @@ private val DashGapLength = 6.dp
  * @param balanceText formatted balance for the bottom-left, or null to leave it out.
  * @param onSettings click handler of the top-right gear, or null to hide the gear.
  * @param compact true for the smaller preview in the settings sheet.
+ * @param washed false to show a photo as it is, when nothing is written over it.
  */
 @Composable
 fun AccountCardFace(
@@ -76,6 +77,7 @@ fun AccountCardFace(
     modifier: Modifier = Modifier,
     onSettings: (() -> Unit)? = null,
     compact: Boolean = false,
+    washed: Boolean = true,
 ) {
     val colors = MoneyTheme.colors
     val coverBitmap = rememberCoverBitmap(coverImagePath)
@@ -95,8 +97,8 @@ fun AccountCardFace(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            // Dark wash keeps the white name and balance readable over bright photos.
-            Box(
+            // Dark wash keeps what is written over bright photos readable.
+            if (washed) Box(
                 Modifier
                     .fillMaxSize()
                     .background(
