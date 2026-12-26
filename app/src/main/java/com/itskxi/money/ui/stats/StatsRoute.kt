@@ -21,7 +21,7 @@ data class StatsActions(
     /** Tapping a month in the bar chart. */
     val onSelectMonth: (YearMonth) -> Unit = {},
     val onSetKind: (CategoryKind) -> Unit = {},
-    /** Tapping a ring segment or ranking row: opens the category, or closes the open one. */
+    /** Tapping a category: opens the category, or closes the open one. */
     val onToggleCategory: (categoryId: String) -> Unit = {},
     /** Tapping the budget card. */
     val onOpenBudgets: () -> Unit = {},

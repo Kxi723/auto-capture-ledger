@@ -76,7 +76,7 @@ fun SpendingPaceCard(pace: StatsPaceUi, hideAmounts: Boolean, modifier: Modifier
             .padding(14.dp),
     ) {
         Text(
-            text = stringResource(R.string.stats_pace_title),
+            text = stringResource(if (pace.spent.size == pace.days) R.string.stats_pace_title_over else R.string.stats_pace_title),
             style = MoneyTheme.type.rowTitle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp),
             color = colors.inkPrimary,
         )

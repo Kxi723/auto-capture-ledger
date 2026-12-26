@@ -9,6 +9,7 @@ import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.TransactionType
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.abs
 
 /** Spent, received and what is left of one month. Transfers, adjustments and IOUs never count. */
 data class StatsMonthUi(val month: YearMonth, val spentSen: Long = 0, val incomeSen: Long = 0) {
@@ -190,29 +191,103 @@ internal fun spendingPace(entries: List<TransactionEntity>, month: YearMonth, to
     )
 }
 
-/** The hue of the categories people use most, by id. They keep it from month to month. */
-private val HomeSlots = mapOf(
-    "expense.home" to 0, "expense.food" to 1, "expense.transport" to 2, "expense.bills" to 3,
-    "expense.shopping" to 4, "expense.entertainment" to 5, "expense.health" to 6, "expense.finance" to 7,
-    "expense.dating" to 7, "expense.social" to 6, "expense.education" to 0,
-    "income.salary" to 0, "income.family" to 1, "income.interest" to 2, "income.cashback" to 3,
-    "income.gifts" to 5, "income.education" to 4,
-)
+/** The categories that get a tile of their own, and the small rest that shares one. */
+internal fun tileCategories(categories: List<StatsCategoryUi>): Pair<List<StatsCategoryUi>, List<StatsCategoryUi>> {
+    val large = categories.takeWhile { it.share >= TILE_MIN_SHARE }.take(MAX_TILES).ifEmpty { categories.take(1) }
+    val small = categories.drop(large.size)
+    // One or two small ones can stand for themselves while there is room.
+    return if (small.size <= 1 || small.size == 2 && large.size <= 5) categories to emptyList() else large to small
+}
+
+private const val TILE_MIN_SHARE = 0.04f
+private const val MAX_TILES = 7
+
+/** A tile's place, as parts of the whole width and height. */
+internal data class TilePlace(val left: Float, val top: Float, val width: Float, val height: Float)
 
 /**
- * Deals [hues] hues out to the categories [ids] (largest first): each its own when that is free, else the next free
- * one. "Other" and what is left over get null, which means grey.
+ * Fills an area of [width] by [height] with a tile for each of [weights] (largest first), as large as its part of the
+ * total. The first ones stand in a column on the left, the others in rows of up to three beside it. Of all such
+ * layouts the one is taken that keeps sizes true and tiles close to squares, while every tile has room for its words,
+ * [TILE_MIN_WIDTH] by [TILE_MIN_HEIGHT].
  */
-internal fun categoryColorSlots(ids: List<String>, hues: Int): Map<String, Int?> {
-    val taken = BooleanArray(hues)
-    val slots = HashMap<String, Int?>()
-    ids.forEach { id -> HomeSlots[id]?.takeIf { it < hues && !taken[it] }?.let { taken[it] = true; slots[id] = it } }
-    ids.filter { it !in slots }.forEach { id ->
-        val free = if (id.endsWith(".other")) -1 else taken.indexOfFirst { !it }
-        if (free >= 0) taken[free] = true
-        slots[id] = free.takeIf { it >= 0 }
+internal fun placeTiles(weights: List<Float>, width: Float, height: Float): List<TilePlace> {
+    val total = weights.sum().takeIf { it > 0f } ?: return emptyList()
+    val parts = weights.map { it / total }
+    return (0..minOf(3, parts.size)).asSequence()
+        .flatMap { column -> rowCounts(parts.size - column).map { rows -> column to rows } }
+        .mapNotNull { (column, rows) -> layOut(parts, column, rows, width, height) }
+        .minByOrNull { tileFaults(parts, it, width, height) }
+        .orEmpty()
+}
+
+/** Every way to put [count] tiles into rows of one to three. */
+private fun rowCounts(count: Int): List<List<Int>> =
+    if (count == 0) listOf(emptyList()) else (1..minOf(3, count)).flatMap { first -> rowCounts(count - first).map { listOf(first) + it } }
+
+/** The tiles with the first [column] on the left and the others in [rows]; null when they do not fit. */
+private fun layOut(parts: List<Float>, column: Int, rows: List<Int>, width: Float, height: Float): List<TilePlace>? {
+    val beside = parts.drop(column)
+    val groups = rows.scan(0, Int::plus).zipWithNext { from, to -> beside.subList(from, to) }
+    val leftWidth = when {
+        rows.isEmpty() -> width
+        column == 0 -> 0f
+        else -> splitLength(listOf(parts.take(column).sum(), beside.sum()), width, listOf(TILE_MIN_WIDTH, TILE_MIN_WIDTH * rows.max()))?.first() ?: return null
     }
-    return slots
+    val places = ArrayList<TilePlace>(parts.size)
+    var top = 0f
+    splitLength(parts.take(column), height, List(column) { TILE_MIN_HEIGHT })?.forEach { tall ->
+        places += TilePlace(0f, top / height, leftWidth / width, tall / height)
+        top += tall
+    } ?: return null
+    top = 0f
+    val rowHeights = splitLength(groups.map { it.sum() }, height, List(rows.size) { TILE_MIN_HEIGHT }) ?: return null
+    groups.zip(rowHeights) { group, tall ->
+        var left = leftWidth
+        splitLength(group, width - leftWidth, List(group.size) { TILE_MIN_WIDTH })?.forEach { wide ->
+            places += TilePlace(left / width, top / height, wide / width, tall / height)
+            left += wide
+        } ?: return null
+        top += tall
+    }
+    return places
+}
+
+/** Splits [length] in proportion to [parts], but gives each at least its minimum; null when that is impossible. */
+private fun splitLength(parts: List<Float>, length: Float, minimums: List<Float>): List<Float>? {
+    if (minimums.sum() > length + 0.01f) return null
+    val fixed = BooleanArray(parts.size)
+    while (true) {
+        val free = length - minimums.filterIndexed { i, _ -> fixed[i] }.sum()
+        val sum = parts.filterIndexed { i, _ -> !fixed[i] }.sum().coerceAtLeast(0.0001f)
+        val split = parts.indices.map { if (fixed[it]) minimums[it] else parts[it] / sum * free }
+        val short = split.indices.firstOrNull { !fixed[it] && split[it] < minimums[it] - 0.001f } ?: return split
+        fixed[short] = true
+    }
+}
+
+/** How far [places] are from true sizes, from their order by size, and from squares; less is better. */
+private fun tileFaults(parts: List<Float>, places: List<TilePlace>, width: Float, height: Float): Float {
+    val areas = places.map { it.width * it.height }
+    val size = parts.indices.sumOf { abs(areas[it] - parts[it]).toDouble() }.toFloat()
+    val order = areas.zipWithNext { larger, smaller -> maxOf(0f, smaller - larger) }.sum()
+    val shape = parts.indices.sumOf { i ->
+        val ratio = places[i].width * width / (places[i].height * height)
+        (maxOf(ratio, 1 / ratio) - 1.3f).coerceAtLeast(0f).toDouble()
+    }.toFloat() / parts.size
+    return size * 3f + order * 6f + shape * 0.35f
+}
+
+private const val TILE_MIN_WIDTH = 78f
+private const val TILE_MIN_HEIGHT = 64f
+
+/** Index of the tile colour, dark to light, for [share] next to the [largest] one. */
+internal fun tileShade(share: Float, largest: Float): Int = when (share / largest.coerceAtLeast(0.0001f)) {
+    in 0.75f..Float.MAX_VALUE -> 0
+    in 0.45f..0.75f -> 1
+    in 0.28f..0.45f -> 2
+    in 0.15f..0.28f -> 3
+    else -> 4
 }
 
 /** "42%", "<1%" for something tiny but not nothing. */

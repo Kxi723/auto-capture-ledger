@@ -31,10 +31,10 @@ data class MoneyColors(
     val borderStrong: Color,
     /** Calendar heat levels 1..5, light to dark. */
     val heat: List<Color>,
-    /** Eight hues for the categories in charts; ui.stats.categoryColorSlots deals them out. */
-    val chart: List<Color>,
-    /** For "Other", and for categories beyond the eight hues. */
-    val chartOther: Color,
+    /** The category tiles on Stats, from the largest to the small ones. */
+    val tiles: List<Color>,
+    /** How many of the first [tiles] are dark enough to need [onAccent] on them. */
+    val tilesOnAccent: Int,
     /** Words of deleting and of errors. */
     val danger: Color,
     /** Money going out. */
@@ -73,11 +73,10 @@ val DustyBlueColors = MoneyColors(
     heat = listOf(
         Color(0xFFEEF2F7), Color(0xFFDAE3F0), Color(0xFFB4C6DF), Color(0xFF819EC8), Color(0xFF4E6FA3),
     ),
-    chart = listOf(
-        Color(0xFF3F74C4), Color(0xFFE2794E), Color(0xFF2A9A7E), Color(0xFFE0A528),
-        Color(0xFF8062C6), Color(0xFFD4608F), Color(0xFF6E9A2E), Color(0xFFA8553F),
+    tiles = listOf(
+        Color(0xFF4A6A9B), Color(0xFF5A7AAB), Color(0xFFB1C4E2), Color(0xFFC9D6EA), Color(0xFFDDE6F2),
     ),
-    chartOther = Color(0xFF9AA6B8),
+    tilesOnAccent = 2,
     danger = Color(0xFF9F4949),
     expense = Color(0xFFCF4B4B),
     income = Color(0xFF1C2636),
@@ -111,11 +110,10 @@ val DarkBlueColors = MoneyColors(
     heat = listOf(
         Color(0xFF232C3B), Color(0xFF2A384F), Color(0xFF334766), Color(0xFF3F5980), Color(0xFF4E6D9D),
     ),
-    chart = listOf(
-        Color(0xFF5C8FDB), Color(0xFFD4714A), Color(0xFF2FA287), Color(0xFFC79420),
-        Color(0xFF8872DC), Color(0xFFD95C82), Color(0xFF7AA03A), Color(0xFFB5654F),
+    tiles = listOf(
+        Color(0xFF5479B3), Color(0xFF466695), Color(0xFF3A5278), Color(0xFF30435F), Color(0xFF28374E),
     ),
-    chartOther = Color(0xFF6F7E95),
+    tilesOnAccent = 2,
     danger = Color(0xFFE58F8F),
     expense = Color(0xFFE6ECF5),
     income = Color(0xFF7FD6AE),

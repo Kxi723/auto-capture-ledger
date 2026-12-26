@@ -45,7 +45,7 @@ private val MonthArrowIconSize = 20.dp
 
 /**
  * The Stats tab (docs/DESIGN.md section 8). Keeps the month switcher fixed at the top above a
- * scrollable column containing the category breakdown ring and ranking, six months of income and
+ * scrollable column containing the category tiles, six months of income and
  * spending, the spending pace, and a footnote.
  * Stateless with respect to persistence; see [StatsRoute].
  *

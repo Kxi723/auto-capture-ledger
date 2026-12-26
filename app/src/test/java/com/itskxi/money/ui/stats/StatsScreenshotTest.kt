@@ -1,7 +1,9 @@
 package com.itskxi.money.ui.stats
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.domain.CategoryKind
@@ -48,6 +50,14 @@ class StatsScreenshotTest {
 
     @Test
     fun statsManyDark() = capture("stats-many-dark", ThemePalette.Dark, sampleStatsState(selectedCategoryId = "expense.transport").copy(categories = manyCategories()))
+
+    @Test
+    fun statsMore() {
+        compose.setContent { MoneyTheme { StatsScreen(state = sampleStatsState().copy(categories = manyCategories()), actions = StatsActions()) } }
+        compose.onNodeWithContentDescription("3 more", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/stats-more.png")
+    }
 
     private fun capture(name: String, palette: ThemePalette, state: StatsUiState) {
         compose.setContent { MoneyTheme(palette) { StatsScreen(state = state, actions = StatsActions()) } }

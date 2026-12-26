@@ -165,26 +165,40 @@ class StatsTest {
         assertEquals(-800L, march.differenceSen)
     }
 
+    private fun categories(vararg shares: Float) = shares.mapIndexed { i, share -> StatsCategoryUi("c$i", "C$i", "other", 100, share, 1, emptyList()) }
+
     @Test
-    fun categoriesKeepTheirColour() {
-        val december = categoryColorSlots(listOf("expense.food", "expense.home", "expense.transport", "expense.other"), 8)
-        val november = categoryColorSlots(listOf("expense.transport", "expense.food"), 8)
-        assertEquals(december["expense.food"], november["expense.food"])
-        assertNull(december["expense.other"])
-        // More categories than hues: all different, and the smallest are grey.
-        val many = categoryColorSlots(listOf("expense.food", "expense.home", "expense.education", "a", "b", "c", "d", "e", "f", "g"), 8)
-        assertEquals((0..7).toSet(), many.values.filterNotNull().toSet())
-        assertEquals(setOf("f", "g"), many.filterValues { it == null }.keys)
+    fun smallCategoriesShareATile() {
+        fun sizes(vararg shares: Float) = tileCategories(categories(*shares)).let { (tiles, small) -> tiles.size to small.size }
+        assertEquals(4 to 3, sizes(0.5f, 0.3f, 0.1f, 0.05f, 0.03f, 0.01f, 0.01f))
+        assertEquals(3 to 0, sizes(0.94f, 0.04f, 0.02f))
+        assertEquals(7 to 0, sizes(0.4f, 0.2f, 0.1f, 0.1f, 0.1f, 0.07f, 0.03f))
+        assertEquals(7 to 5, sizes(*FloatArray(12) { 1f / 12 }))
     }
 
     @Test
-    fun badgesNeverOverlapAndStayNearTheirSlice() {
-        assertEquals(listOf(60f, 200f), badgeAngles(listOf(60f, 200f)))
-        val middles = listOf(70f, 180f, 260f, 310f, 325f, 332f, 338f, 344f, 349f, 354f)
-        val angles = badgeAngles(middles)
-        assertTrue(angles.size >= 6)
-        assertTrue(angles.zipWithNext().all { (a, b) -> b - a >= 13.4f } && angles.last() - angles.first() <= 346.6f)
-        assertTrue(angles.zip(middles).all { (a, b) -> kotlin.math.abs(a - b) <= 20f })
+    fun theMoreTheDarker() {
+        assertEquals(listOf(0, 1, 2, 3, 4), listOf(0.4f, 0.2f, 0.13f, 0.08f, 0.02f).map { tileShade(it, 0.4f) })
+        assertEquals(4, tileShade(0.04f, 0.94f))
+    }
+
+    @Test
+    fun tilesFillTheAreaWithoutOverlap() {
+        val height = 282f
+        for (weights in listOf(listOf(1f), listOf(0.94f, 0.04f, 0.02f), listOf(0.34f, 0.17f, 0.13f, 0.1f, 0.08f, 0.06f, 0.05f, 0.07f), listOf(0.38f, 0.24f, 0.15f, 0.11f, 0.07f, 0.045f, 0.005f), listOf(0.6f, 0.4f), List(8) { 0.125f })) {
+            val places = placeTiles(weights, 332f, height)
+            assertEquals(weights.size, places.size)
+            assertEquals(1f, places.sumOf { (it.width * it.height).toDouble() }.toFloat(), 0.001f)
+            assertTrue(places.all { it.left >= -0.001f && it.top >= -0.001f && it.left + it.width <= 1.001f && it.top + it.height <= 1.001f })
+            for ((i, a) in places.withIndex()) for (b in places.drop(i + 1)) {
+                val apart = a.left + a.width <= b.left + 0.001f || b.left + b.width <= a.left + 0.001f || a.top + a.height <= b.top + 0.001f || b.top + b.height <= a.top + 0.001f
+                assertTrue("$a $b", apart)
+            }
+            // More money never gets clearly less room.
+            assertTrue("$places", places.map { it.width * it.height }.zipWithNext().all { (more, less) -> less <= more * 1.15f })
+            // Room for an icon, a name and an amount in each.
+            assertTrue(places.all { it.width * 332f >= 77.9f && it.height * height >= 63.9f })
+        }
     }
 
     @Test

@@ -39,7 +39,7 @@ data class StatsUiState(
     val kind: CategoryKind = CategoryKind.EXPENSE,
     /** Top-level categories of the month, largest first; empty when there is nothing to show. */
     val categories: List<StatsCategoryUi> = emptyList(),
-    /** The opened category (highlighted in the ring, its parts listed), or null. */
+    /** The opened category (its parts are listed), or null. */
     val selectedCategoryId: String? = null,
     /** Six months, oldest first; one of them is [month]. */
     val trend: List<StatsMonthUi> = emptyList(),
