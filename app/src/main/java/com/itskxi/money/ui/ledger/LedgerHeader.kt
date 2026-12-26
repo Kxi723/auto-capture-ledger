@@ -73,7 +73,7 @@ private val ConfirmAllButtonHeight = 28.dp
  * @param filter currently selected filter chip.
  * @param pendingCount number of pending entries in the month; hides the Pending chip when 0.
  * @param pendingShownCount number of pending entries currently listed, for the confirm-all bar.
- * @param hideAmounts true when every amount should render as "****".
+ * @param hideAmounts true when every amount should render as "RM ***".
  * @param actions screen callbacks wired to the ViewModel.
  * @param selectedDay active calendar day filter, or null when showing the whole month.
  * @param calendar the pull-down calendar and its handle, between the month and the summary.

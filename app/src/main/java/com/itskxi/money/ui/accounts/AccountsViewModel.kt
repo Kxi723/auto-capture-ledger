@@ -63,7 +63,7 @@ data class AccountCardUi(
 data class AccountsUiState(
     /** True until the first data arrives; show nothing (not an empty state) meanwhile. */
     val loading: Boolean = true,
-    /** Show every amount as "****". */
+    /** Show every amount as "RM ***". */
     val hideAmounts: Boolean = false,
     /** Sum of the accounts that count in the total, in MYR (SGD at the latest rate). */
     val totalAssetsSen: Long = 0,

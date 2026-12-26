@@ -69,7 +69,7 @@ private const val BubbleMaxWidthFraction = 0.78f
  * oldest to newest (anchored at the bottom), and two quick-action buttons at the bottom.
  *
  * @param person the person whose timeline is shown.
- * @param hideAmounts true when amounts are masked as "****".
+ * @param hideAmounts true when amounts are masked as "RM ***".
  * @param onBack returns to the people list.
  * @param onEditPerson opens the edit-person sheet.
  * @param onEditEntry opens the form sheet in edit mode for the tapped bubble.

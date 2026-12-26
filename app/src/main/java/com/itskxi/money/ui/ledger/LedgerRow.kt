@@ -168,7 +168,7 @@ internal fun segmentDayRows(rows: List<LedgerRowUi>): List<LedgerSegment> {
  * Renders one [LedgerSegment] (a merged account group, a transfer row, or a pending card row).
  *
  * @param segment pre-grouped block of one or more rows.
- * @param hideAmounts true when every amount should render as "****".
+ * @param hideAmounts true when every amount should render as "RM ***".
  * @param onRowClick called when the user taps a row to open its detail sheet.
  */
 @Composable

@@ -54,7 +54,7 @@ data class StatsUiState(
     val balance: List<StatsBalancePoint> = emptyList(),
     /** The overall budget of the shown month, or null when none is set or the month is not the current one. */
     val budget: BudgetUi? = null,
-    /** Show every amount as "****" (eye button on Accounts). */
+    /** Show every amount as "RM ***" (eye button on Accounts). */
     val hideAmounts: Boolean = false,
 ) {
     val month: YearMonth get() = summary.month

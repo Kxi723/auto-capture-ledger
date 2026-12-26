@@ -64,22 +64,16 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
     var adjustingAccountId by remember { mutableStateOf<String?>(null) }
     val callbacks = DeckCallbacks(actions.onOpenAccount, onSettings = { editingAccountId = it.id }, actions.onTransfer)
 
-    val header = @Composable {
+    Column(modifier.fillMaxSize().background(MoneyTheme.colors.bgCanvas)) {
+        // Stays in place; only the cards slide.
         AccountsHeader(state = state, actions = actions, onAdd = { showCreateSheet = true }, onOrder = { ordering = true })
-    }
-    Box(modifier.fillMaxSize().background(MoneyTheme.colors.bgCanvas)) {
-        if (state.loading || state.cards.isEmpty()) {
-            Column {
-                header()
-                if (!state.loading) {
-                    AddAccountCard(
-                        onClick = { showCreateSheet = true },
-                        modifier = Modifier.padding(horizontal = HeaderSideInset).fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO),
-                    )
-                }
-            }
-        } else {
-            AccountFan(state.cards, state.hideAmounts, callbacks, header = header)
+        when {
+            state.loading -> Unit
+            state.cards.isEmpty() -> AddAccountCard(
+                onClick = { showCreateSheet = true },
+                modifier = Modifier.padding(horizontal = HeaderSideInset).fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO),
+            )
+            else -> AccountFan(state.cards, state.hideAmounts, callbacks)
         }
     }
     if (ordering) AccountOrderSheet(state.cards, actions.onReorder, onDismiss = { ordering = false })
@@ -130,7 +124,7 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
 @Composable
 private fun AccountsHeader(state: AccountsUiState, actions: AccountsActions, onAdd: () -> Unit, onOrder: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
-    Column(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp)) {
+    Column(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = HeaderSideInset, end = HeaderSideInset - 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.accounts_total_assets), fontSize = 13.sp, lineHeight = 17.sp, color = colors.inkMuted, maxLines = 1)

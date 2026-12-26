@@ -66,7 +66,7 @@ private val MergeAvatarSize = 32.dp
  *
  * @param person person being edited.
  * @param otherPeople everyone else on the list, offered as merge targets.
- * @param hideAmounts true when amounts are masked as "****".
+ * @param hideAmounts true when amounts are masked as "RM ***".
  * @param onRename saves a new name for [person].
  * @param onMerge moves every entry of [person] to the chosen target after confirmation.
  * @param onDeletePerson removes [person] (only available when their timeline is empty).

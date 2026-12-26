@@ -1,17 +1,19 @@
 package com.itskxi.money.ui.accounts
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -38,17 +40,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -61,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.ui.formatMoney
@@ -141,9 +144,9 @@ internal class FanLayout(private val heights: List<Float>, private val gap: Floa
 }
 
 /**
- * The page of the accounts: cards fanned out on the left, with name and balance of each beside it. Sliding
- * opens one card after the other, and the page with its [header] moves along when there are more cards than fit.
- * Tapping a closed card or its text opens the card; tapping the open one opens its ledger.
+ * The accounts as cards fanned out on the left, with name and balance of each beside it. Sliding opens one
+ * card after the other, and the fan moves along when there are more cards than fit. Tapping a closed card or
+ * its text opens the card. Only the space beside the open card opens the ledger, not the card itself.
  */
 @Composable
 internal fun AccountFan(
@@ -151,13 +154,11 @@ internal fun AccountFan(
     hideAmounts: Boolean,
     callbacks: DeckCallbacks,
     modifier: Modifier = Modifier,
-    header: @Composable () -> Unit = {},
 ) {
     val spin = rememberCardSpin(cards)
     val drag = remember { CardTransferDrag() }
     val front by remember(spin) { derivedStateOf { spin.front } }
     val colors = MoneyTheme.colors
-    var headerHeight by remember { mutableIntStateOf(0) }
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val density = LocalDensity.current
         val cardWidth = maxWidth * FAN_CARD_WIDTH
@@ -167,10 +168,11 @@ internal fun AccountFan(
         val height = with(density) { maxHeight.toPx() }
         val last = (cards.size - 1).coerceAtLeast(1)
         // What does not fit on the screen.
-        val rest = max(0f, headerHeight + fan.height + with(density) { FanBottom.toPx() } - height)
-        val step = max(with(density) { FanStep.toPx() }, rest / last)
+        val air = with(density) { FanTop.toPx() }
+        val rest = max(0f, air + fan.height + with(density) { FanBottom.toPx() } - height)
+        val step = with(density) { FanStep.toPx() }
         fun scrolled() = rest * (spin.position / last).coerceIn(0f, 1f)
-        fun top(index: Int) = headerHeight + fan.top(index, spin::openness) - scrolled()
+        fun top(index: Int) = air + fan.top(index, spin::openness) - scrolled()
 
         val list by rememberUpdatedState(cards)
         drag.cardAt = { at -> list.indices.lastOrNull { at.y >= top(it) }?.let { list[it].id } }
@@ -182,17 +184,17 @@ internal fun AccountFan(
                 .slides(spin, step)
                 .cardTransferArea(drag, enabled = cards.size > 1, onTransfer = callbacks.onTransfer),
         ) {
-            Box(Modifier.slidingLayer { translationY = -scrolled() }.onSizeChanged { headerHeight = it.height }) { header() }
             cards.forEachIndexed { index, card ->
                 key(card.id) {
                     val open = index == front
                     val balance = formatMoney(card.balanceSen, card.currency, hide = hideAmounts)
-                    val onClick = { if (index == spin.front) callbacks.onOpenAccount(card.id) else spin.bring(index) }
+                    val bring = stringResource(R.string.accounts_draw_action)
+                    val cardHeight = cardWidth / card.shape.aspectRatio
                     PlainCard(
                         card = card,
                         balance = balance,
-                        opens = open,
-                        onClick = onClick,
+                        onClickLabel = if (open) null else bring,
+                        onClick = { if (index != spin.front) spin.bring(index) },
                         modifier = Modifier
                             .padding(start = FanInset)
                             .slidingLayer {
@@ -203,28 +205,22 @@ internal fun AccountFan(
                                 scaleY = scale
                                 transformOrigin = TransformOrigin(0.5f, 0f)
                             }
-                            .size(cardWidth, cardWidth / card.shape.aspectRatio)
+                            .size(cardWidth, cardHeight)
                             .cardTransferLook(drag, card.id),
                     )
-                    Column(
+                    Box(
                         Modifier
-                            .padding(start = FanInset + cardWidth + 6.dp, end = 6.dp)
+                            .padding(start = FanInset + cardWidth + 6.dp, end = 8.dp)
                             .slidingLayer { translationY = top(index) }
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .height(if (open) cardHeight else with(density) { fan.strip(index).toDp() })
+                            .clip(RoundedCornerShape(MoneyRadius.Tile))
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = if (open) stringResource(R.string.accounts_open_ledger_action) else bring,
+                            ) { if (index == spin.front) callbacks.onOpenAccount(card.id) else spin.bring(index) },
                     ) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(MoneyRadius.Tile))
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = stringResource(if (open) R.string.accounts_open_ledger_action else R.string.accounts_draw_action),
-                                    onClick = onClick,
-                                )
-                                .height(min(FanTextHeight, with(density) { fan.strip(index).toDp() }))
-                                .padding(horizontal = 8.dp),
-                            verticalArrangement = Arrangement.Center,
-                        ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
                             Text(card.name, fontSize = 12.5.sp, lineHeight = 16.sp, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 balance,
@@ -235,12 +231,23 @@ internal fun AccountFan(
                             )
                         }
                         // Only once the cards rest: it would flash by on every card they pass.
-                        AnimatedVisibility(open && spin.resting, enter = fadeIn(tween(160)), exit = fadeOut(tween(60))) {
-                            SettingsButton { callbacks.onSettings(card) }
-                        }
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = open && spin.resting,
+                            enter = fadeIn(tween(160)),
+                            exit = fadeOut(tween(60)),
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                        ) { SettingsButton { callbacks.onSettings(card) } }
                     }
                 }
             }
+            // Cards that slide up fade out under the total instead of being cut off.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(16.dp)
+                    .graphicsLayer { alpha = (scrolled() / 16.dp.toPx()).coerceIn(0f, 1f) }
+                    .background(Brush.verticalGradient(listOf(colors.bgCanvas, colors.bgCanvas.copy(alpha = 0f)))),
+            )
         }
         DraggedCard(drag, cards, cardWidth)
     }
@@ -250,14 +257,16 @@ internal fun AccountFan(
 private const val FAN_CARD_WIDTH = 0.6f
 private const val FAN_CLOSED_SCALE = 0.92f
 private val FanInset = 14.dp
-private val FanTextHeight = 64.dp
+
+/** Air over the first card, for its shadow. */
+private val FanTop = 4.dp
 
 /** Air under the open card, and under the last one. */
 private val FanGap = 14.dp
 private val FanBottom = 24.dp
 
-/** Finger travel for one card, unless the page has to move further. */
-private val FanStep = 60.dp
+/** Finger travel for one card; long, so the next one does not open by accident. */
+private val FanStep = 104.dp
 
 @Composable
 private fun SettingsButton(onClick: () -> Unit) {
@@ -269,16 +278,24 @@ private fun SettingsButton(onClick: () -> Unit) {
 /**
  * A card as it is: the photo and nothing over it. Without a photo, the blue card with the account's name.
  *
- * @param opens true when tapping opens the ledger, false when it brings the card to the front.
+ * It gives way a little under the finger.
+ *
+ * @param onClickLabel what a tap does, for screen readers; null when it does nothing more.
  */
 @Composable
-internal fun PlainCard(card: AccountCardUi, modifier: Modifier = Modifier, balance: String = "", opens: Boolean = true, onClick: (() -> Unit)? = null) {
+internal fun PlainCard(card: AccountCardUi, modifier: Modifier = Modifier, balance: String = "", onClickLabel: String? = null, onClick: (() -> Unit)? = null) {
     val colors = MoneyTheme.colors
     val photo = rememberCoverBitmap(card.coverImagePath)
     val shape = CardShape
-    val label = stringResource(if (opens) R.string.accounts_open_ledger_action else R.string.accounts_draw_action)
+    val touches = remember { MutableInteractionSource() }
+    val pressed by touches.collectIsPressedAsState()
+    val give = animateFloatAsState(if (pressed) 0.965f else 1f, spring(dampingRatio = 0.55f, stiffness = 520f), label = "press")
     Box(
         modifier
+            .graphicsLayer {
+                scaleX = give.value
+                scaleY = give.value
+            }
             .shadow(8.dp, shape, ambientColor = colors.shade.copy(alpha = 0.3f), spotColor = colors.shade.copy(alpha = 0.3f))
             .clip(shape)
             .drawBehind { if (photo == null) drawRect(DefaultCardSkin.brush(size.width, size.height)) }
@@ -287,7 +304,7 @@ internal fun PlainCard(card: AccountCardUi, modifier: Modifier = Modifier, balan
                     Modifier
                 } else {
                     // Without a ripple: it would lie over the photo while the card moves.
-                    Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label, onClick = onClick)
+                    Modifier.clickable(touches, indication = null, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
                 },
             )
             .semantics { contentDescription = "${card.name} $balance".trim() },

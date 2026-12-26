@@ -39,7 +39,7 @@ private val StatsCardMinHeight = 48.dp
  * Budgets screen.
  *
  * @param budget this month's overall budget progress.
- * @param hideAmounts true while amounts are masked as "****".
+ * @param hideAmounts true while amounts are masked as "RM ***".
  * @param onOpen opens the Budgets screen.
  * @param modifier layout modifier from the Stats list.
  */

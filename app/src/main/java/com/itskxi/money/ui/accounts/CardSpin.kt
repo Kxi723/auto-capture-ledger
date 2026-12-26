@@ -115,7 +115,7 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
     companion object {
         const val JUMP_MILLIS = 320
         private const val REST_MILLIS = 150L
-        private const val GLIDE_SECONDS = 0.16f
+        private const val GLIDE_SECONDS = 0.1f
         private const val MAX_GLIDE = 5f
         private const val MAX_SPEED = 22f
     }

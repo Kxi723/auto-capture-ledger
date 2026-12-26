@@ -29,7 +29,7 @@ data class BudgetsUiState(
     val choices: List<BudgetChoiceUi> = emptyList(),
     /** Notify at 80% and when a budget is used up. */
     val alertsOn: Boolean = false,
-    /** Show every amount as "****" (eye button on Accounts). */
+    /** Show every amount as "RM ***" (eye button on Accounts). */
     val hideAmounts: Boolean = false,
 )
 

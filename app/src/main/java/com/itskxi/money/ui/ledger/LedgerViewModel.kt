@@ -74,7 +74,7 @@ data class LedgerUiState(
     val days: List<LedgerDayUi> = emptyList(),
     /** The months before and after, ready for swiping to them. */
     val nearby: Map<YearMonth, LedgerPageUi> = emptyMap(),
-    /** Show every amount as "****" (eye button on Accounts). */
+    /** Show every amount as "RM ***" (eye button on Accounts). */
     val hideAmounts: Boolean = false,
 ) {
     /** What to show for [month]; null while it is not loaded. */

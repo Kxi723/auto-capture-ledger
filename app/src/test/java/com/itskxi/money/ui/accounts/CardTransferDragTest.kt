@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -132,7 +134,11 @@ class CardTransferDragTest {
         compose.onRoot().performTouchInput { click(edge("Wallet")) }
         compose.waitForIdle()
         assertEquals(listOf("c"), opened)
+        // The open card itself only gives way; the space beside it opens the ledger, down to its lower edge.
         compose.onRoot().performTouchInput { click(cardMiddle("Wallet").center) }
+        compose.waitForIdle()
+        assertEquals(listOf("c"), opened)
+        compose.onRoot().performTouchInput { cardMiddle("Wallet").let { click(Offset(it.right + 80, it.bottom - 20)) } }
         assertEquals(listOf("c", "b"), opened)
     }
 
@@ -190,7 +196,23 @@ class CardTransferDragTest {
         text("Final").performClick()
         compose.waitForIdle()
         assertTrue("${cardMiddle("Final")} in $page", cardMiddle("Final").bottom < page.bottom - 30 && cardMiddle("Final").height > 300)
-        assertTrue(total.fetchSemanticsNode().positionInRoot.y < 0)
+        assertTrue("the total stays", total.fetchSemanticsNode().positionInRoot.y >= 0)
+    }
+
+    @Test
+    fun aShortSlideFallsBack() {
+        show()
+        val area = compose.onNodeWithTag(CARD_DECK_TEST_TAG)
+        fun slide(by: Dp) {
+            area.performTouchInput { swipe(center, center - Offset(0f, by.toPx()), 800) }
+            compose.waitForIdle()
+        }
+        slide(50.dp)
+        text("Savings").performClick()
+        assertEquals(listOf("a"), opened)
+        slide(120.dp)
+        text("Wallet").performClick()
+        assertEquals(listOf("a", "b"), opened)
     }
 
     @Test

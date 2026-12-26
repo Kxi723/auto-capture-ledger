@@ -102,7 +102,7 @@ private data class RingSegment(
  * @param totalSen month total for [kind], in sen.
  * @param categories top-level categories ranked largest first.
  * @param selectedCategoryId currently highlighted category id, or null.
- * @param hideAmounts true when every amount should show as "****".
+ * @param hideAmounts true when every amount should show as "RM ***".
  * @param onSetKind called when the user switches between Spending and Income.
  * @param onToggleCategory called when a ring segment or ranking row is tapped.
  */
@@ -197,7 +197,7 @@ fun CategoryBreakdownCard(
  * @param totalSen month total for [kind], in sen.
  * @param categories top-level categories in ranking order.
  * @param selectedCategoryId id of the selected category, or null.
- * @param hideAmounts true when amounts should render as "****".
+ * @param hideAmounts true when amounts should render as "RM ***".
  * @param onToggleCategory called with the tapped segment's category id.
  */
 @Composable

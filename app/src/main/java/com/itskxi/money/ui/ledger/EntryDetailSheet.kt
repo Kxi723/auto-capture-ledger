@@ -69,7 +69,7 @@ private val ActionButtonHeight = 48.dp
  * rows), Edit (when editable in the add form), and Delete actions.
  *
  * @param row entry to inspect.
- * @param hideAmounts true when every amount should render as "****".
+ * @param hideAmounts true when every amount should render as "RM ***".
  * @param onConfirm confirms a pending entry and dismisses the sheet.
  * @param onEdit opens the add sheet for this entry and dismisses the sheet.
  * @param onDelete deletes this entry (Route provides Undo) and dismisses the sheet.
@@ -127,7 +127,7 @@ fun EntryDetailSheet(
  * without a separate modal dialog window.
  *
  * @param row entry to display.
- * @param hideAmounts true when every amount should render as "****".
+ * @param hideAmounts true when every amount should render as "RM ***".
  * @param onConfirm called when Confirm is tapped on a pending entry.
  * @param onEdit called when Edit is tapped on an editable entry.
  * @param onDelete called when Delete is tapped.

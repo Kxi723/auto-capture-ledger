@@ -86,7 +86,7 @@ private class NormalizedBalance(
  * @param accounts active accounts available in the selector dropdown.
  * @param balanceAccountId selected account id, or null for Total assets.
  * @param balance daily closing balances in chronological order; empty when nothing is available.
- * @param hideAmounts true when the displayed balance should render as "****".
+ * @param hideAmounts true when the displayed balance should render as "RM ***".
  * @param onSetBalanceAccount called with the chosen account id, or null for Total assets.
  * @param currency currency of [balance].
  */

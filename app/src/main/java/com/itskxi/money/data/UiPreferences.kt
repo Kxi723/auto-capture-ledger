@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Small display settings that live outside the ledger database. */
 interface UiPreferences {
-    /** True when every amount in the app is shown as "****" (the eye button on Accounts). */
+    /** True when every amount in the app is shown as "RM ***" (the eye button on Accounts). */
     val hideAmounts: StateFlow<Boolean>
 
     fun setHideAmounts(hide: Boolean)

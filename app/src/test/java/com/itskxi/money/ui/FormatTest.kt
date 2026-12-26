@@ -26,6 +26,6 @@ class FormatTest {
 
     @Test
     fun hiddenAmountsShowStars() {
-        assertEquals(HIDDEN_AMOUNT, formatMoney(-123450, hide = true))
+        assertEquals("RM ***" to "S$ ***", formatMoney(-123450, hide = true) to formatMoney(1, "SGD", hide = true))
     }
 }

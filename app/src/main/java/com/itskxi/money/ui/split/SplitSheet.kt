@@ -104,7 +104,7 @@ fun SplitSheet(state: SplitUiState, hideAmounts: Boolean, actions: SplitActions)
  * Scrollable body of [SplitSheet], kept separate so screenshot tests can render it directly.
  *
  * @param state current split state; renders a blank fixed-height placeholder while loading.
- * @param hideAmounts masks amounts as "****" and locks the share inputs when true.
+ * @param hideAmounts masks amounts as "RM ***" and locks the share inputs when true.
  * @param actions callbacks for adding/removing people, editing shares, saving and undoing.
  */
 @Composable

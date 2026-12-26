@@ -59,7 +59,7 @@ private val AvatarSize = 32.dp
  * Dismissal after picking is handled by [PaidBackRoute].
  *
  * @param people known people; those with a positive balance (owes the owner) are listed first.
- * @param hideAmounts masks owed amounts as "****" when true.
+ * @param hideAmounts masks owed amounts as "RM ***" when true.
  * @param onPick called with `(personId, name)` for an existing person, or `(null, name)` for someone new.
  * @param onDismiss closes the sheet when dismissed without choosing.
  */
@@ -89,7 +89,7 @@ fun PaidBackSheet(
  * Scrollable body of [PaidBackSheet], kept separate so screenshot tests can render it directly.
  *
  * @param people known people; stably sorted so people who owe the owner appear first.
- * @param hideAmounts masks owed amounts as "****" when true.
+ * @param hideAmounts masks owed amounts as "RM ***" when true.
  * @param onPick called with `(id, name)` for a known person or `(null, name)` for a new name.
  */
 @Composable

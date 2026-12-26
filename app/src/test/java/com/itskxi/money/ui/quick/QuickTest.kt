@@ -71,6 +71,6 @@ class QuickTest {
         val plain = widget(null, 124_050, name = "widget-plain")
         assertEquals("Spent in December" to View.GONE, plain.text(R.id.widget_label) to plain.findViewById<View>(R.id.widget_bar).visibility)
         val hidden = widget(200_000, 124_050, hide = true, name = "widget-hidden")
-        assertEquals("****" to "December, **** left", hidden.text(R.id.widget_amount) to hidden.text(R.id.widget_label))
+        assertEquals("RM ***" to "December, RM *** left", hidden.text(R.id.widget_amount) to hidden.text(R.id.widget_label))
     }
 }
