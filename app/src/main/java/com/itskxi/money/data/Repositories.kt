@@ -492,12 +492,6 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
         }
         dao.restore(id, now) > 0 || dao.byId(id) != null
     }
-
-    /** Confirms every pending entry in [ids]. @return how many were confirmed. */
-    suspend fun confirmAll(ids: Collection<String>): Int = database.withTransaction {
-        val now = LocalDateTime.now(clock)
-        ids.sumOf { dao.confirm(it, now) }
-    }
 }
 
 /**

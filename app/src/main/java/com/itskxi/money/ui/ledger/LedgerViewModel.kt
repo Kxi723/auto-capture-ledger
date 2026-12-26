@@ -57,7 +57,6 @@ data class LedgerUiState(
     val month: YearMonth = YearMonth.of(2000, 1),
     /** True when [month] is the current month (the "next month" arrow can still be used). */
     val isCurrentMonth: Boolean = true,
-    val filter: LedgerFilter = LedgerFilter.All,
     /** Set when the ledger was opened from a card on the Accounts tab; show a clearable chip. */
     val accountFilter: LedgerAccountUi? = null,
     /** Set when a calendar day was tapped: [days] holds only that day; show a clearable chip. */
@@ -66,9 +65,9 @@ data class LedgerUiState(
     val calendar: LedgerCalendarUi = LedgerCalendarUi(),
     /** Show "Pull down for calendar" until the calendar was opened once. */
     val showCalendarHint: Boolean = false,
-    /** Spent, Income and Net of the month (after the account filter, before the chip filter). */
+    /** Spent, Income and Net of the month (after the account filter). */
     val summary: LedgerSummary = LedgerSummary(),
-    /** Pending entries of the month (after the account filter), for the "Pending N" chip. */
+    /** Pending entries of the month (after the account filter). */
     val pendingCount: Int = 0,
     /** Days to list, newest first, after every filter. Empty means show the empty state. */
     val days: List<LedgerDayUi> = emptyList(),
@@ -96,7 +95,6 @@ sealed interface LedgerEvent {
 
 private data class Controls(
     val month: YearMonth,
-    val filter: LedgerFilter = LedgerFilter.All,
     val accountId: String? = null,
     val day: LocalDate? = null,
 )
@@ -170,7 +168,7 @@ class LedgerViewModel(
             val rows = rowsByMonth[month].orEmpty()
             val counted = rows.filter { countPending || !it.isPending }
             val day = c.day.takeIf { month == c.month }
-            val shown = rows.filter { c.filter.matches(it) && (day == null || it.occurredAt.toLocalDate() == day) }
+            val shown = rows.filter { day == null || it.occurredAt.toLocalDate() == day }
             return LedgerPageUi(
                 month = month,
                 isCurrentMonth = month == YearMonth.from(today),
@@ -185,7 +183,6 @@ class LedgerViewModel(
             loading = false,
             month = c.month,
             isCurrentMonth = current.isCurrentMonth,
-            filter = c.filter,
             accountFilter = c.accountId?.let(accountsById::get),
             selectedDay = c.day,
             calendar = current.calendar,
@@ -207,8 +204,6 @@ class LedgerViewModel(
 
     /** Jumps back to the current month. */
     fun thisMonth() = controls.update { it.copy(month = YearMonth.now(clock), day = null) }
-
-    fun setFilter(filter: LedgerFilter) = controls.update { it.copy(filter = filter) }
 
     /** Shows only [day] of the current month; the same day again, or null, shows the whole month. */
     fun selectDay(day: LocalDate?) = controls.update {
@@ -238,16 +233,6 @@ class LedgerViewModel(
     fun confirm(entryId: String) {
         viewModelScope.launch {
             if (transactions.confirm(entryId)) eventChannel.send(LedgerEvent.Confirmed(1))
-        }
-    }
-
-    /** Confirms every pending entry currently listed ("Confirm all (N)"). */
-    fun confirmAllShown() {
-        val ids = state.value.days.flatMap { it.rows }.filter { it.isPending }.map { it.id }
-        if (ids.isEmpty()) return
-        viewModelScope.launch {
-            val count = transactions.confirmAll(ids)
-            if (count > 0) eventChannel.send(LedgerEvent.Confirmed(count))
         }
     }
 

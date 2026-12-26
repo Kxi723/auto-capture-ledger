@@ -170,7 +170,7 @@ class LedgerViewModelTest {
     }
 
     @Test
-    fun deleteUndoAndConfirmAll() = runTest {
+    fun deleteUndoAndConfirm() = runTest {
         val first = awaitState { !it.loading }
         val lunchId = first.days.first().rows.first { it.note == "Chicken rice" }.id
 
@@ -180,9 +180,7 @@ class LedgerViewModelTest {
         viewModel.undoDelete(lunchId)
         awaitState { state -> state.days.flatMap { it.rows }.any { it.id == lunchId } }
 
-        viewModel.setFilter(LedgerFilter.Pending)
-        awaitState { it.filter == LedgerFilter.Pending && it.days.isNotEmpty() }
-        viewModel.confirmAllShown()
+        viewModel.confirm("pending-1")
         assertEquals(LedgerEvent.Confirmed(1), viewModel.events.first())
         assertEquals(0, awaitState { it.pendingCount == 0 }.pendingCount)
     }

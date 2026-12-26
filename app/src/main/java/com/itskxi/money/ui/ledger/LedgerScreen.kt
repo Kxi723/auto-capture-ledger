@@ -1,8 +1,6 @@
 package com.itskxi.money.ui.ledger
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,12 +34,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.formatMoney
-import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
 import java.time.LocalDate
@@ -53,13 +51,14 @@ import java.util.Locale
 private val MonthNameFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
 private val DayHeaderFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
 
-private const val RING_TURN_MILLIS = 2_400
+/** The groove between two days. */
+private val DayGap = 8.dp
 private val DayHeaderHorizontalPadding = 14.dp
 private val ListBottomPadding = 16.dp
 
 /**
  * The Ledger tab (docs/DESIGN.md section 5). Shows a fixed header with month switcher,
- * pull-down calendar, summary strip and filter chips above a day-grouped scrollable list.
+ * pull-down calendar and summary strip above a day-grouped scrollable list.
  * Stateless with respect to persistence; see [LedgerRoute].
  *
  * @param state current month, filters, totals, grouped days and display flags.
@@ -77,7 +76,6 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
     val month = pager.month
     val page = state.page(month)
     val selectedDay = state.selectedDay.takeIf { month == state.month }
-    val pendingShownCount = remember(page) { page?.days.orEmpty().sumOf { day -> day.rows.count { it.isPending } } }
     val calendar = rememberLedgerCalendarState(pager.listOf(month, selectedDay))
     // While it is closed, the calendar can wait for the pages to come to rest.
     val calendarShows by remember(calendar) { derivedStateOf { calendar.progress > 0f } }
@@ -97,9 +95,6 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             isCurrentMonth = page?.isCurrentMonth ?: state.isCurrentMonth,
             accountFilter = state.accountFilter,
             summary = page?.summary ?: LedgerSummary(),
-            filter = state.filter,
-            pendingCount = page?.pendingCount ?: 0,
-            pendingShownCount = pendingShownCount,
             hideAmounts = state.hideAmounts,
             actions = actions,
             modifier = Modifier.onSizeChanged { calendar.headerHeightPx = it.height },
@@ -141,7 +136,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
                 LedgerPage(
                     page = shown,
                     listState = pager.listOf(pageMonth, pageDay),
-                    filtered = state.filter != LedgerFilter.All || state.accountFilter != null || pageDay != null,
+                    filtered = state.accountFilter != null || pageDay != null,
                     today = today,
                     currency = summaryCurrency,
                     hideAmounts = state.hideAmounts,
@@ -218,10 +213,6 @@ private fun LedgerList(
     onRowClick: (LedgerRowUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // The ring of what is pending turns once when the page appears, then rests, so nothing keeps drawing.
-    val ringTurn = remember { Animatable(0f) }
-    LaunchedEffect(ringTurn) { ringTurn.animateTo(1f, tween(RING_TURN_MILLIS, easing = MoneyMotion.Decelerate)) }
-
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -233,7 +224,6 @@ private fun LedgerList(
                     date = day.date,
                     today = today,
                     spentSen = if (day.repeatsItsOnlyRow) 0L else day.spentSen,
-                    first = index == 0,
                     currency = currency,
                     hideAmounts = hideAmounts,
                 )
@@ -245,22 +235,36 @@ private fun LedgerList(
                 LedgerSegmentItem(
                     segment = segment,
                     lastOfDay = at == segments.lastIndex,
-                    ringTurn = { ringTurn.value },
                     hideAmounts = hideAmounts,
                     onRowClick = onRowClick,
                 )
+            }
+            if (index < daySections.lastIndex) {
+                item(key = "gap-${day.date}", contentType = "gap") { DayGroove() }
             }
         }
     }
 }
 
-/** The date belongs to the rows below it: the same surface and no line between, only one above, against the day before. */
+/**
+ * Lies between two days, so that each is a block of its own. A line alone gets lost there, because the cards behind
+ * the rows end in a straight edge too.
+ */
+@Composable
+private fun DayGroove() {
+    val colors = MoneyTheme.colors
+    Column(Modifier.fillMaxWidth().height(DayGap).background(colors.bgStage), Arrangement.SpaceBetween) {
+        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+    }
+}
+
+/** The date belongs to the rows below it: the same surface and no line between. */
 @Composable
 private fun DayStickyHeader(
     date: LocalDate,
     today: LocalDate,
     spentSen: Long,
-    first: Boolean,
     currency: String,
     hideAmounts: Boolean,
 ) {
@@ -276,7 +280,6 @@ private fun DayStickyHeader(
             .fillMaxWidth()
             .background(colors.bgSurface),
     ) {
-        if (!first) HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -287,7 +290,7 @@ private fun DayStickyHeader(
         ) {
             Text(
                 text = dateLabel,
-                style = MoneyTheme.type.dayHeader,
+                style = MoneyTheme.type.dayHeader.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
                 color = colors.inkPrimary,
                 maxLines = 1,
             )
@@ -417,7 +420,6 @@ private fun LedgerScreenPreview() {
                 loading = false,
                 month = YearMonth.of(2026, 12),
                 isCurrentMonth = true,
-                filter = LedgerFilter.All,
                 accountFilter = null,
                 summary = LedgerSummary(spentSen = 2_670L, incomeSen = 500_000L),
                 pendingCount = 1,
@@ -441,7 +443,6 @@ private fun LedgerScreenEmptyPreview() {
                 loading = false,
                 month = YearMonth.of(2026, 11),
                 isCurrentMonth = false,
-                filter = LedgerFilter.All,
                 accountFilter = null,
                 summary = LedgerSummary(),
                 pendingCount = 0,

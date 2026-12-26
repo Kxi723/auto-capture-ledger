@@ -66,15 +66,6 @@ class LedgerModelTest {
     }
 
     @Test
-    fun filtersMatchTheirTypes() {
-        assertEquals(listOf("a", "c", "e"), rows.filter { LedgerFilter.Expense.matches(it) }.map { it.id })
-        assertEquals(listOf("b"), rows.filter { LedgerFilter.Income.matches(it) }.map { it.id })
-        assertEquals(listOf("d"), rows.filter { LedgerFilter.Transfer.matches(it) }.map { it.id })
-        assertEquals(listOf("c"), rows.filter { LedgerFilter.Pending.matches(it) }.map { it.id })
-        assertEquals(rows.size, rows.count { LedgerFilter.All.matches(it) })
-    }
-
-    @Test
     fun daysAreNewestFirstWithRowsNewestFirst() {
         val days = groupByDay(rows, rows)
         assertEquals(listOf(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 19)), days.map { it.date })
@@ -84,8 +75,8 @@ class LedgerModelTest {
     }
 
     @Test
-    fun daySpentIgnoresTheChipFilter() {
-        val incomeOnly = rows.filter { LedgerFilter.Income.matches(it) }
+    fun daySpentCountsRowsThatAreNotListed() {
+        val incomeOnly = rows.filter { it.type == TransactionType.INCOME }
         val days = groupByDay(incomeOnly, rows)
         assertEquals(1, days.size)
         assertEquals(1000L, days.single().spentSen)

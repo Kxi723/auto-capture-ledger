@@ -7,9 +7,6 @@ import com.itskxi.money.domain.TransactionType
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** The filter chips above the list (docs/DESIGN.md section 5). */
-enum class LedgerFilter { All, Expense, Income, Transfer, Pending }
-
 /** An account as a ledger row shows it: the mini card behind the row and the name in line two. */
 data class LedgerAccountUi(
     val id: String,
@@ -89,15 +86,6 @@ data class LedgerSummary(val spentSen: Long = 0, val incomeSen: Long = 0) {
     val netSen: Long get() = Math.subtractExact(incomeSen, spentSen)
 }
 
-/** True when [row] passes [filter]. */
-internal fun LedgerFilter.matches(row: LedgerRowUi): Boolean = when (this) {
-    LedgerFilter.All -> true
-    LedgerFilter.Expense -> row.type == TransactionType.EXPENSE
-    LedgerFilter.Income -> row.type == TransactionType.INCOME
-    LedgerFilter.Transfer -> row.type == TransactionType.TRANSFER
-    LedgerFilter.Pending -> row.isPending
-}
-
 /**
  * What this row adds to "Spent": an expense, or the fee of a transfer (docs/CATEGORIES.md). With an
  * [accountId] filter, only the account that paid the fee counts it, and amounts stay in that account's
@@ -122,10 +110,9 @@ internal fun summarize(rows: Iterable<LedgerRowUi>, accountId: String? = null): 
 
 /**
  * Groups rows into days, newest day first and newest row first within a day. Each day's
- * "Spent" counts every expense of that day in [allRows], whatever chip is selected, so the
- * header does not change when the owner filters.
+ * "Spent" counts every expense of that day in [allRows].
  *
- * @param shownRows rows that pass the filter chip.
+ * @param shownRows rows to list.
  * @param allRows every row of the month that counts (after the account filter).
  * @param accountId the account filter, if any.
  */

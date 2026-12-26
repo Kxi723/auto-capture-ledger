@@ -31,7 +31,6 @@ data class LedgerActions(
     val onNextMonth: () -> Unit = {},
     /** Tapping the month title jumps back to the current month. */
     val onThisMonth: () -> Unit = {},
-    val onSetFilter: (LedgerFilter) -> Unit = {},
     /** The ✕ on the account chip: show every account again. */
     val onClearAccountFilter: () -> Unit = {},
     /** "Edit" in the detail sheet: opens the add sheet for this entry. */
@@ -40,8 +39,6 @@ data class LedgerActions(
     val onDelete: (entryId: String) -> Unit = {},
     /** "Confirm" in the detail sheet. */
     val onConfirm: (entryId: String) -> Unit = {},
-    /** "Confirm all (N)" above the list when the Pending chip is selected. */
-    val onConfirmAll: () -> Unit = {},
     /** "Split bill" in the detail sheet of an expense. */
     val onSplit: (entryId: String) -> Unit = {},
     /** "Someone paid me back" in the detail sheet of income. */
@@ -101,12 +98,10 @@ fun LedgerRoute(
             onPreviousMonth = viewModel::previousMonth,
             onNextMonth = viewModel::nextMonth,
             onThisMonth = viewModel::thisMonth,
-            onSetFilter = viewModel::setFilter,
             onClearAccountFilter = onClearAccountFilter,
             onEdit = onEdit,
             onDelete = viewModel::delete,
             onConfirm = viewModel::confirm,
-            onConfirmAll = viewModel::confirmAllShown,
             onSplit = { splittingId = it },
             onPaidBack = { paidBackId = it },
             onSelectDay = viewModel::selectDay,

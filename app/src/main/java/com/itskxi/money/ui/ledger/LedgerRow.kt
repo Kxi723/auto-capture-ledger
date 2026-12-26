@@ -76,7 +76,6 @@ private val CardTop = 2.dp
 private val AmountRoom = 113.dp
 private val TransferBackTop = 1.dp
 private val TransferFrontTop = 18.dp
-private val CardFadeFullEnd = 40.dp
 private val PendingSideGap = 4.dp
 private val PendingRunEdgeGap = 5.dp
 private val PendingBetweenHalfGap = 3.dp
@@ -86,12 +85,15 @@ private val PendingSourceIconSize = 11.dp
 private const val CARDS_ALPHA = 0.52f
 
 /** On the dark look the same card needs more of itself to be seen. */
-private const val DARK_CARDS_ALPHA = 0.65f
+private const val DARK_CARDS_ALPHA = 0.60f
 private const val TRANSFER_BACK_TILT_DEGREES = 1.5f
-private const val CardFadeTextStartAlpha = 0.62f
-private const val CardFadeMidFraction = 0.40f
-private const val CardFadeMidAlpha = 0.46f
-private const val CARD_FADE_END_ALPHA = 0.30f
+
+/** How strong a card is behind the words, after them, and next to the amounts. */
+private const val CARD_BEHIND_WORDS = 0.48f
+private const val CARD_AFTER_WORDS = 0.80f
+private const val CARD_WORDS_END = 0.20f
+private const val CARD_AFTER_WORDS_AT = 0.46f
+private const val CARD_END_STRENGTH = 0.50f
 
 /** Where a logo in the middle of a card has its centre and its top, as parts of the card's height. */
 private const val MIDDLE_LOGO_CENTER = 0.43f
@@ -173,7 +175,6 @@ internal fun segmentDayRows(rows: List<LedgerRowUi>): List<LedgerSegment> {
  *
  * @param segment pre-grouped block of one or more rows.
  * @param lastOfDay true when no line follows, because the next day begins with one.
- * @param ringTurn how far the ring of a pending row has turned, 0..1; read only while drawing.
  * @param hideAmounts true when every amount should render as "RM ***".
  * @param onRowClick called when the user taps a row to open its detail sheet.
  */
@@ -184,7 +185,6 @@ internal fun LedgerSegmentItem(
     onRowClick: (LedgerRowUi) -> Unit,
     modifier: Modifier = Modifier,
     lastOfDay: Boolean = false,
-    ringTurn: () -> Float = { 0f },
 ) {
     when (segment) {
         is LedgerSegment.AccountGroup -> AccountGroupBlock(
@@ -203,7 +203,6 @@ internal fun LedgerSegmentItem(
         )
         is LedgerSegment.Pending -> PendingRowBlock(
             segment = segment,
-            ringTurn = ringTurn,
             hideAmounts = hideAmounts,
             onClick = { onRowClick(segment.row) },
             modifier = modifier,
@@ -297,7 +296,6 @@ private fun TransferRowBlock(
 @Composable
 private fun PendingRowBlock(
     segment: LedgerSegment.Pending,
-    ringTurn: () -> Float,
     hideAmounts: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -315,7 +313,7 @@ private fun PendingRowBlock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .pendingRing(MoneyRadius.Pending, glow = true, turn = ringTurn)
+                .pendingRing(MoneyRadius.Pending, glow = true)
                 .clip(shape),
         ) {
             if (row.type == TransactionType.TRANSFER && row.toAccount != null) {
@@ -475,8 +473,8 @@ private fun TransferFanCardsBackground(
 
 /**
  * The face of [account]'s card without its name, which the row says already. It is as wide as the amounts allow and
- * shows its upper part, where most cards carry their mark. When the mark is in the middle, the card moves up behind
- * its rows of [rowsHeight]; without a height the card stays at [top] and only its picture moves up.
+ * shows its upper part, where most cards carry their mark. When the mark is in the middle, the picture moves up inside
+ * the card, so that the mark lies halfway down what [rowsHeight] shows of it, or at the top of a card without one.
  */
 @Composable
 private fun TiltedCard(account: LedgerAccountUi, top: Dp, tilt: Float, rowsHeight: Dp? = null, edge: Color? = null) {
@@ -486,12 +484,15 @@ private fun TiltedCard(account: LedgerAccountUi, top: Dp, tilt: Float, rowsHeigh
     val height = width / MoneySize.CARD_ASPECT_RATIO
     val middle = photo != null && hasLogoInMiddle(account.coverImagePath)
     val drop = width / 2 * tan(Math.toRadians(tilt.toDouble())).toFloat()
-    val shownTop = if (middle && rowsHeight != null) minOf(top, rowsHeight / 2 - height * MIDDLE_LOGO_CENTER - drop) else top
-    val pictureUp = if (middle && rowsHeight == null) height * MIDDLE_LOGO_TOP else 0.dp
+    val pictureUp = when {
+        !middle -> 0.dp
+        rowsHeight == null -> height * MIDDLE_LOGO_TOP
+        else -> (height * MIDDLE_LOGO_CENTER - (rowsHeight - top - drop) / 2).coerceAtLeast(0.dp)
+    }
     Box(
         Modifier
             .wrapContentSize(align = Alignment.TopStart, unbounded = true)
-            .offset(x = CardLeft, y = shownTop)
+            .offset(x = CardLeft, y = top)
             .size(width = width, height = height)
             .graphicsLayer {
                 rotationZ = tilt
@@ -509,7 +510,7 @@ private fun TiltedCard(account: LedgerAccountUi, top: Dp, tilt: Float, rowsHeigh
 
 /**
  * Keeps the cards inside their rows and makes them faint together, so that one card never shines through another:
- * strongest at the edge of the screen, about half of that behind the text, and less towards the amounts.
+ * least behind the words, which have to stay readable, and most right after them.
  */
 @Composable
 private fun Modifier.cardLayer(): Modifier {
@@ -522,18 +523,13 @@ private fun Modifier.cardLayer(): Modifier {
         }
         .drawWithContent {
             drawContent()
-            val width = size.width
-            if (width > 0f) {
-                val stopFull = (CardFadeFullEnd.toPx() / width).coerceIn(0f, 1f)
-                val stopTextStart = (MoneySize.LedgerTextStart.toPx() / width).coerceIn(stopFull, 1f)
-                val stopMid = CardFadeMidFraction.coerceAtLeast(stopTextStart)
+            if (size.width > 0f) {
                 drawRect(
                     brush = Brush.horizontalGradient(
-                        0f to mask,
-                        stopFull to mask,
-                        stopTextStart to mask.copy(alpha = CardFadeTextStartAlpha),
-                        stopMid to mask.copy(alpha = CardFadeMidAlpha),
-                        1f to mask.copy(alpha = CARD_FADE_END_ALPHA),
+                        0f to mask.copy(alpha = CARD_BEHIND_WORDS),
+                        CARD_WORDS_END to mask.copy(alpha = CARD_BEHIND_WORDS),
+                        CARD_AFTER_WORDS_AT to mask.copy(alpha = CARD_AFTER_WORDS),
+                        1f to mask.copy(alpha = CARD_END_STRENGTH),
                     ),
                     blendMode = BlendMode.DstIn,
                 )

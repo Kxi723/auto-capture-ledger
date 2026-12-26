@@ -127,13 +127,6 @@
     <string name="ledger_summary_spent">Spent</string>
     <string name="ledger_summary_income">Income</string>
     <string name="ledger_summary_net">Net</string>
-    <string name="ledger_filter_all">All</string>
-    <string name="ledger_filter_expense">Expense</string>
-    <string name="ledger_filter_income">Income</string>
-    <string name="ledger_filter_transfer">Transfer</string>
-    <string name="ledger_filter_pending">Pending %1$d</string>
-    <string name="ledger_pending_to_review">%1$d pending to review</string>
-    <string name="ledger_confirm_all_btn">Confirm all (%1$d)</string>
     <string name="ledger_day_today">Today</string>
     <string name="ledger_day_yesterday">Yesterday</string>
     <string name="ledger_day_spent">Spent %1$s</string>

@@ -3,7 +3,6 @@ package com.itskxi.money.ui.ledger
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -25,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +32,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,20 +55,15 @@ private val HeaderHorizontalPadding = 12.dp
 private val MonthArrowTouchSize = 40.dp
 private val MonthArrowIconSize = 20.dp
 private val FilterChipHeight = 28.dp
-private val PendingDotSize = 7.dp
-private val ConfirmAllButtonHeight = 28.dp
 
 /**
- * Fixed top chrome of the Ledger screen: month switcher, optional account filter pill,
- * Spent/Income/Net strip, filter chips, and the "Confirm all (N)" bar when reviewing pending rows.
+ * Fixed top chrome of the Ledger screen: month switcher, optional pills for the chosen day
+ * and account, and the Spent/Income/Net strip.
  *
  * @param month currently displayed year and month.
  * @param isCurrentMonth true when [month] is the current month; tapping the title jumps back otherwise.
  * @param accountFilter active account filter from the Accounts tab, or null for all accounts.
  * @param summary monthly Spent, Income and Net totals.
- * @param filter currently selected filter chip.
- * @param pendingCount number of pending entries in the month; hides the Pending chip when 0.
- * @param pendingShownCount number of pending entries currently listed, for the confirm-all bar.
  * @param hideAmounts true when every amount should render as "RM ***".
  * @param actions screen callbacks wired to the ViewModel.
  * @param selectedDay active calendar day filter, or null when showing the whole month.
@@ -84,9 +75,6 @@ fun LedgerHeader(
     isCurrentMonth: Boolean,
     accountFilter: LedgerAccountUi?,
     summary: LedgerSummary,
-    filter: LedgerFilter,
-    pendingCount: Int,
-    pendingShownCount: Int,
     hideAmounts: Boolean,
     actions: LedgerActions,
     modifier: Modifier = Modifier,
@@ -116,20 +104,17 @@ fun LedgerHeader(
 
             calendar()
 
-            if (accountFilter != null) {
-                Spacer(Modifier.height(2.dp))
-                Box(
+            Spacer(Modifier.height(4.dp))
+            if (accountFilter != null || selectedDay != null) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AccountFilterPill(
-                        accountName = accountFilter.name,
-                        onClear = actions.onClearAccountFilter,
-                    )
+                    if (selectedDay != null) DayFilterChip(day = selectedDay, onClear = { actions.onSelectDay(null) })
+                    if (accountFilter != null) AccountFilterPill(accountName = accountFilter.name, onClear = actions.onClearAccountFilter)
                 }
                 Spacer(Modifier.height(6.dp))
-            } else {
-                Spacer(Modifier.height(4.dp))
             }
 
             SummaryStrip(
@@ -139,26 +124,9 @@ fun LedgerHeader(
             )
 
             Spacer(Modifier.height(6.dp))
-
-            FilterChipRow(
-                selectedDay = selectedDay,
-                selectedFilter = filter,
-                pendingCount = pendingCount,
-                onClearDay = { actions.onSelectDay(null) },
-                onSelectFilter = actions.onSetFilter,
-            )
-
-            Spacer(Modifier.height(2.dp))
         }
 
         HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-
-        if (filter == LedgerFilter.Pending && pendingShownCount > 0) {
-            ConfirmAllBar(
-                count = pendingShownCount,
-                onConfirmAll = actions.onConfirmAll,
-            )
-        }
     }
 }
 
@@ -359,68 +327,6 @@ private fun SummaryCell(
 }
 
 @Composable
-private fun FilterChipRow(
-    selectedDay: LocalDate?,
-    selectedFilter: LedgerFilter,
-    pendingCount: Int,
-    onClearDay: () -> Unit,
-    onSelectFilter: (LedgerFilter) -> Unit,
-) {
-    val scrollState = rememberScrollState()
-    LaunchedEffect(selectedDay) {
-        if (selectedDay != null) scrollState.animateScrollTo(0)
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(scrollState)
-            .padding(vertical = 1.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (selectedDay != null) {
-            DayFilterChip(
-                day = selectedDay,
-                onClear = onClearDay,
-            )
-        }
-        LedgerFilterChip(
-            label = stringResource(R.string.ledger_filter_all),
-            selected = selectedFilter == LedgerFilter.All,
-            isPending = false,
-            onClick = { onSelectFilter(LedgerFilter.All) },
-        )
-        LedgerFilterChip(
-            label = stringResource(R.string.ledger_filter_expense),
-            selected = selectedFilter == LedgerFilter.Expense,
-            isPending = false,
-            onClick = { onSelectFilter(LedgerFilter.Expense) },
-        )
-        LedgerFilterChip(
-            label = stringResource(R.string.ledger_filter_income),
-            selected = selectedFilter == LedgerFilter.Income,
-            isPending = false,
-            onClick = { onSelectFilter(LedgerFilter.Income) },
-        )
-        LedgerFilterChip(
-            label = stringResource(R.string.ledger_filter_transfer),
-            selected = selectedFilter == LedgerFilter.Transfer,
-            isPending = false,
-            onClick = { onSelectFilter(LedgerFilter.Transfer) },
-        )
-        if (pendingCount > 0) {
-            LedgerFilterChip(
-                label = stringResource(R.string.ledger_filter_pending, pendingCount),
-                selected = selectedFilter == LedgerFilter.Pending,
-                isPending = true,
-                onClick = { onSelectFilter(LedgerFilter.Pending) },
-            )
-        }
-    }
-}
-
-@Composable
 private fun DayFilterChip(
     day: LocalDate,
     onClear: () -> Unit,
@@ -456,115 +362,6 @@ private fun DayFilterChip(
     }
 }
 
-/** More than half the height of a chip, which makes its ring fully round. */
-private val ChipRingRadius = 40.dp
-
-@Composable
-private fun LedgerFilterChip(
-    label: String,
-    selected: Boolean,
-    isPending: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = MoneyTheme.colors
-    val backgroundColor = when {
-        selected -> colors.accent
-        else -> colors.bgSurface
-    }
-    val borderColor = when {
-        selected -> colors.accent
-        else -> colors.borderHairline
-    }
-    val contentColor = when {
-        selected -> colors.onAccent
-        else -> colors.inkSecondary
-    }
-
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minHeight = FilterChipHeight)
-            .clip(CircleShape)
-            .background(backgroundColor)
-            .then(if (isPending) Modifier.pendingRing(ChipRingRadius) else Modifier.border(1.dp, borderColor, CircleShape))
-            .semantics { this.selected = selected }
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MoneyTheme.type.dayHeader,
-            color = contentColor,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-@Composable
-private fun ConfirmAllBar(
-    count: Int,
-    onConfirmAll: () -> Unit,
-) {
-    val colors = MoneyTheme.colors
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.bgSurface),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(PendingDotSize)
-                        .pendingDot(),
-                )
-                Text(
-                    text = stringResource(R.string.ledger_pending_to_review, count),
-                    style = MoneyTheme.type.dayHeader.copy(fontSize = 12.sp),
-                    color = colors.inkSecondary,
-                    maxLines = 1,
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .defaultMinSize(minHeight = ConfirmAllButtonHeight)
-                    .clip(CircleShape)
-                    .background(colors.accent)
-                    .clickable(role = Role.Button, onClick = onConfirmAll)
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    imageVector = MoneyIcons.Check,
-                    contentDescription = null,
-                    tint = colors.onAccent,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = stringResource(R.string.ledger_confirm_all_btn, count),
-                    style = MoneyTheme.type.dayHeader.copy(fontWeight = FontWeight.Bold),
-                    color = colors.onAccent,
-                    maxLines = 1,
-                )
-            }
-        }
-        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-    }
-}
-
 @Preview(widthDp = 384, showBackground = true)
 @Composable
 private fun LedgerHeaderPreview() {
@@ -574,9 +371,6 @@ private fun LedgerHeaderPreview() {
             isCurrentMonth = false,
             accountFilter = LedgerAccountUi("acc-ewallet", "E-wallet", null, "MYR"),
             summary = LedgerSummary(spentSen = 142_350L, incomeSen = 500_000L),
-            filter = LedgerFilter.Pending,
-            pendingCount = 2,
-            pendingShownCount = 2,
             hideAmounts = false,
             actions = LedgerActions(),
         )

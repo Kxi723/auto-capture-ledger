@@ -15,7 +15,7 @@ object MoneyRadius {
 /** Fixed sizes used across screens (docs/DESIGN.md, sections 4 to 7). */
 object MoneySize {
     val LedgerRow = 48.dp
-    val LedgerTextStart = 64.dp
+    val LedgerTextStart = 14.dp
     val DayHeader = 28.dp
     val CalendarCell = 58.dp
     val AssetsBlock = 69.dp

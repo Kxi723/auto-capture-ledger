@@ -23,17 +23,16 @@ private val Glow = listOf(3.dp, 5.dp, 7.dp, 9.dp, 11.dp, 13.dp)
 private const val GLOW_ALPHA = 0.07f
 
 /** [colors] once around an oval of [size], so that they share a long, flat outline evenly. */
-private class RingShader(colors: List<Color>, private val size: Size) {
-    private val shader = SweepGradient(0f, 0f, (colors + colors.first()).map { it.toArgb() }.toIntArray(), null)
-    private val matrix = Matrix()
-    val brush = ShaderBrush(shader)
-
-    fun turn(turns: Float) {
-        matrix.setRotate(turns * 360f + START_DEGREES)
-        matrix.postScale(size.width / 2f, size.height / 2f)
-        matrix.postTranslate(size.width / 2f, size.height / 2f)
-        shader.setLocalMatrix(matrix)
-    }
+private fun ringBrush(colors: List<Color>, size: Size): ShaderBrush {
+    val shader = SweepGradient(0f, 0f, (colors + colors.first()).map { it.toArgb() }.toIntArray(), null)
+    shader.setLocalMatrix(
+        Matrix().apply {
+            setRotate(START_DEGREES)
+            postScale(size.width / 2f, size.height / 2f)
+            postTranslate(size.width / 2f, size.height / 2f)
+        },
+    )
+    return ShaderBrush(shader)
 }
 
 private const val START_DEGREES = 200f
@@ -42,20 +41,18 @@ private const val START_DEGREES = 200f
  * The mark of an entry waiting for a look: a thin ring in four colours around this element.
  *
  * @param glow true to let the ring shine softly to both sides.
- * @param turn how far the ring has turned, 0..1; read only while drawing.
  */
 @Composable
-internal fun Modifier.pendingRing(radius: Dp, glow: Boolean = false, turn: () -> Float = { 0f }): Modifier {
+internal fun Modifier.pendingRing(radius: Dp, glow: Boolean = false): Modifier {
     val colors = MoneyTheme.colors.pendingRing
     return drawWithCache {
-        val ring = RingShader(colors, size)
+        val ring = ringBrush(colors, size)
         val inset = RingWidth.toPx() / 2f
         val corner = CornerRadius((radius.toPx() - inset).coerceAtMost(size.minDimension / 2f - inset))
         val area = Size(size.width - inset * 2f, size.height - inset * 2f)
         onDrawWithContent {
-            ring.turn(turn())
             fun stroke(width: Dp, alpha: Float) =
-                drawRoundRect(ring.brush, Offset(inset, inset), area, corner, alpha = alpha, style = Stroke(width.toPx()))
+                drawRoundRect(ring, Offset(inset, inset), area, corner, alpha = alpha, style = Stroke(width.toPx()))
             drawContent()
             if (glow) Glow.forEach { width -> stroke(width, GLOW_ALPHA) }
             stroke(RingWidth, 1f)
@@ -68,7 +65,7 @@ internal fun Modifier.pendingRing(radius: Dp, glow: Boolean = false, turn: () ->
 internal fun Modifier.pendingDot(): Modifier {
     val colors = MoneyTheme.colors.pendingRing
     return drawWithCache {
-        val ring = RingShader(colors, size).apply { turn(0f) }
-        onDrawBehind { drawCircle(ring.brush) }
+        val ring = ringBrush(colors, size)
+        onDrawBehind { drawCircle(ring) }
     }
 }

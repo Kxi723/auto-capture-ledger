@@ -83,20 +83,6 @@ class LedgerScreenshotTest {
     }
 
     @Test
-    fun ledgerPending() {
-        compose.setContent {
-            MoneyTheme {
-                LedgerScreen(
-                    state = sampleLedgerState(filter = LedgerFilter.Pending),
-                    actions = LedgerActions(),
-                )
-            }
-        }
-        compose.waitForIdle()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-pending.png")
-    }
-
-    @Test
     fun ledgerAccount() {
         compose.setContent {
             MoneyTheme {
@@ -119,7 +105,6 @@ class LedgerScreenshotTest {
                         loading = false,
                         month = YearMonth.of(2026, 11),
                         isCurrentMonth = false,
-                        filter = LedgerFilter.All,
                         accountFilter = null,
                         summary = LedgerSummary(),
                         pendingCount = 0,
@@ -260,7 +245,6 @@ private val SampleEWallet = LedgerAccountUi("acc-ewallet", "E-wallet", null, "MY
 private val SampleCash = LedgerAccountUi("acc-cash", "Cash", null, "MYR")
 
 private fun sampleLedgerState(
-    filter: LedgerFilter = LedgerFilter.All,
     accountFilter: LedgerAccountUi? = null,
     selectedDay: LocalDate? = null,
     showCalendarHint: Boolean = false,
@@ -271,13 +255,12 @@ private fun sampleLedgerState(
         accountFilter == null || row.account.id == accountFilter.id || row.toAccount?.id == accountFilter.id
     }
     val shown = scoped.filter { row ->
-        filter.matches(row) && (selectedDay == null || row.occurredAt.toLocalDate() == selectedDay)
+        selectedDay == null || row.occurredAt.toLocalDate() == selectedDay
     }
     return LedgerUiState(
         loading = false,
         month = SampleMonth,
         isCurrentMonth = true,
-        filter = filter,
         accountFilter = accountFilter,
         selectedDay = selectedDay,
         calendar = ledgerCalendar(SampleMonth, scoped, SampleToday, accountFilter?.id),
