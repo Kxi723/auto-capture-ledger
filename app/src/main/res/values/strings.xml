@@ -194,7 +194,7 @@
     <!-- Me and backup (task 011). -->
     <string name="me_title">Me</string>
     <string name="backup_title">Backup and restore</string>
-    <string name="backup_status_off">Back up your ledger to your own Google Drive.</string>
+    <string name="backup_status_off">Back up to a Kept folder in your own Google Drive.</string>
     <string name="backup_status_none">Google Drive connected. No backup yet.</string>
     <string name="backup_status_last">Last backup %1$s</string>
     <string name="backup_today_at">today %1$s</string>
@@ -203,7 +203,7 @@
     <string name="backup_now">Back up now</string>
     <string name="backup_restore_drive">Restore from Drive</string>
     <string name="backup_auto">Daily backup</string>
-    <string name="backup_auto_hint">Keeps the newest 30 in your Google Drive</string>
+    <string name="backup_auto_hint">Keeps the newest 30 in the Kept folder</string>
     <string name="backup_export">Save backup file</string>
     <string name="backup_import">Restore from file</string>
     <string name="backup_disconnect">Disconnect Google Drive</string>

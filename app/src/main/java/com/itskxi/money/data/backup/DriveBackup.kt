@@ -21,7 +21,7 @@ enum class ScheduledBackupResult {
 }
 
 /**
- * Backups to the owner's Google Drive: a folder "Money backups" with one zip per backup, keeping
+ * Backups to the owner's Google Drive: the folder "Kept" with one zip per backup, keeping
  * the newest [keep] files. The screen gets the token (it may need the consent screen); the
  * daily worker uses [runScheduled], which never shows anything.
  */

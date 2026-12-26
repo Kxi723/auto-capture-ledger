@@ -278,7 +278,7 @@ flowchart LR
 | 项目 | 做法 | 要钱吗 |
 |---|---|---|
 | Google 登录 | 只用来授权备份到你自己的 Google Drive | 免费 |
-| 自动备份 | 每天一次，存进 Google Drive 的 `Money backups` 文件夹，保留最近 30 份；不加密（项目主人 2026-12-25 决定） | 免费（占用 Google 账号空间，很小） |
+| 自动备份 | 每天一次，存进 Google Drive 的 `Kept` 文件夹，保留最近 30 份；不加密（项目主人 2026-12-25 决定） | 免费（占用 Google 账号空间，很小） |
 | 手动导出 | 备份文件 + Excel / CSV（任务 023，待试用） | 免费 |
 | 短信验证码 | 不需要（这类服务按条收费，单人 App 用不上） | — |
 | Gemini Key | 在 App 设置里填，Android Keystore 加密保存 | — |

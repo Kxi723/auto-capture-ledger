@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Placeholder launcher colour until the design phase picks a palette. -->
-    <color name="ic_launcher_background">#4E6FA3</color>
     <color name="dark_canvas">#111722</color>
 </resources>

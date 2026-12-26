@@ -1,5 +1,9 @@
 package com.itskxi.money.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,8 +27,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.itskxi.money.R
 import com.itskxi.money.domain.formatSen
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.CardSkin
@@ -37,6 +43,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /**
  * Renders screens on the JVM so the UI can be reviewed without a phone.
@@ -55,6 +62,25 @@ class ScreenshotTest {
         // Every tab needs the real database (see their own tests), so this is only the bottom bar.
         compose.setContent { MoneyTheme { MoneyBottomBar(selected = MainTab.Stats, onSelect = {}, onAdd = {}) } }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/app-shell.png")
+    }
+
+    /** The launcher icon as the phone puts it together, large and small, and its one colour version. */
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xxhdpi")
+    fun launcherIcon() {
+        val icon = ApplicationProvider.getApplicationContext<Context>().getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+        val sheet = Bitmap.createBitmap(1400, 520, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet).apply { drawColor(0xFFE9EEF5.toInt()) }
+        var x = 20
+        for (size in listOf(480, 160, 80)) {
+            icon.setBounds(x, 20, x + size, 20 + size)
+            icon.draw(canvas)
+            x += size + 20
+        }
+        val one = icon.monochrome!!.mutate().apply { setTint(0xFF33507C.toInt()) }
+        one.setBounds(x - 80, -60, x + 560, 580)
+        one.draw(canvas)
+        File("build/outputs/roborazzi/launcher-icon.png").apply { parentFile!!.mkdirs() }.outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test

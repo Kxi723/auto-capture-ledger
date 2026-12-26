@@ -20,7 +20,7 @@ class DriveHttpException(val code: Int, message: String) : IOException(message)
 
 /** The few Drive operations backups need. Fake it in tests. */
 interface DriveFiles {
-    /** Id of the backup folder, created on first use. */
+    /** Id of the backup folder, created on first use, or renamed when it still has its old name. */
     suspend fun folderId(token: String): String
     suspend fun upload(token: String, folderId: String, name: String, mimeType: String, bytes: ByteArray): DriveFile
     /** Files in the folder, newest first. */
@@ -33,16 +33,34 @@ interface DriveFiles {
  * [DriveFiles] over the Drive v3 REST API with plain HTTPS. With the `drive.file` scope it only
  * ever sees the folder and files this app created.
  */
-class DriveRestClient(private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) : DriveFiles {
+class DriveRestClient(
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    host: String = "https://www.googleapis.com",
+) : DriveFiles {
+    private val api = "$host/drive/v3"
+    private val uploads = "$host/upload/drive/v3"
 
     override suspend fun folderId(token: String): String = withContext(ioDispatcher) {
-        val query = "mimeType='$FOLDER_MIME' and name='$FOLDER_NAME' and trashed=false"
-        val found = JSONObject(request(token, "GET", "$API/files?q=${enc(query)}&spaces=drive&fields=files(id)"))
-            .getJSONArray("files")
-        if (found.length() > 0) return@withContext found.getJSONObject(0).getString("id")
+        folderNamed(token, FOLDER_NAME)?.let { return@withContext it }
+        val renamed = JSONObject().put("name", FOLDER_NAME).toString().toByteArray()
+        folderNamed(token, OLD_FOLDER_NAME)?.let { old ->
+            try {
+                request(token, "PATCH", "$api/files/${enc(old)}?fields=id", renamed, JSON_MIME)
+            } catch (e: DriveHttpException) {
+                // The name matters less than the backup. An expired token has to be reported, though.
+                if (e.code == 401) throw e
+            }
+            return@withContext old
+        }
         val body = JSONObject().put("name", FOLDER_NAME).put("mimeType", FOLDER_MIME).toString()
-        JSONObject(request(token, "POST", "$API/files?fields=id", body.toByteArray(), "application/json; charset=UTF-8"))
+        JSONObject(request(token, "POST", "$api/files?fields=id", body.toByteArray(), JSON_MIME))
             .getString("id")
+    }
+
+    private fun folderNamed(token: String, name: String): String? {
+        val query = "mimeType='$FOLDER_MIME' and name='$name' and trashed=false"
+        val found = JSONObject(request(token, "GET", "$api/files?q=${enc(query)}&spaces=drive&fields=files(id)")).getJSONArray("files")
+        return if (found.length() > 0) found.getJSONObject(0).getString("id") else null
     }
 
     override suspend fun upload(
@@ -62,7 +80,7 @@ class DriveRestClient(private val ioDispatcher: CoroutineDispatcher = Dispatcher
             write("\r\n--$boundary--\r\n".toByteArray())
         }.toByteArray()
         val json = JSONObject(
-            request(token, "POST", "$UPLOAD/files?uploadType=multipart&fields=$FILE_FIELDS", body, "multipart/related; boundary=$boundary"),
+            request(token, "POST", "$uploads/files?uploadType=multipart&fields=$FILE_FIELDS", body, "multipart/related; boundary=$boundary"),
         )
         json.toDriveFile()
     }
@@ -70,18 +88,18 @@ class DriveRestClient(private val ioDispatcher: CoroutineDispatcher = Dispatcher
     override suspend fun list(token: String, folderId: String): List<DriveFile> = withContext(ioDispatcher) {
         val query = "'$folderId' in parents and trashed=false"
         val json = JSONObject(
-            request(token, "GET", "$API/files?q=${enc(query)}&orderBy=createdTime%20desc&pageSize=200&fields=files($FILE_FIELDS)"),
+            request(token, "GET", "$api/files?q=${enc(query)}&orderBy=createdTime%20desc&pageSize=200&fields=files($FILE_FIELDS)"),
         )
         val files = json.getJSONArray("files")
         (0 until files.length()).map { files.getJSONObject(it).toDriveFile() }
     }
 
     override suspend fun download(token: String, fileId: String): ByteArray = withContext(ioDispatcher) {
-        requestBytes(token, "GET", "$API/files/${enc(fileId)}?alt=media")
+        requestBytes(token, "GET", "$api/files/${enc(fileId)}?alt=media")
     }
 
     override suspend fun delete(token: String, fileId: String) {
-        withContext(ioDispatcher) { requestBytes(token, "DELETE", "$API/files/${enc(fileId)}") }
+        withContext(ioDispatcher) { requestBytes(token, "DELETE", "$api/files/${enc(fileId)}") }
     }
 
     private fun request(token: String, method: String, url: String, body: ByteArray? = null, contentType: String? = null): String =
@@ -96,7 +114,9 @@ class DriveRestClient(private val ioDispatcher: CoroutineDispatcher = Dispatcher
     ): ByteArray {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
-            connection.requestMethod = method
+            // This connection does not know PATCH; Google takes it as a POST that says so.
+            connection.requestMethod = if (method == "PATCH") "POST" else method
+            if (method == "PATCH") connection.setRequestProperty("X-HTTP-Method-Override", "PATCH")
             connection.connectTimeout = TIMEOUT_MILLIS
             connection.readTimeout = TIMEOUT_MILLIS
             connection.setRequestProperty("Authorization", "Bearer $token")
@@ -128,10 +148,12 @@ class DriveRestClient(private val ioDispatcher: CoroutineDispatcher = Dispatcher
 
     companion object {
         /** Name of the folder the backups go into, at the top of the owner's Drive. */
-        const val FOLDER_NAME = "Money backups"
+        const val FOLDER_NAME = "Kept"
+
+        /** Its name before the app was called Kept; such a folder is renamed, so the backups in it stay together. */
+        const val OLD_FOLDER_NAME = "Money backups"
+        private const val JSON_MIME = "application/json; charset=UTF-8"
         private const val FOLDER_MIME = "application/vnd.google-apps.folder"
-        private const val API = "https://www.googleapis.com/drive/v3"
-        private const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
         private const val FILE_FIELDS = "id,name,createdTime,size"
         private const val TIMEOUT_MILLIS = 30_000
     }

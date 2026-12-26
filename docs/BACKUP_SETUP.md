@@ -1,6 +1,6 @@
 # Google Drive 备份设定（一次性）
 
-备份用 Google Drive API，范围只有 `drive.file`：App 只能看到、修改它自己建立的备份文件（Drive 里的 `Money backups` 文件夹），看不到你 Drive 里的其他任何东西。
+备份用 Google Drive API，范围只有 `drive.file`：App 只能看到、修改它自己建立的备份文件（Drive 里的 `Kept` 文件夹），看不到你 Drive 里的其他任何东西。
 
 这份设定**没有任何密码或密钥要放进 App 或 git**：Google 靠「包名 ＋ 签名指纹」认出这个 App。
 
@@ -43,4 +43,4 @@
 ## 出问题时
 - 点 Connect 后提示失败、代码 10：包名或 SHA-1 填错，或者第 7 步的客户端还没建立好（有时要等几分钟生效）。
 - 看到「Google 尚未验证此应用」：第 6 步没有发布，或者你的账号不在测试用户里。
-- Drive 里找不到备份：在 Drive 根目录找 `Money backups` 文件夹。
+- Drive 里找不到备份：在 Drive 根目录找 `Kept` 文件夹。
