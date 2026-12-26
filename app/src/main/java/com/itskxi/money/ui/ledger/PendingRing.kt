@@ -19,7 +19,8 @@ import com.itskxi.money.ui.theme.MoneyTheme
 private val RingWidth = 1.6.dp
 
 /** Wide, faint strokes under the ring, which together look like light falling off it. */
-private val Glow = listOf(4.dp to 0.20f, 8.dp to 0.12f, 13.dp to 0.07f)
+private val Glow = listOf(3.dp, 5.dp, 7.dp, 9.dp, 11.dp, 13.dp)
+private const val GLOW_ALPHA = 0.07f
 
 /** [colors] once around an oval of [size], so that they share a long, flat outline evenly. */
 private class RingShader(colors: List<Color>, private val size: Size) {
@@ -56,7 +57,7 @@ internal fun Modifier.pendingRing(radius: Dp, glow: Boolean = false, turn: () ->
             fun stroke(width: Dp, alpha: Float) =
                 drawRoundRect(ring.brush, Offset(inset, inset), area, corner, alpha = alpha, style = Stroke(width.toPx()))
             drawContent()
-            if (glow) Glow.forEach { (width, alpha) -> stroke(width, alpha) }
+            if (glow) Glow.forEach { width -> stroke(width, GLOW_ALPHA) }
             stroke(RingWidth, 1f)
         }
     }

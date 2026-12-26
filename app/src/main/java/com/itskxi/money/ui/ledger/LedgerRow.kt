@@ -67,13 +67,14 @@ import java.util.Locale
 private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
 private val RowEndPadding = 14.dp
-private val CardLeft = (-6).dp
-private val CardTop = (-46).dp
-private val CardMinHeight = 160.dp
+private val CardLeft = 3.dp
+private val CardTop = 2.dp
+private val CardMinHeight = 136.dp
 private val CardMaxHeight = 340.dp
-private val TransferBackTop = (-58).dp
-private val TransferFrontTop = (-20).dp
-private val CardFadeFullEnd = 14.dp
+private val CardOverhang = 28.dp
+private val TransferBackTop = 1.dp
+private val TransferFrontTop = 17.dp
+private val CardFadeFullEnd = 40.dp
 private val PendingSideGap = 4.dp
 private val PendingRunEdgeGap = 5.dp
 private val PendingBetweenHalfGap = 3.dp
@@ -84,13 +85,12 @@ private const val SingleCardAlpha = 0.52f
 
 /** On the dark look the same card needs more of itself to be seen. */
 private const val DARK_CARD_BOOST = 1.25f
-private const val TransferBackTiltDegrees = 12f
+private const val TransferBackTiltDegrees = 4f
 private const val TransferBackAlpha = 0.45f
 private const val TransferFrontAlpha = 0.54f
-private const val CARD_GROWTH = 1.25f
-private const val CardFadeTextStartAlpha = 0.56f
+private const val CardFadeTextStartAlpha = 0.62f
 private const val CardFadeMidFraction = 0.40f
-private const val CardFadeMidAlpha = 0.30f
+private const val CardFadeMidAlpha = 0.40f
 private const val CardFadeClearFraction = 0.86f
 private const val MaxMergedGroupRows = 5
 
@@ -442,30 +442,16 @@ private fun LedgerRowForeground(
     }
 }
 
-/**
- * The part of [segment]'s cards that reaches into the date line of [height] above it, so that a date and its first
- * entries are one picture. A pending row keeps to its own ring.
- */
-@Composable
-internal fun CardsAbove(segment: LedgerSegment?, height: Dp, modifier: Modifier = Modifier) {
-    when (segment) {
-        is LedgerSegment.AccountGroup -> SingleMiniCardBackground(segment.account, segment.rows.size, modifier, above = height)
-        is LedgerSegment.Transfer -> TransferFanCardsBackground(segment.row.account, segment.row.toAccount, modifier, above = height)
-        is LedgerSegment.Pending, null -> Unit
-    }
-}
-
-/** One tilted card behind the [rowCount] rows of an account. It starts above them, so that it reaches past the middle. */
+/** One tilted card behind the [rowCount] rows of an account. Its top lies at theirs, because that is where a card carries its name. */
 @Composable
 private fun SingleMiniCardBackground(
     account: LedgerAccountUi,
     rowCount: Int,
     modifier: Modifier = Modifier,
-    above: Dp = 0.dp,
 ) {
-    val height = ((MoneySize.LedgerRow * rowCount - CardTop) * CARD_GROWTH).coerceIn(CardMinHeight, CardMaxHeight)
+    val height = (MoneySize.LedgerRow * rowCount + CardOverhang).coerceIn(CardMinHeight, CardMaxHeight)
     Box(modifier.cardHorizontalFade(MoneyTheme.colors.inkPrimary)) {
-        TiltedCard(account, CardTop + above, height, MoneySize.ROW_CARD_TILT_DEGREES, SingleCardAlpha)
+        TiltedCard(account, CardTop, height, MoneySize.ROW_CARD_TILT_DEGREES, SingleCardAlpha)
     }
 }
 
@@ -475,14 +461,13 @@ private fun TransferFanCardsBackground(
     fromAccount: LedgerAccountUi,
     toAccount: LedgerAccountUi?,
     modifier: Modifier = Modifier,
-    above: Dp = 0.dp,
 ) {
     Box(modifier.cardHorizontalFade(MoneyTheme.colors.inkPrimary)) {
-        TiltedCard(fromAccount, TransferBackTop + above, CardMinHeight, TransferBackTiltDegrees, TransferBackAlpha)
+        TiltedCard(fromAccount, TransferBackTop, CardMinHeight, TransferBackTiltDegrees, TransferBackAlpha)
         if (toAccount != null) {
             TiltedCard(
                 account = toAccount,
-                top = TransferFrontTop + above,
+                top = TransferFrontTop,
                 height = CardMinHeight,
                 tilt = MoneySize.ROW_CARD_TILT_DEGREES,
                 alpha = TransferFrontAlpha,

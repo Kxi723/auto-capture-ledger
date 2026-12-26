@@ -30,8 +30,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -236,7 +234,6 @@ private fun LedgerList(
                     today = today,
                     spentSen = if (day.repeatsItsOnlyRow) 0L else day.spentSen,
                     first = index == 0,
-                    below = segments.firstOrNull(),
                     currency = currency,
                     hideAmounts = hideAmounts,
                 )
@@ -264,7 +261,6 @@ private fun DayStickyHeader(
     today: LocalDate,
     spentSen: Long,
     first: Boolean,
-    below: LedgerSegment?,
     currency: String,
     hideAmounts: Boolean,
 ) {
@@ -281,34 +277,30 @@ private fun DayStickyHeader(
             .background(colors.bgSurface),
     ) {
         if (!first) HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-        Box {
-            CardsAbove(below, MoneySize.DayHeader, Modifier.matchParentSize())
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(MoneySize.DayHeader)
-                    .padding(horizontal = DayHeaderHorizontalPadding),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(MoneySize.DayHeader)
+                .padding(horizontal = DayHeaderHorizontalPadding),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = dateLabel,
+                style = MoneyTheme.type.dayHeader,
+                color = colors.inkPrimary,
+                maxLines = 1,
+            )
+            if (spentSen > 0L) {
                 Text(
-                    text = dateLabel,
-                    // The glow keeps it readable over a card photo.
-                    style = MoneyTheme.type.dayHeader.copy(shadow = Shadow(colors.bgSurface, Offset.Zero, blurRadius = 8f)),
-                    color = colors.inkPrimary,
+                    text = stringResource(
+                        R.string.ledger_day_spent,
+                        formatMoney(spentSen, currency = currency, hide = hideAmounts),
+                    ),
+                    style = MoneyTheme.type.dayHeader,
+                    color = colors.inkMuted,
                     maxLines = 1,
                 )
-                if (spentSen > 0L) {
-                    Text(
-                        text = stringResource(
-                            R.string.ledger_day_spent,
-                            formatMoney(spentSen, currency = currency, hide = hideAmounts),
-                        ),
-                        style = MoneyTheme.type.dayHeader,
-                        color = colors.inkMuted,
-                        maxLines = 1,
-                    )
-                }
             }
         }
     }
