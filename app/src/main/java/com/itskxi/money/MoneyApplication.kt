@@ -9,8 +9,8 @@ import com.itskxi.money.ui.theme.ThemePalette
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
-/** Creates the [AppContainer] and seeds the built-in categories on first launch. */
-class MoneyApplication : Application() {
+/** Creates the [AppContainer] and seeds the built-in categories on first launch. Open for tests only. */
+open class MoneyApplication : Application() {
     lateinit var container: AppContainer
         private set
 

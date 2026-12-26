@@ -1,6 +1,7 @@
 package com.itskxi.money.ui
 
 import androidx.annotation.StringRes
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,6 +118,10 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
     var addToId by rememberSaveable { mutableStateOf<String?>(null) }
     // Account chosen by tapping its card on the Accounts tab; the Ledger shows only its entries.
     var ledgerAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    // That ledger was opened from the Accounts tab and nothing else was visited since: Back returns there.
+    var fromAccounts by rememberSaveable { mutableStateOf(false) }
+    // Remembers which card was open while the Accounts tab is away.
+    val pages = rememberSaveableStateHolder()
     // The screen standing in for the Me page, and whether the IOUs screen stands in for the cards.
     var mePage by rememberSaveable { mutableStateOf<MePage?>(null) }
     var iousOpen by rememberSaveable { mutableStateOf(false) }
@@ -136,6 +142,13 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
         }
     }
 
+    // Before the pages, so whatever is open on them closes first.
+    BackHandler(enabled = tab == MainTab.Ledger && fromAccounts) {
+        fromAccounts = false
+        ledgerAccountId = null
+        tab = MainTab.Accounts
+    }
+
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MoneyTheme.colors.bgCanvas,
@@ -148,6 +161,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                         if (it == MainTab.Me && tab == it) mePage = null
                         if (it == MainTab.Accounts && tab == it) iousOpen = false
                         if (it == MainTab.Stats && tab == it) statsBudgetsOpen = false
+                        fromAccounts = false
                         tab = it
                     },
                     onAdd = { openAddSheet(null, TransactionType.EXPENSE) },
@@ -157,7 +171,10 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
             when (tab) {
                 MainTab.Ledger -> LedgerRoute(
                     accountFilterId = ledgerAccountId,
-                    onClearAccountFilter = { ledgerAccountId = null },
+                    onClearAccountFilter = {
+                        ledgerAccountId = null
+                        fromAccounts = false
+                    },
                     onEdit = { entryId -> openAddSheet(entryId, TransactionType.EXPENSE) },
                     onMessage = showMessage,
                     onUndoMessage = showUndo,
@@ -170,10 +187,11 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                         onUndoMessage = showUndo,
                         modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     )
-                } else {
+                } else pages.SaveableStateProvider(MainTab.Accounts) {
                     AccountsRoute(
                         onOpenAccount = { accountId ->
                             ledgerAccountId = accountId
+                            fromAccounts = true
                             tab = MainTab.Ledger
                         },
                         onOpenIous = { iousOpen = true },

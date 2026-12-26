@@ -297,7 +297,7 @@ internal fun PlainCard(card: AccountCardUi, modifier: Modifier = Modifier, balan
             when (touch) {
                 is PressInteraction.Press -> give.animateTo(PRESSED_SCALE, tween(90))
                 is PressInteraction.Release -> {
-                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     give.animateTo(PRESSED_SCALE, tween(70))
                     give.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 420f))
                 }
