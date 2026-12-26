@@ -169,7 +169,7 @@
 ---
 ## 8. 统计页、我的页
 
-- **Stats**（2026-12-27 改版，待试用）：月份切换；`Income / Spending` 切换；总额；**分类色块**（treemap，圆角 12dp，间隔 6dp，花得越多越大、越深，格子里有图标、名称、占比和整数金额；4% 以下的合并成 `N more`；点格子在下方展开子分类和笔数）；近 6 个月收支横条，最新的在上，写出整数金额；`Month so far`（这个月每天累计花费，对比前 3 个月的平均，按住图可以看某一天；已结束的月份叫 `Whole month`）；说明 “Transfers, balance adjustments and IOUs are not counted”。上方没有收支汇总，也没有余额走势和环形图（项目主人 2026-12-27 决定；五个方案的样图在 `design/stats/category-options.png`）。很小的格子会画得比实际大一些，才放得下字，准确的占比看数字。
+- **Stats**（2026-12-27 定案）：月份切换；`Income / Spending` 切换；总额；**分类色块**（treemap，圆角 12dp，间隔 6dp，花得越多越大、越深，格子里有图标、名称、占比和整数金额；4% 以下的合并成 `N more`；点格子在下方展开子分类和笔数）；近 6 个月收支横条，最新的在上，写出整数金额；`Month so far`（这个月每天累计花费，对比前 3 个月的平均，按住图可以看某一天；已结束的月份叫 `Whole month`）；说明 “Transfers, balance adjustments and IOUs are not counted”。上方没有收支汇总，也没有余额走势和环形图（项目主人 2026-12-27 决定；五个方案的样图在 `design/stats/category-options.png`）。很小的格子会画得比实际大一些，才放得下字，准确的占比看数字。
 - **Me**（2026-12-26 重新分类，名称由 Gemini 建议）：每个设定只占一行，分四组，内容多的另开一页。
   - Tracking：Categories、Budgets、Repeating entries
   - Automatic entry：Auto-add payments、AI settings
