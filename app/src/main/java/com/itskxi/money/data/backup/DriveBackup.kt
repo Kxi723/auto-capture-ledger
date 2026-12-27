@@ -51,7 +51,7 @@ class DriveBackup(
 
     /** Backups in the Drive folder, newest first. */
     suspend fun list(token: String): List<DriveFile> =
-        files.list(token, files.folderId(token)).filter { it.name.startsWith(BackupManager.PREFIX) }
+        files.list(token, files.folderId(token)).filter { BackupManager.isBackup(it.name) }
 
     /** False while there is nothing worth a backup, as right after installing. */
     suspend fun hasSomething(): Boolean = !manager.isEmpty()

@@ -89,16 +89,19 @@ class DriveBackupTest {
     fun backUpUploadsAndKeepsOnlyTheNewest() = runTest {
         AccountRepository(db, clock).create(AccountDraft("Wallet", AccountType.EWALLET, "bank"), 1000)
         val fromTestApp = drive.upload("token", "folder", "money-backup-dev-20261220-0900.zip", "", byteArrayOf(1)).id
+        // One from before the name got shorter counts like the others, so it goes when it is too old.
+        drive.upload("token", "folder", "money-backup-20261220-1000.zip", "", byteArrayOf(1))
+        assertEquals(2, backup.list("token").size)
         repeat(3) { backup.backUp("token") }
         // The other app's backup is offered, but neither counted nor removed.
         assertEquals(fromTestApp, backup.list("token").last().id)
         drive.delete("token", fromTestApp)
         assertEquals(2, drive.files.size)
-        assertEquals(listOf("id240", "id180"), backup.list("token").map { it.id })
-        assertTrue(drive.files.all { it.first.name.startsWith("money-backup-") })
+        assertEquals(listOf("id300", "id240"), backup.list("token").map { it.id })
+        assertTrue(drive.files.all { it.first.name.startsWith("backup-") })
         assertEquals(LocalDateTime.of(2026, 12, 21, 15, 30), settings.lastBackupAt.value)
 
-        val parsed = backup.fetch("token", "id240")
+        val parsed = backup.fetch("token", "id300")
         assertEquals(1, parsed.info.accounts)
     }
 

@@ -58,11 +58,11 @@ class BackupManager(
 ) {
     private val dao = database.backupDao()
 
-    /** Suggested file name for a backup made now, e.g. "money-backup-20261221-1530.zip". */
+    /** Suggested file name for a backup made now, e.g. "backup-20261221-1530.zip". */
     fun fileName(): String = "$prefix${LocalDateTime.now(clock).format(FileStamp)}.zip"
 
     /** True for a file that this app named, not the other one that uses the same Drive folder. */
-    fun isOwn(name: String): Boolean = name.startsWith(prefix) && name.getOrNull(prefix.length)?.isDigit() == true
+    fun isOwn(name: String): Boolean = name.removePrefix(OLD_START).let { it.startsWith(prefix) && it.getOrNull(prefix.length)?.isDigit() == true }
 
     /** True before the owner has added or restored anything. */
     suspend fun isEmpty(): Boolean = withContext(ioDispatcher) { dao.accounts().isEmpty() }
@@ -202,13 +202,19 @@ class BackupManager(
         const val MIME_TYPE = "application/zip"
 
         /** Every backup starts with it, also those of the test app. */
-        const val PREFIX = "money-backup-"
+        const val PREFIX = "backup-"
+
+        /** Stood before [PREFIX] until 2026-12-27; backups with it are still found, restored and cleared away. */
+        private const val OLD_START = "money-"
         private const val TEST_PREFIX = "${PREFIX}dev-"
 
         fun prefixFor(packageName: String): String = if (packageName.endsWith(".dev")) TEST_PREFIX else PREFIX
 
+        /** True for a backup of either app, whenever it was made. */
+        fun isBackup(name: String): Boolean = name.removePrefix(OLD_START).startsWith(PREFIX)
+
         /** True for a backup that the test app made since it has a name of its own. */
-        fun isFromTestApp(name: String): Boolean = name.startsWith(TEST_PREFIX)
+        fun isFromTestApp(name: String): Boolean = name.removePrefix(OLD_START).startsWith(TEST_PREFIX)
 
         private const val FORMAT = "money-backup"
         private const val FORMAT_VERSION = 1

@@ -131,12 +131,17 @@ class BackupManagerTest {
 
     @Test
     fun fileNameCarriesTheTime() {
-        assertEquals("money-backup-20261221-1530.zip", backups.fileName())
+        assertEquals("backup-20261221-1530.zip", backups.fileName())
         val test = BackupManager(db, covers, clock, prefix = BackupManager.prefixFor("com.itskxi.money.dev"))
-        assertEquals("money-backup-dev-20261221-1530.zip", test.fileName())
-        assertEquals("money-backup-", BackupManager.prefixFor("com.itskxi.money"))
+        assertEquals("backup-dev-20261221-1530.zip", test.fileName())
+        assertEquals("backup-", BackupManager.prefixFor("com.itskxi.money"))
         assertEquals(listOf(true, false), listOf(backups, test).map { it.isOwn(backups.fileName()) })
         assertEquals(listOf(false, true), listOf(backups, test).map { it.isOwn(test.fileName()) })
+        // Names from before, and other files in the folder.
+        assertEquals(listOf(true, false), listOf(backups, test).map { it.isOwn("money-backup-20261227-1935.zip") })
+        assertEquals(listOf(false, true), listOf(backups, test).map { it.isOwn("money-backup-dev-20261227-1922.zip") })
+        assertTrue(BackupManager.isFromTestApp("money-backup-dev-20261227-1922.zip") && BackupManager.isFromTestApp(test.fileName()))
+        assertEquals(listOf(true, true, false, false), listOf("money-backup-20261227-1935.zip", "backup-20261228-0900.zip", "money.zip", "my-backup-1.zip").map(BackupManager::isBackup))
     }
 
     @Test

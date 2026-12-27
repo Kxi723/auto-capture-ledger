@@ -41,7 +41,7 @@
 3. 以后打包正式版用 `tools/build-release.ps1`，成品是 `app/build/outputs/apk/release/money.apk`。每次更新要把 `app/build.gradle.kts` 的 `versionCode` 加 1。
 
 ## 从测试版搬到正式版
-两个 App 共用 Drive 的 `Kept` 文件夹。测试版的备份叫 `money-backup-dev-…`，清单里标 `Kept Dev`；各自只清理自己的旧备份。
+两个 App 共用 Drive 的 `Kept` 文件夹。正式版的备份叫 `backup-…`，测试版的叫 `backup-dev-…`（2026-12-27 以前的名字前面多了 `money-`，照样认得），清单里标 `Kept Dev`；各自只清理自己的旧备份。
 
 1. 在 Kept Dev 先把待确认的账目全部确认。照片、录音和「还没填时间」的记号不进备份，备份页会提示还剩几笔。
 2. Kept Dev：Me → Backup and restore → **Save backup file**。
