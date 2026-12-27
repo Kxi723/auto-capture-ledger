@@ -1,5 +1,5 @@
-# Makes a new version of the app and the folder that kept.itskxi.com serves, so phones can update themselves.
-# It uploads nothing. The folder holds the newest version of each app and always has to be uploaded whole.
+# Makes a new version of the app and the files phones need to update themselves.
+# It uploads nothing; push-update.ps1 does. The folder holds the newest version of each app.
 #
 #   .\tools\publish-update.ps1 -Notes "What is new"                      the test app (Kept Dev)
 #   .\tools\publish-update.ps1 -Channel release -Notes "What is new"     the real app (Kept), asks for no password
@@ -58,8 +58,8 @@ $to = [IO.File]::Create($packed)
 $zip = New-Object IO.Compression.GZipStream($to, [IO.Compression.CompressionLevel]::Optimal)
 try { $from.CopyTo($zip) } finally { $zip.Dispose(); $to.Dispose(); $from.Dispose() }
 $size = (Get-Item $packed).Length
-# Cloudflare Pages takes no larger file.
-if ($size -gt 25MB) { throw "The packed app is $size bytes, more than the 25 MB the site takes" }
+# GitHub takes no file above 100 MB and warns above 50 MB.
+if ($size -gt 50MB) { throw "The packed app is $size bytes, more than 50 MB" }
 
 $info = [ordered]@{
     versionCode = $code
@@ -70,9 +70,6 @@ $info = [ordered]@{
     sha256      = (Get-FileHash $apk -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 [IO.File]::WriteAllText((Join-Path $site "$package.json"), ($info | ConvertTo-Json), $utf8)
-[IO.File]::WriteAllText((Join-Path $site '_headers'), "/*`n  X-Robots-Tag: noindex`n/*.json`n  Cache-Control: no-store`n", $utf8)
-# With this page a missing file is an error; without it the site would answer with some other page.
-[IO.File]::WriteAllText((Join-Path $site '404.html'), '<!doctype html><title>Not found</title><p>Not found</p>', $utf8)
 
 "Version $name ($code) is in $site"
 Get-ChildItem $site | Select-Object Name, Length | Format-Table -AutoSize

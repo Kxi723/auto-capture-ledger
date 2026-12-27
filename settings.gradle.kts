@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "money-manager"
+rootProject.name = "auto-capture-ledger"
 include(":app")

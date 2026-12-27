@@ -1,73 +1,63 @@
-# Money Manager（个人记账 App）
+# Auto Capture Ledger
 
-一个替代 Money Manager 的个人原生 Android 记账 App：卡片式账户、通知自动记账、拍收据和语音记账、马币 / 新币切换。
+A native Android bookkeeping app that records most of my spending by itself. Payment notifications, shared payment screenshots, receipts and short voice notes all turn into entries that wait for one tap to confirm. I built it to replace the bookkeeping app I had used for years, and I use it every day.
 
-**状态**：阶段 0（地基）进行中。工程骨架已建立，可以编译出空白的测试版 App；UI 设计已定案（2026-12-21）。
+![Ledger, add entry, accounts and statistics in the light look](design/screenshots/light.png)
 
-## 文档
+![Ledger, calendar, accounts and statistics in the dark look](design/screenshots/dark.png)
 
-| 文件 | 内容 |
+All names, cards and amounts in the pictures are made up.
+
+## What it does
+
+| Area | Details |
 |---|---|
-| [docs/PLAN.md](docs/PLAN.md) | 总体规划：范围、架构、数据模型、自动记账设计、分阶段计划 |
-| [docs/CATEGORIES.md](docs/CATEGORIES.md) | 分类体系设计 |
-| [docs/DESIGN.md](docs/DESIGN.md) | 界面设计规格（配色、尺寸、交互、Compose 对应做法） |
-| [design/prototypes/](design/prototypes/) | 可交互的网页原型（`i-blue.html` 为定稿，其余为迭代历史） |
-| [GEMINI.md](GEMINI.md) | 给执行者 Gemini 的规则 |
-| `tasks/` | Claude 写的任务说明 |
-| `reports/` | Gemini 交回的工作报告 |
+| Automatic entries | Reads payment notifications from two payment apps and payment screenshots shared to it. The same payment seen twice is recorded once. |
+| Receipts and voice | Sends a photo or a recording to the Gemini API with the user's own key. The result always waits to be confirmed next to its proof. |
+| Ledger | Months turn like pages, a calendar pulls down from the top, and each row shows the card that paid. |
+| Accounts | Cards in a fan with the user's own card photos. Dragging one card onto another starts a transfer. |
+| Statistics and budgets | Category tiles, six month bars, spending pace against earlier months, and budget alerts. |
+| Shared money | IOUs for each person, and split bills that count only my own part as spending. |
+| Two currencies | Malaysian ringgit and Singapore dollars with daily rates. |
+| Backup | Daily backup to the user's own Google Drive, restore, and Excel or CSV export. |
+| Updates | The app checks this repository for a newer version and verifies it before Android installs it. |
 
-## 技术栈
+## Engineering choices
 
-Kotlin、Jetpack Compose、Material 3；Android Gradle Plugin 9.5、Gradle 9.6.1（Wrapper）；`minSdk 31`、`compileSdk 37`。依赖版本统一在 [gradle/libs.versions.toml](gradle/libs.versions.toml)。
+* **No server.** All data lives in a Room database on the phone, so the app works offline. The only outside services are Google Drive, the Gemini API and an exchange rate service.
+* **Money is never a floating point number.** Every amount is a whole number of sen in a `Long`.
+* **Uncertain data waits.** Whatever the app reads by itself starts as pending. A field that cannot be read with confidence is left empty for the user to fill in.
+* **Screens only take state.** Each `XxxRoute` connects a ViewModel, and each `XxxScreen` receives plain state and callbacks, so every screen can be tested with a picture and without a phone.
+* **Privacy by default.** Screenshots are read on the phone. The Drive permission covers only files the app made. The API key is sealed by the Android Keystore and stays out of backups.
+* **Safe updates.** A download must match its SHA‑256, package name, version and signing key.
 
-| 目录 | 内容 |
+## Built with
+
+Kotlin, Jetpack Compose, Material 3, Room, WorkManager, ML Kit text recognition and Coroutines. Tests use JUnit, Robolectric and Roborazzi.
+
+| Folder | Contents |
 |---|---|
-| `app/src/main/java/com/itskxi/money/domain/` | 纯 Kotlin 业务逻辑：记录类型、默认分类、餐段标签、余额计算、金额格式 |
-| `…/data/` | Room 数据库（`db/`）与仓库；`app/schemas/` 保存每个数据库版本的结构 |
-| `…/ui/theme/` | 设计令牌：Dusty Blue 等三套配色、字号、尺寸、动画、卡面（取自 docs/DESIGN.md） |
-| `…/ui/icons/` | 55 个线条图标，由 `tools/gen_icons.py` 从定稿原型生成 |
-| `…/AppContainer.kt` | 手写的依赖容器（不用 Hilt） |
+| `app/src/main/java/com/itskxi/money/domain` | Business rules in plain Kotlin |
+| `app/src/main/java/com/itskxi/money/data` | Database, repositories, backup, import, export and updates |
+| `app/src/main/java/com/itskxi/money/ui` | One package for each screen, and the theme |
+| `app/src/test` | 425 unit, database and screenshot tests |
+| `docs` | Plan, design specification and setup notes, written in Chinese |
+| `design` | Prototypes and design drafts |
 
-## 编译
+## Build and test
 
-需要 Android Studio 2026.2.3 或更新版本（自带 JDK）。Android SDK 放在 `C:\Tool\android-sdk`，由 `local.properties`（不进 git）里的 `sdk.dir` 指定。用 Android Studio 打开本文件夹即可；命令行编译：
+You need Android Studio 2026.2.3 or newer. Open the folder in it, or use the command line.
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 .\gradlew.bat assembleDebug testDebugUnitTest
-```
-
-测试版 APK 输出在 `app/build/outputs/apk/debug/`。测试版的包名带 `.dev` 后缀、名称是「Money Dev」（正式名称未定），可以和正式版同时装在手机上，互不影响数据。
-
-装到手机（S24 已配对过，只要在开发者选项里打开「无线调试」，手机和电脑连同一个 Wi‑Fi）：
-
-```powershell
-$adb = 'C:\Tool\android-sdk\platform-tools\adb.exe'
-& $adb devices
-& $adb install -r app\build\outputs\apk\debug\app-debug.apk
-& $adb shell am start -n com.itskxi.money.dev/com.itskxi.money.MainActivity
-```
-
-界面截图测试（不需要手机，图片输出到 `app/build/outputs/roborazzi/`）：
-
-```powershell
 .\gradlew.bat recordRoborazziDebug
 ```
 
-更新图标（原型里的图标改了之后）：
+The last command writes a picture of every screen to `app/build/outputs/roborazzi`.
 
-```powershell
-C:\Tool\python\python.exe -I tools\gen_icons.py
-```
+## How it was made
 
-## 协作方式
+This is a personal project made with AI tools. I set the goals, chose the design, made the product decisions and tested every version on my own phone. Claude planned the architecture, wrote much of the code and reviewed it. Gemini drew many of the screens from written tasks. The tasks and the reports are kept in `tasks` and `reports`, so the whole process can be followed.
 
-Claude 负责规划、架构、写任务和审查；Gemini 负责执行；项目主人最终定案。
-
-## 隐私
-
-真实账本数据（Money Manager 导出的 Excel、数据库、备份）、密钥和签名文件一律不进这个仓库，`.gitignore` 已排除。
-
-## 备注
-
-`tasks/000` 和 `reports/000` 是 2026-12-20 验证 Claude 与 Gemini 联动时的记录，当时的 JavaScript 测试代码已在建立 Android 工程时移除。
+The code is public to read. No license is granted for reuse.

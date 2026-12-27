@@ -27,7 +27,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.util.zip.GZIPInputStream
 
-/** A version offered on the owner's site. */
+/** A version offered on the updates branch. */
 data class AppUpdate(
     val versionCode: Long,
     val versionName: String,
@@ -68,7 +68,7 @@ fun parseUpdate(text: String): AppUpdate? = try {
 }
 
 /**
- * Looks once a day for a newer version of this app on the owner's own site, and fetches it when asked. The request
+ * Looks once a day for a newer version of this app in its public repository, and fetches it when asked. The request
  * carries nothing about the owner or the ledger. Android asks before it installs, and takes only an app signed with
  * the same key.
  *
@@ -257,8 +257,8 @@ private fun sha256Of(stream: InputStream): String = stream.use {
     digest.digest().joinToString("") { byte -> "%02x".format(byte) }
 }
 
-/** The owner's site for app files only; tools/publish-update.ps1 makes what is on it. */
-private const val SITE = "https://kept.itskxi.com/"
+/** The branch that holds only app files; tools/push-update.ps1 fills it. */
+private const val SITE = "https://raw.githubusercontent.com/Kxi723/auto-capture-ledger/updates/"
 private const val TIMEOUT_MILLIS = 15_000
 private const val BUFFER = 64 * 1024
 private const val MAX_INFO_BYTES = 16 * 1024
