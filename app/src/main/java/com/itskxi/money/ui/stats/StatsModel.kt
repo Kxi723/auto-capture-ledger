@@ -58,7 +58,7 @@ data class StatsPaceUi(
 const val STATS_MONTHS = 6
 
 /** How many months before make up the usual pace. */
-private const val PACE_MONTHS = 3L
+internal const val PACE_MONTHS = 3L
 
 /** Category that transfer fees are counted under (docs/CATEGORIES.md: a fee is spending). */
 private const val FEE_CATEGORY = "expense.finance.bankfees"

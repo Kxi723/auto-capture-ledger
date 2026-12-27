@@ -29,6 +29,21 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 
+/** One month of the statistics, as a page beside the shown one. */
+data class StatsPageUi(
+    val summary: StatsMonthUi,
+    val isCurrentMonth: Boolean,
+    val categories: List<StatsCategoryUi>,
+    val trend: List<StatsMonthUi>,
+    val pace: StatsPaceUi?,
+    val budget: BudgetUi?,
+) {
+    val month: YearMonth get() = summary.month
+
+    /** The month's total for [kind]. */
+    fun totalSen(kind: CategoryKind): Long = if (kind == CategoryKind.EXPENSE) summary.spentSen else summary.incomeSen
+}
+
 /** Everything the Stats tab shows. */
 data class StatsUiState(
     /** True until the first data arrives; show nothing meanwhile. */
@@ -49,11 +64,20 @@ data class StatsUiState(
     val budget: BudgetUi? = null,
     /** Show every amount as "RM ***" (eye button on Accounts). */
     val hideAmounts: Boolean = false,
+    /** The months before and after, ready for swiping to them. */
+    val nearby: Map<YearMonth, StatsPageUi> = emptyMap(),
 ) {
     val month: YearMonth get() = summary.month
 
     /** The month's total for [kind]. */
     val totalSen: Long get() = if (kind == CategoryKind.EXPENSE) summary.spentSen else summary.incomeSen
+
+    /** What to show for [month]; null while it is not loaded. */
+    fun page(month: YearMonth): StatsPageUi? = when {
+        loading -> null
+        month == this.month -> StatsPageUi(summary, isCurrentMonth, categories, trend, pace, budget)
+        else -> nearby[month]
+    }
 }
 
 private data class StatsControls(
@@ -82,33 +106,60 @@ class StatsViewModel(
         categories.observe(CategoryKind.INCOME, includeArchived = true),
     ) { expense, income -> (expense + income).associateBy { it.id } }
 
-    val state: StateFlow<StatsUiState> = combine(
-        controls,
+    /** The entries that count, in ringgit and by month. Kept apart from the controls, so a tap does not convert years of them again. */
+    private val entriesByMonth = combine(
         transactions.observeAllActive(),
         accounts.observeAll(),
+        preferences.countPending,
+        fxRates.state,
+    ) { entries, accountList, countPending, fx ->
+        entriesInMyr(entries.counted(countPending), accountList, fx.rateMicros).groupBy { YearMonth.from(it.occurredAt) }
+    }
+
+    val state: StateFlow<StatsUiState> = combine(
+        controls,
+        entriesByMonth,
         categoriesById,
-        combine(combine(preferences.hideAmounts, preferences.countPending, ::Pair), fxRates.state, budgets.observe(), ::Triple),
-    ) { c, allEntries, accountList, cats, (shown, fx, budgetList) ->
-        val (hide, countPending) = shown
-        val entries = allEntries.counted(countPending)
-        val current = YearMonth.now(clock)
-        val end = chartEnd(c.month, current)
-        val inMyr = entriesInMyr(entries, accountList, fx.rateMicros)
-        val trend = monthTotals(inMyr, end)
-        val ranking = categoryRanking(inMyr, c.month, c.kind, cats)
+        preferences.hideAmounts,
+        budgets.observe(),
+    ) { c, byMonth, cats, hide, budgetList ->
+        val today = LocalDate.now(clock)
+        val current = YearMonth.from(today)
+        fun page(month: YearMonth): StatsPageUi {
+            val own = byMonth[month].orEmpty()
+            val end = chartEnd(month, current)
+            // The bars and the usual pace look back over a few months only.
+            val recent = (0L until STATS_MONTHS).flatMap { byMonth[end.minusMonths(it)].orEmpty() }
+            val before = (0L..PACE_MONTHS).flatMap { byMonth[month.minusMonths(it)].orEmpty() }
+            val trend = monthTotals(recent, end)
+            return StatsPageUi(
+                summary = trend.first { it.month == month },
+                isCurrentMonth = month == current,
+                categories = categoryRanking(own, month, c.kind, cats),
+                trend = trend,
+                pace = spendingPace(before, month, today),
+                budget = if (month == current) monthBudgets(budgetList, own, cats, month, today).total else null,
+            )
+        }
+        val shown = page(c.month)
         StatsUiState(
             loading = false,
-            summary = trend.first { it.month == c.month },
-            isCurrentMonth = c.month == current,
+            summary = shown.summary,
+            isCurrentMonth = shown.isCurrentMonth,
             kind = c.kind,
-            categories = ranking,
-            selectedCategoryId = c.categoryId?.takeIf { id -> ranking.any { it.id == id } },
-            trend = trend,
-            pace = spendingPace(inMyr, c.month, LocalDate.now(clock)),
-            budget = if (c.month == current) monthBudgets(budgetList, inMyr, cats, c.month, LocalDate.now(clock)).total else null,
+            categories = shown.categories,
+            selectedCategoryId = c.categoryId?.takeIf { id -> shown.categories.any { it.id == id } },
+            trend = shown.trend,
+            pace = shown.pace,
+            budget = shown.budget,
             hideAmounts = hide,
+            nearby = (-NEARBY..NEARBY).filter { it != 0L }.map { c.month.plusMonths(it) }.associateWith(::page),
         )
-    }.flowOn(dispatcher).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
+    }.flowOn(dispatcher).stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        StatsUiState(summary = StatsMonthUi(YearMonth.now(clock))),
+    )
 
     fun previousMonth() = selectMonth(controls.value.month.minusMonths(1))
 
@@ -117,7 +168,7 @@ class StatsViewModel(
     /** Jumps back to the current month. */
     fun thisMonth() = selectMonth(YearMonth.now(clock))
 
-    /** Shows [month], e.g. after tapping its bar. */
+    /** Shows [month], e.g. after swiping to it or tapping its bar. */
     fun selectMonth(month: YearMonth) = controls.update { it.copy(month = month, categoryId = null) }
 
     /** Switches the ranking between spending and income. */
@@ -128,6 +179,9 @@ class StatsViewModel(
         controls.update { it.copy(categoryId = categoryId.takeIf { id -> id != it.categoryId }) }
 
     companion object {
+        /** Months kept ready on each side: enough for two quick swipes in a row. */
+        private const val NEARBY = 2L
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication

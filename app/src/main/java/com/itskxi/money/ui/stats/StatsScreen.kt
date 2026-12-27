@@ -7,18 +7,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +38,10 @@ import com.itskxi.money.R
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.ui.budgets.BudgetStatsCard
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.rememberMonthPager
+import com.itskxi.money.ui.rememberSame
 import com.itskxi.money.ui.theme.MoneyTheme
+import kotlinx.coroutines.flow.filterNotNull
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -42,28 +51,38 @@ private val MonthYearFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern(
 private val HeaderHorizontalPadding = 12.dp
 private val MonthArrowTouchSize = 40.dp
 private val MonthArrowIconSize = 20.dp
+private val CardGap = 10.dp
+private val CardModifier = Modifier.padding(bottom = CardGap)
 
 /**
- * The Stats tab (docs/DESIGN.md section 8). Keeps the month switcher fixed at the top above a
- * scrollable column containing the category tiles, six months of income and
- * spending, the spending pace, and a footnote.
+ * The Stats tab (docs/DESIGN.md section 8). Keeps the month switcher fixed at the top above one page per month,
+ * turned by a sideways swipe: the category tiles, six months of income and spending, the spending pace, and a footnote.
  * Stateless with respect to persistence; see [StatsRoute].
  *
- * @param state precomputed statistics, trend, spending pace and display flags.
+ * @param state precomputed statistics of the shown month and those beside it, and display flags.
  * @param actions callbacks wired to [StatsViewModel].
  */
 @Composable
 fun StatsScreen(state: StatsUiState, actions: StatsActions, modifier: Modifier = Modifier) {
-    val colors = MoneyTheme.colors
+    val pager = rememberMonthPager(state.month, onShowMonth = actions.onSelectMonth)
+    val month = pager.month
+    val places = remember { StatsPlaces() }
+
+    // Every month opens at the part that was being read, so one card can be compared from month to month.
+    LaunchedEffect(pager, places) {
+        snapshotFlow { places.at(pager.month).takeUnless { it.isScrollInProgress || !pager.isResting }?.place() }
+            .filterNotNull()
+            .collect { places.moveOthers(pager.month, it) }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.bgCanvas),
+            .background(MoneyTheme.colors.bgCanvas),
     ) {
         StatsMonthSwitcher(
-            month = state.month,
-            isCurrentMonth = state.isCurrentMonth,
+            month = month,
+            isCurrentMonth = state.page(month)?.isCurrentMonth ?: state.isCurrentMonth,
             onPreviousMonth = actions.onPreviousMonth,
             onNextMonth = actions.onNextMonth,
             onThisMonth = actions.onThisMonth,
@@ -72,65 +91,104 @@ fun StatsScreen(state: StatsUiState, actions: StatsActions, modifier: Modifier =
                 .padding(horizontal = HeaderHorizontalPadding, vertical = 4.dp),
         )
 
-        if (state.loading) {
-            Spacer(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                state.budget?.let { budget ->
-                    item(key = "budget") {
-                        BudgetStatsCard(budget = budget, hideAmounts = state.hideAmounts, onOpen = actions.onOpenBudgets)
-                    }
-                }
-
-                item(key = "categories") {
-                    CategoryBreakdownCard(
-                        kind = state.kind,
-                        month = state.month,
-                        totalSen = state.totalSen,
-                        categories = state.categories,
-                        selectedCategoryId = state.selectedCategoryId,
-                        hideAmounts = state.hideAmounts,
-                        onSetKind = actions.onSetKind,
-                        onToggleCategory = actions.onToggleCategory,
-                    )
-                }
-
-                item(key = "trend") {
-                    MonthlyTrendCard(
-                        trend = state.trend,
-                        selectedMonth = state.month,
-                        isCurrentMonth = state.isCurrentMonth,
-                        hideAmounts = state.hideAmounts,
-                        onSelectMonth = actions.onSelectMonth,
-                    )
-                }
-
-                state.pace?.let { pace ->
-                    item(key = "pace") { SpendingPaceCard(pace = pace, hideAmounts = state.hideAmounts) }
-                }
-
-                item(key = "footnote") {
-                    Text(
-                        text = stringResource(R.string.stats_footnote),
-                        style = MoneyTheme.type.rowMeta,
-                        color = colors.inkMuted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
+        HorizontalPager(
+            state = pager.pages,
+            // Both neighbours are drawn already, so nothing has to be built while the finger moves.
+            beyondViewportPageCount = 1,
+            key = { it },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) { index ->
+            val pageMonth = pager.monthAt(index)
+            val needed by remember(pager, index) { derivedStateOf { pager.isNeeded(index) } }
+            // Nothing at all while it loads; the empty text would be wrong then.
+            rememberSame(if (needed) state.page(pageMonth) else null)?.let { page ->
+                StatsPage(
+                    page = page,
+                    kind = state.kind,
+                    selectedCategoryId = state.selectedCategoryId.takeIf { pageMonth == state.month },
+                    hideAmounts = state.hideAmounts,
+                    listState = places.at(pageMonth),
+                    actions = actions,
+                )
             }
+        }
+    }
+}
+
+/** Where each month's page is scrolled to. */
+private class StatsPlaces {
+    private val lists = HashMap<YearMonth, LazyListState>()
+    private var last = 0 to 0
+
+    fun at(month: YearMonth): LazyListState = lists.getOrPut(month) { LazyListState(last.first, last.second) }
+
+    fun moveOthers(shown: YearMonth, place: Pair<Int, Int>) {
+        last = place
+        lists.forEach { (month, list) -> if (month != shown && list.place() != place) list.requestScrollToItem(place.first, place.second) }
+    }
+}
+
+private fun LazyListState.place(): Pair<Int, Int> = firstVisibleItemIndex to firstVisibleItemScrollOffset
+
+/** One month. Every page has the same items, so a place in one is the same place in the others. */
+@Composable
+private fun StatsPage(
+    page: StatsPageUi,
+    kind: CategoryKind,
+    selectedCategoryId: String?,
+    hideAmounts: Boolean,
+    listState: LazyListState,
+    actions: StatsActions,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp - CardGap),
+    ) {
+        // The gap belongs to each card, so a card that is missing leaves none.
+        item(key = "budget") {
+            page.budget?.let { budget ->
+                BudgetStatsCard(budget = budget, hideAmounts = hideAmounts, onOpen = actions.onOpenBudgets, modifier = CardModifier)
+            }
+        }
+        item(key = "categories") {
+            CategoryBreakdownCard(
+                kind = kind,
+                month = page.month,
+                totalSen = page.totalSen(kind),
+                categories = page.categories,
+                selectedCategoryId = selectedCategoryId,
+                hideAmounts = hideAmounts,
+                onSetKind = actions.onSetKind,
+                onToggleCategory = actions.onToggleCategory,
+                modifier = CardModifier,
+            )
+        }
+        item(key = "trend") {
+            MonthlyTrendCard(
+                trend = page.trend,
+                selectedMonth = page.month,
+                isCurrentMonth = page.isCurrentMonth,
+                hideAmounts = hideAmounts,
+                onSelectMonth = actions.onSelectMonth,
+                modifier = CardModifier,
+            )
+        }
+        item(key = "pace") {
+            page.pace?.let { SpendingPaceCard(pace = it, hideAmounts = hideAmounts, modifier = CardModifier) }
+        }
+        item(key = "footnote") {
+            Text(
+                text = stringResource(R.string.stats_footnote),
+                style = MoneyTheme.type.rowMeta,
+                color = MoneyTheme.colors.inkMuted,
+                textAlign = TextAlign.Center,
+                modifier = CardModifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
     }
 }

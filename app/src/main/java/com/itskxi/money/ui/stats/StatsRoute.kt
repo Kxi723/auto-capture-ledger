@@ -18,7 +18,7 @@ data class StatsActions(
     val onNextMonth: () -> Unit = {},
     /** Tapping the month title jumps back to the current month. */
     val onThisMonth: () -> Unit = {},
-    /** Tapping a month in the bar chart. */
+    /** Swiping to a month, or tapping it in the bar chart. */
     val onSelectMonth: (YearMonth) -> Unit = {},
     val onSetKind: (CategoryKind) -> Unit = {},
     /** Tapping a category: opens the category, or closes the open one. */

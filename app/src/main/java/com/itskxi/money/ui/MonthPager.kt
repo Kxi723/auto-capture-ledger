@@ -1,4 +1,4 @@
-package com.itskxi.money.ui.ledger
+package com.itskxi.money.ui
 
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
@@ -46,12 +46,12 @@ private fun monthOf(page: Int): YearMonth = FirstMonth.plusMonths(page.toLong())
 /**
  * The months side by side: one page each, the ones beside the shown page ready before a finger touches it.
  *
- * Two things turn pages. A finger does, and then the ledger is told which month it ended on. The ledger's
- * own month does too (the arrows, the title), and then the pages follow it.
+ * Two things turn pages. A finger does, and then the screen is told which month it ended on. The screen's
+ * own month does too (the arrows, the title), and then the pages follow it. Used by the Ledger and Stats tabs.
  */
 @Stable
-internal class LedgerPager(val pages: PagerState, private val ledgerMonth: () -> YearMonth) {
-    /** From the first touch until the ledger has taken over the month the finger chose. */
+internal class MonthPager(val pages: PagerState, private val shownMonth: () -> YearMonth) {
+    /** From the first touch until the screen has taken over the month the finger chose. */
     internal var byFinger by mutableStateOf(false)
 
     /**
@@ -66,7 +66,7 @@ internal class LedgerPager(val pages: PagerState, private val ledgerMonth: () ->
     private val lists = HashMap<Pair<YearMonth, LocalDate?>, LazyListState>()
 
     /** The month the header belongs to: it changes as soon as its page fills more than half the width. */
-    val month: YearMonth by derivedStateOf { if (byFinger) monthOf(pages.currentPage) else ledgerMonth() }
+    val month: YearMonth by derivedStateOf { if (byFinger) monthOf(pages.currentPage) else shownMonth() }
 
     /** True when a page lies exactly in its place and nothing moves it. */
     internal val isResting: Boolean get() = !pages.isScrollInProgress && abs(pages.currentPageOffsetFraction) < 0.001f
@@ -74,7 +74,7 @@ internal class LedgerPager(val pages: PagerState, private val ledgerMonth: () ->
     fun monthAt(page: Int): YearMonth = monthOf(page)
 
     /**
-     * Whether the entries of [page] should be built now: when it can be seen, or lies beside the page at
+     * Whether the contents of [page] should be built now: when it can be seen, or lies beside the page at
      * rest. A page further on waits until the movement is over, because building it would interrupt that.
      */
     fun isNeeded(page: Int): Boolean =
@@ -85,11 +85,11 @@ internal class LedgerPager(val pages: PagerState, private val ledgerMonth: () ->
 }
 
 @Composable
-internal fun rememberLedgerPager(month: YearMonth, onShowMonth: (YearMonth) -> Unit): LedgerPager {
-    val ledgerMonth = rememberUpdatedState(month)
+internal fun rememberMonthPager(month: YearMonth, onShowMonth: (YearMonth) -> Unit): MonthPager {
+    val shownMonth = rememberUpdatedState(month)
     val show by rememberUpdatedState(onShowMonth)
     val pages = rememberPagerState(initialPage = pageOf(month)) { MONTHS }
-    val pager = remember(pages) { LedgerPager(pages) { ledgerMonth.value } }
+    val pager = remember(pages) { MonthPager(pages) { shownMonth.value } }
 
     LaunchedEffect(pager) {
         merge(pages.interactionSource.interactions, pager.calendarDrags.interactions).filterIsInstance<DragInteraction.Start>().collectLatest {
@@ -98,8 +98,8 @@ internal fun rememberLedgerPager(month: YearMonth, onShowMonth: (YearMonth) -> U
             // Between letting go and gliding on there is a moment without movement, but the page is not in place then.
             snapshotFlow { pager.isResting }.first { it }
             val chosen = monthOf(pages.currentPage)
-            if (chosen != ledgerMonth.value) show(chosen)
-            snapshotFlow { ledgerMonth.value }.first { it == chosen }
+            if (chosen != shownMonth.value) show(chosen)
+            snapshotFlow { shownMonth.value }.first { it == chosen }
             pager.byFinger = false
         }
     }
@@ -116,10 +116,19 @@ internal fun rememberLedgerPager(month: YearMonth, onShowMonth: (YearMonth) -> U
 
 /** Lets a sideways drag on this element turn the pages of [pager]. */
 @Composable
-internal fun Modifier.turnsPages(pager: LedgerPager): Modifier = scrollable(
+internal fun Modifier.turnsPages(pager: MonthPager): Modifier = scrollable(
     state = pager.pages,
     orientation = Orientation.Horizontal,
     reverseDirection = ScrollableDefaults.reverseDirection(LocalLayoutDirection.current, Orientation.Horizontal, reverseScrolling = false),
     flingBehavior = PagerDefaults.flingBehavior(pager.pages),
     interactionSource = pager.calendarDrags,
 )
+
+/** The earlier of two equal values, so what is drawn from it is not drawn again after an unrelated change. */
+@Composable
+internal fun <T> rememberSame(value: T): T {
+    val kept = remember { arrayOf<Any?>(value) }
+    if (kept[0] != value) kept[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return kept[0] as T
+}

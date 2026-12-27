@@ -134,7 +134,7 @@
 - **合并**：同一天里连续几行用同一账户，每 3 行共用一张卡片。
 - **转账行**：转出账户的卡在后（旋转 1.5°），转入账户的卡在前（5°，低 17dp），像扇形展开。两张卡先叠好再一起变淡，所以前面的卡不会透出后面的卡。
 - **待确认行**：左右各缩进 4dp（文字仍和普通行对齐），圆角 10dp，外面一圈红、蓝、青、黄的 1.6dp 光圈（`pendingRing`），内外带淡淡的光（浅色更淡），不会动（`ui/ledger/PendingRing.kt`）。月历的小点用同样的四色。光圈已经说明了，所以行里没有来源图标和 `Pending` 标签（点进详情还看得到）；待确认行不参与卡片合并。
-- **滑动**：在列表或展开的月历上左滑 = 下个月，右滑 = 上个月，像翻页一样跟着手指移动，前后两个月的资料预先准备好，手指还没放开就能看到隔壁月份；较重的准备工作等画面停稳才做（`ui/ledger/LedgerPager.kt`）。滑动不再删除或确认（项目主人 2026-12-25 决定），改在详情里做。
+- **滑动**：在列表或展开的月历上左滑 = 下个月，右滑 = 上个月，像翻页一样跟着手指移动，前后两个月的资料预先准备好，手指还没放开就能看到隔壁月份；较重的准备工作等画面停稳才做（`ui/MonthPager.kt`）。滑动不再删除或确认（项目主人 2026-12-25 决定），改在详情里做。
   - Compose：`SwipeToDismissBox`；卡片背景用 `drawWithContent` + `BlendMode.DstIn` 水平渐变遮罩；旋转用 `graphicsLayer { rotationZ = 5f; transformOrigin = TransformOrigin(0f, 0f) }`。
 - **点一行**：底部弹出详情（分类、金额、账户、时间、备注、来源；待确认有 Confirm；语音有播放；收据有缩略图）。`Confirm` 占满一行，`Edit`、`Split bill`（收入是 `Paid back`）、`Delete` 排在同一行。
 
@@ -176,7 +176,7 @@
 ---
 ## 8. 统计页、我的页
 
-- **Stats**（2026-12-27 定案）：月份切换；`Income / Spending` 切换；总额；**分类色块**（treemap，圆角 12dp，间隔 6dp，花得越多越大、越深，格子里有图标、名称、占比和整数金额；4% 以下的合并成 `N more`；点格子在下方展开子分类和笔数）；近 6 个月收支横条，最新的在上，写出整数金额；`Month so far`（这个月每天累计花费，对比前 3 个月的平均，按住图可以看某一天；已结束的月份叫 `Whole month`）；说明 “Transfers, balance adjustments and IOUs are not counted”。上方没有收支汇总，也没有余额走势和环形图（项目主人 2026-12-27 决定；五个方案的样图在 `design/stats/category-options.png`）。很小的格子会画得比实际大一些，才放得下字，准确的占比看数字。
+- **Stats**（2026-12-27 定案）：月份切换，也可以左右滑（和账本同一套翻页，`ui/MonthPager.kt`；翻过去停在同一个位置，方便逐月比较同一张卡；按住 `Month so far` 的图再移动是看某一天，不会翻页）；`Income / Spending` 切换；总额；**分类色块**（treemap，圆角 12dp，间隔 6dp，花得越多越大、越深，格子里有图标、名称、占比和整数金额；4% 以下的合并成 `N more`；点格子在下方展开子分类和笔数）；近 6 个月收支横条，最新的在上，写出整数金额；`Month so far`（这个月每天累计花费，对比前 3 个月的平均，按住图可以看某一天；已结束的月份叫 `Whole month`）；说明 “Transfers, balance adjustments and IOUs are not counted”。上方没有收支汇总，也没有余额走势和环形图（项目主人 2026-12-27 决定；五个方案的样图在 `design/stats/category-options.png`）。很小的格子会画得比实际大一些，才放得下字，准确的占比看数字。
 - **Me**（2026-12-26 重新分类，名称由 Gemini 建议）：每个设定只占一行，分四组，内容多的另开一页。
   - Tracking：Categories、Budgets、Repeating entries
   - Automatic entry：Auto-add payments、AI settings

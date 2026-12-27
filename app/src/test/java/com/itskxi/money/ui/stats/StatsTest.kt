@@ -139,6 +139,16 @@ class StatsTest {
     }
 
     @Test
+    fun theMonthsBesideAreReadyAndTheSameAsWhenShown() = runTest {
+        val december = state()
+        assertEquals((-2L..2L).filter { it != 0L }.map { this@StatsTest.december.plusMonths(it) }.toSet(), december.nearby.keys)
+        for (month in december.nearby.keys) {
+            viewModel.selectMonth(month)
+            assertEquals(december.page(month), state { it.month == month }.page(month))
+        }
+    }
+
+    @Test
     fun paceComparesWithTheMonthsBefore() = runTest {
         val pace = state().pace!!
         assertEquals(31 to 20, pace.days to pace.spent.size)

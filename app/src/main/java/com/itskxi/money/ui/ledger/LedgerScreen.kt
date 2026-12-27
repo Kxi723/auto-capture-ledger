@@ -41,8 +41,11 @@ import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.formatMoney
+import com.itskxi.money.ui.rememberMonthPager
+import com.itskxi.money.ui.rememberSame
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.turnsPages
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -73,7 +76,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
     val today = remember { LocalDate.now() }
     val summaryCurrency = state.accountFilter?.currency ?: "MYR"
 
-    val pager = rememberLedgerPager(state.month, onShowMonth = actions.onShowMonth)
+    val pager = rememberMonthPager(state.month, onShowMonth = actions.onShowMonth)
     val month = pager.month
     val page = state.page(month)
     val selectedDay = state.selectedDay.takeIf { month == state.month }
@@ -162,15 +165,6 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             onPaidBack = { actions.onPaidBack(selectedRow.id) },
         )
     }
-}
-
-/** The earlier of two equal values, so what is drawn from it is not drawn again after an unrelated change. */
-@Composable
-private fun <T> rememberSame(value: T): T {
-    val kept = remember { arrayOf<Any?>(value) }
-    if (kept[0] != value) kept[0] = value
-    @Suppress("UNCHECKED_CAST")
-    return kept[0] as T
 }
 
 /** The entries of one month, or a line saying there are none. */
