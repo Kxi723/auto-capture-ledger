@@ -36,6 +36,7 @@ import com.itskxi.money.data.capture.ScreenshotImporter
 import com.itskxi.money.data.capture.TextFinder
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.importer.MoneyManagerImporter
+import com.itskxi.money.data.update.AppUpdater
 import com.itskxi.money.ui.budgets.BudgetAlerts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,7 @@ class AppContainer(
     aiModel: AiModel = GeminiClient(),
     val backupSettings: BackupSettings,
     val driveAuth: DriveAuth,
+    val appUpdater: AppUpdater,
     val driveFiles: DriveFiles = DriveRestClient(),
     val clock: Clock = Clock.systemDefaultZone(),
     /** Lives as long as the process; for work that must not be cancelled with a screen. */
@@ -105,6 +107,7 @@ class AppContainer(
             aiKey = AiKey.create(context),
             backupSettings = SharedPrefsBackupSettings(context),
             driveAuth = GoogleDriveAuth(context),
+            appUpdater = AppUpdater.create(context),
         )
     }
 }

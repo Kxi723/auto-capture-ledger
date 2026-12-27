@@ -230,6 +230,15 @@
     <string name="me_notice_capture_hint">Notification access was turned off. Tap to turn it on again.</string>
     <string name="me_notice_backup">The last backup failed</string>
     <string name="me_notice_backup_hint">Tap to see why and try again.</string>
+    <string name="update_ready">Version %1$s is ready</string>
+    <string name="update_hint">Tap to download and install it. Your entries stay.</string>
+    <string name="update_downloading">Downloading %1$d%%</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_msg_latest">You have the newest version</string>
+    <string name="update_msg_check_failed">Could not check for updates. Try again later.</string>
+    <string name="update_msg_download_failed">Could not download the update. Try again later.</string>
+    <string name="me_version">%1$s %2$s (%3$d)</string>
     <string name="me_notice_dismiss_cd">Dismiss</string>
     <string name="backup_other_apps">From another app</string>
     <string name="me_on">On</string>

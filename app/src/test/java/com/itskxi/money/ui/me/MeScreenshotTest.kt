@@ -2,16 +2,22 @@ package com.itskxi.money.ui.me
 
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.data.FxState
 import com.itskxi.money.data.ai.AiModelInfo
+import com.itskxi.money.data.update.AppUpdate
+import com.itskxi.money.data.update.UpdateState
 import com.itskxi.money.domain.budgetProgress
 import com.itskxi.money.ui.MePage
 import com.itskxi.money.ui.budgets.BudgetUi
@@ -51,6 +57,7 @@ class MeScreenshotTest {
         captureWanted = true,
         budgets = MonthBudgets(month, 158_000, BudgetUi(null, "", "bills", budgetProgress(200_000, 158_000, month, month.atDay(20)))),
         nextRepeat = LocalDate.of(2027, 1, 1),
+        version = "Kept 1.0.0 (1)",
     )
 
     private val month = YearMonth.of(2026, 12)
@@ -67,6 +74,25 @@ class MeScreenshotTest {
         compose.onNodeWithContentDescription("Dismiss").performClick()
         compose.onNodeWithText("The last backup failed").performClick()
         assertEquals(listOf(MePage.Captures, "dismissed", MePage.Backup), opened)
+    }
+
+    @Test
+    fun meUpdate() {
+        val found = AppUpdate(2, "1.1.0", "Swipe between months on Stats.", "a.bin", 1, "")
+        var update by mutableStateOf(UpdateState(found))
+        val pressed = mutableListOf<String>()
+        val actions = MeActions(onUpdate = { pressed += "update" }, onCheckForUpdate = { pressed += "check" })
+        shoot("me-update", ThemePalette.Light) { MeScreen(me(ThemePalette.Light).copy(update = update), actions) }
+        compose.onNodeWithText("Version 1.1.0 is ready").performClick()
+        compose.onNodeWithText("Check for updates").performScrollTo().performClick()
+        update = UpdateState(found, UpdateState.Phase.Downloading, 0.42f)
+        compose.waitForIdle()
+        compose.onNodeWithText("Downloading 42%").performScrollTo().performClick()
+        compose.onNodeWithText("Check for updates").performScrollTo().performClick()
+        // Nothing twice while it is busy.
+        assertEquals(listOf("update", "check"), pressed)
+        compose.onNodeWithText("Downloading 42%").performScrollTo()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/me-update-busy.png")
     }
 
     @Test

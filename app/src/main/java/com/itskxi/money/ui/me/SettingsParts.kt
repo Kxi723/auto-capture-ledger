@@ -23,6 +23,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -120,26 +121,47 @@ internal fun PageRow(icon: ImageVector, title: String, value: String? = null, al
     }
 }
 
-/** Something that stopped working, on top of the page until it is put right; [onDismiss] adds a cross to give it up. */
+/**
+ * Something that wants attention, on top of the page: red when it stopped working, or [calm] for good news.
+ *
+ * @param progress shows a bar, 0..1, while it is being dealt with.
+ * @param onDismiss adds a cross to give it up.
+ */
 @Composable
-internal fun NoticeCard(title: String, hint: String, onClick: () -> Unit, onDismiss: (() -> Unit)? = null) {
+internal fun NoticeCard(
+    title: String,
+    hint: String,
+    onClick: () -> Unit,
+    calm: Boolean = false,
+    progress: Float? = null,
+    onDismiss: (() -> Unit)? = null,
+) {
     val colors = MoneyTheme.colors
+    val tint = if (calm) colors.accentInk else colors.danger
     val shape = RoundedCornerShape(MoneyRadius.Card)
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(colors.bgSurface)
-            .border(1.dp, colors.danger.copy(alpha = 0.45f), shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .border(1.dp, tint.copy(alpha = 0.45f), shape)
+            .clickable(enabled = progress == null, role = Role.Button, onClick = onClick)
             .padding(start = 16.dp, end = if (onDismiss == null) 16.dp else 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(MoneyIcons.Info, contentDescription = null, tint = colors.danger, modifier = Modifier.size(20.dp))
+        Icon(if (calm) MoneyIcons.Download else MoneyIcons.Info, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.inkPrimary)
             Text(hint, fontSize = 12.sp, lineHeight = 16.sp, color = colors.inkSecondary)
+            if (progress != null) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    color = colors.accent,
+                    trackColor = colors.bgSubtle,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
         }
         if (onDismiss != null) {
             IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {

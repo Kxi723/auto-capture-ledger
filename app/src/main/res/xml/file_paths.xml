@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the folder the camera app writes a receipt photo to. -->
+<!-- Only the folder the camera app writes a receipt photo to, and the one with a downloaded update. -->
 <paths>
     <cache-path name="receipts" path="receipts/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

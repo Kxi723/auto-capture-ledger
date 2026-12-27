@@ -8,6 +8,9 @@
     <!-- Budget alerts, asked for when they are turned on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Hands a new version of this app itself to Android's installer, which asks the owner first. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Talking to add an entry, asked for the first time the button is held. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -92,7 +95,7 @@
             </intent-filter>
         </service>
 
-        <!-- Lends the camera app one file to put a receipt photo in. -->
+        <!-- Lends the camera app one file to put a receipt photo in, and the installer a downloaded update. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

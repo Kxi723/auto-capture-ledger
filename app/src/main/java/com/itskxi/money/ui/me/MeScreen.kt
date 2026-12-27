@@ -1,13 +1,17 @@
 package com.itskxi.money.ui.me
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,12 +21,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -31,6 +39,8 @@ import com.itskxi.money.R
 import com.itskxi.money.data.FxState
 import com.itskxi.money.data.ai.AiResult
 import com.itskxi.money.data.capture.PaymentNotificationListener
+import com.itskxi.money.data.update.CheckResult
+import com.itskxi.money.data.update.UpdateState
 import com.itskxi.money.domain.rateText
 import com.itskxi.money.ui.MePage
 import com.itskxi.money.ui.budgets.MonthBudgets
@@ -41,13 +51,16 @@ import com.itskxi.money.ui.stats.wholeMoney
 import com.itskxi.money.ui.theme.MoneyTheme
 import com.itskxi.money.ui.theme.ThemePalette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val ShortDay: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val Clock24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
@@ -62,6 +75,8 @@ data class MeActions(
     val onSetSingaporeMode: (Boolean) -> Unit = {},
     /** The owner turned adding payments off on purpose. */
     val onDismissCaptureNotice: () -> Unit = {},
+    val onCheckForUpdate: () -> Unit = {},
+    val onUpdate: () -> Unit = {},
 )
 
 /** What the Me screen shows beside each setting. */
@@ -80,6 +95,9 @@ data class MeUiState(
     /** The day the next repeating entry is added, or null when there is none. */
     val nextRepeat: LocalDate? = null,
     val hideAmounts: Boolean = false,
+    val update: UpdateState = UpdateState(),
+    /** Name and version of the installed app, for the bottom of the page. */
+    val version: String = "",
 )
 
 /** The Me tab wired to the settings of the app, with the AI settings and export sheets it opens. */
@@ -112,6 +130,13 @@ fun MeRoute(
     val nextRepeat by remember(container) {
         container.recurringRepository.observe().map { rules -> rules.filter { !it.paused }.mapNotNull { it.nextOn }.minOrNull() }
     }.collectAsStateWithLifecycle(null)
+
+    val updater = container.appUpdater
+    val update by updater.state.collectAsStateWithLifecycle()
+    val version = remember(context) {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        resources.getString(R.string.me_version, resources.getString(R.string.app_name), info.versionName.orEmpty(), info.longVersionCode)
+    }
 
     val aiOn by container.aiKey.isSet.collectAsStateWithLifecycle()
     var editingAiKey by rememberSaveable { mutableStateOf(false) }
@@ -153,7 +178,7 @@ fun MeRoute(
     if (exporting) ExportRoute(onClose = { exporting = false }, onMessage = onMessage)
 
     MeScreen(
-        state = MeUiState(backup, fx, countPending, ThemePalette.of(paletteName), aiOn, captureOn, captureWanted, budgets, nextRepeat, hideAmounts),
+        state = MeUiState(backup, fx, countPending, ThemePalette.of(paletteName), aiOn, captureOn, captureWanted, budgets, nextRepeat, hideAmounts, update, version),
         actions = MeActions(
             onOpenPage = onOpenPage,
             onOpenExport = { exporting = true },
@@ -161,6 +186,22 @@ fun MeRoute(
             onSetPalette = { container.preferences.setPaletteName(it.name) },
             onSetCountPending = container.preferences::setCountPending,
             onSetSingaporeMode = container.fxRates::setSingaporeMode,
+            onCheckForUpdate = {
+                scope.launch {
+                    when (updater.check(force = true)) {
+                        CheckResult.Found -> Unit
+                        CheckResult.UpToDate -> showMessage(resources.getString(R.string.update_msg_latest))
+                        CheckResult.Failed -> showMessage(resources.getString(R.string.update_msg_check_failed))
+                    }
+                }
+            },
+            onUpdate = {
+                scope.launch {
+                    // The download goes on when the owner looks at another tab; the installer opens only from here.
+                    val file = container.applicationScope.async { updater.download() }.await()
+                    if (file != null) context.startActivity(installIntent(context, file)) else showMessage(resources.getString(R.string.update_msg_download_failed))
+                }
+            },
             onDismissCaptureNotice = { container.preferences.setCaptureWanted(false) },
         ),
         modifier = modifier,
@@ -196,6 +237,21 @@ fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier
                 title = stringResource(R.string.me_notice_backup),
                 hint = stringResource(R.string.me_notice_backup_hint),
                 onClick = { actions.onOpenPage(MePage.Backup) },
+            )
+        }
+
+        state.update.update?.let { update ->
+            val downloading = state.update.phase == UpdateState.Phase.Downloading
+            NoticeCard(
+                title = stringResource(R.string.update_ready, update.versionName),
+                hint = when {
+                    downloading -> stringResource(R.string.update_downloading, (state.update.progress * 100).roundToInt())
+                    update.notes.isEmpty() -> stringResource(R.string.update_hint)
+                    else -> update.notes + "\n" + stringResource(R.string.update_hint)
+                },
+                onClick = actions.onUpdate,
+                calm = true,
+                progress = state.update.progress.takeIf { downloading },
             )
         }
 
@@ -252,8 +308,26 @@ fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier
             RowDivider()
             PageRow(MoneyIcons.Receipt, stringResource(R.string.me_export), onClick = actions.onOpenExport)
         }
+
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(state.version, fontSize = 12.sp, color = colors.inkMuted)
+            val checking = state.update.phase == UpdateState.Phase.Checking
+            TextButton(onClick = actions.onCheckForUpdate, enabled = state.update.phase == UpdateState.Phase.Idle) {
+                Text(
+                    stringResource(if (checking) R.string.update_checking else R.string.update_check),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (checking) colors.inkMuted else colors.accentInk,
+                )
+            }
+        }
     }
 }
+
+/** Android's own installer, which shows what it is about to install and asks first. */
+private fun installIntent(context: Context, app: File): Intent = Intent(Intent.ACTION_VIEW)
+    .setDataAndType(FileProvider.getUriForFile(context, "${context.packageName}.files", app), "application/vnd.android.package-archive")
+    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
 
 private fun MonthBudgets?.isOver(): Boolean = this != null && (total ?: categories.firstOrNull())?.let { it.progress.leftSen < 0 } == true
 
