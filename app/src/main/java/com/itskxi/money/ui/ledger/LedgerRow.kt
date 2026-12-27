@@ -100,12 +100,11 @@ private const val CARD_WORDS_END = 0.20f
 private const val CARD_AFTER_WORDS_AT = 0.46f
 private const val CARD_END_STRENGTH = 0.50f
 
-/** Where a lone logo is drawn across the card, past most words, and how wide it can be. */
-private const val LOGO_CENTER_X = 0.62f
-private const val LOGO_MAX_WIDTH = 0.5f
+/** Size of a lone logo against the one on the card: large, but with less of it cut off by the end of the row. */
+private const val LOGO_SCALE = 0.73f
 
-/** How much of the height in sight a lone logo takes. */
-private const val LOGO_HEIGHT = 0.8f
+/** Least room between the top edge of the card and a lone logo. */
+private val LogoTopGap = 4.dp
 private const val MaxMergedGroupRows = 3
 
 /**
@@ -450,8 +449,8 @@ private fun TransferFanCardsBackground(
 
 /**
  * The face of [account]'s card without its name, which the row says already. It is as wide as the amounts allow and
- * shows its upper part, where most cards carry their mark. When the photo is a logo alone on one colour, the logo is
- * drawn small enough to be whole in what is [inSight] of the card, counted from its top on the left.
+ * shows its upper part, where most cards carry their mark. When the photo is a logo alone on one colour, the logo
+ * moves up to where the card is [inSight], but never over its top edge.
  */
 @Composable
 private fun TiltedCard(account: LedgerAccountUi, top: Dp, tilt: Float, inSight: Dp, edge: Color? = null) {
@@ -461,7 +460,7 @@ private fun TiltedCard(account: LedgerAccountUi, top: Dp, tilt: Float, inSight: 
     val width = LocalConfiguration.current.screenWidthDp.dp - AmountRoom
     val height = width / MoneySize.CARD_ASPECT_RATIO
     // The card slopes down to the right, so less of it is in sight there.
-    val room = inSight - width * LOGO_CENTER_X * tan(Math.toRadians(tilt.toDouble())).toFloat()
+    val room = inSight - width / 2 * tan(Math.toRadians(tilt.toDouble())).toFloat()
     Box(
         Modifier
             .wrapContentSize(align = Alignment.TopStart, unbounded = true)
@@ -482,15 +481,14 @@ private fun TiltedCard(account: LedgerAccountUi, top: Dp, tilt: Float, inSight: 
     }
 }
 
-/** The colour of the card and its whole logo, in the middle of the top [room] pixels. */
+/** The colour of the card and its logo, in the middle of the top [room] pixels or, when it is higher than that, from the top on. */
 private fun DrawScope.drawLoneLogo(photo: ImageBitmap, logo: LoneLogo, room: Float) {
     drawRect(Color(logo.around))
     val from = IntOffset((logo.left * photo.width).toInt(), (logo.top * photo.height).toInt())
     val part = IntSize(((logo.right - logo.left) * photo.width).toInt(), ((logo.bottom - logo.top) * photo.height).toInt())
-    // Never larger than on the card itself.
-    val scale = minOf(room * LOGO_HEIGHT / part.height, size.width * LOGO_MAX_WIDTH / part.width, size.width / photo.width)
+    val scale = size.width / photo.width * LOGO_SCALE
     val shown = IntSize((part.width * scale).roundToInt(), (part.height * scale).roundToInt())
-    val at = IntOffset((size.width * LOGO_CENTER_X - shown.width / 2f).roundToInt(), ((room - shown.height) / 2f).roundToInt())
+    val at = IntOffset(((size.width - shown.width) / 2f).roundToInt(), maxOf((room - shown.height) / 2f, LogoTopGap.toPx()).roundToInt())
     drawImage(photo, from, part, at, shown, filterQuality = FilterQuality.High)
 }
 
