@@ -33,10 +33,16 @@ import com.itskxi.money.data.ai.AiResult
 import com.itskxi.money.data.capture.PaymentNotificationListener
 import com.itskxi.money.domain.rateText
 import com.itskxi.money.ui.MePage
+import com.itskxi.money.ui.budgets.MonthBudgets
+import com.itskxi.money.ui.budgets.observeThisMonth
 import com.itskxi.money.ui.export.ExportRoute
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.stats.wholeMoney
 import com.itskxi.money.ui.theme.MoneyTheme
 import com.itskxi.money.ui.theme.ThemePalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -54,6 +60,8 @@ data class MeActions(
     val onSetPalette: (ThemePalette) -> Unit = {},
     val onSetCountPending: (Boolean) -> Unit = {},
     val onSetSingaporeMode: (Boolean) -> Unit = {},
+    /** The owner turned adding payments off on purpose. */
+    val onDismissCaptureNotice: () -> Unit = {},
 )
 
 /** What the Me screen shows beside each setting. */
@@ -65,6 +73,13 @@ data class MeUiState(
     val aiOn: Boolean = false,
     /** Notification access is allowed, so payments are added by themselves. */
     val captureOn: Boolean = false,
+    /** It was allowed before; when it is not any more, Android took it away. */
+    val captureWanted: Boolean = false,
+    /** This month's budgets; null while they load. */
+    val budgets: MonthBudgets? = null,
+    /** The day the next repeating entry is added, or null when there is none. */
+    val nextRepeat: LocalDate? = null,
+    val hideAmounts: Boolean = false,
 )
 
 /** The Me tab wired to the settings of the app, with the AI settings and export sheets it opens. */
@@ -86,8 +101,17 @@ fun MeRoute(
     var captureOn by remember { mutableStateOf(PaymentNotificationListener.isAllowed(context)) }
     LifecycleResumeEffect(context) {
         captureOn = PaymentNotificationListener.isAllowed(context)
+        if (captureOn) container.preferences.setCaptureWanted(true)
         onPauseOrDispose { }
     }
+
+    val captureWanted by container.preferences.captureWanted.collectAsStateWithLifecycle()
+    val hideAmounts by container.preferences.hideAmounts.collectAsStateWithLifecycle()
+    // Years of entries are added up for it, so not on the main thread.
+    val budgets by remember(container) { container.observeThisMonth().flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(null)
+    val nextRepeat by remember(container) {
+        container.recurringRepository.observe().map { rules -> rules.filter { !it.paused }.mapNotNull { it.nextOn }.minOrNull() }
+    }.collectAsStateWithLifecycle(null)
 
     val aiOn by container.aiKey.isSet.collectAsStateWithLifecycle()
     var editingAiKey by rememberSaveable { mutableStateOf(false) }
@@ -129,7 +153,7 @@ fun MeRoute(
     if (exporting) ExportRoute(onClose = { exporting = false }, onMessage = onMessage)
 
     MeScreen(
-        state = MeUiState(backup, fx, countPending, ThemePalette.of(paletteName), aiOn, captureOn),
+        state = MeUiState(backup, fx, countPending, ThemePalette.of(paletteName), aiOn, captureOn, captureWanted, budgets, nextRepeat, hideAmounts),
         actions = MeActions(
             onOpenPage = onOpenPage,
             onOpenExport = { exporting = true },
@@ -137,12 +161,13 @@ fun MeRoute(
             onSetPalette = { container.preferences.setPaletteName(it.name) },
             onSetCountPending = container.preferences::setCountPending,
             onSetSingaporeMode = container.fxRates::setSingaporeMode,
+            onDismissCaptureNotice = { container.preferences.setCaptureWanted(false) },
         ),
         modifier = modifier,
     )
 }
 
-/** The Me tab: every setting on one line, in four groups. What needs more room opens as a page or sheet. */
+/** The Me tab: what needs attention, then every setting on one line, in four groups. What needs more room opens as a page or sheet. */
 @Composable
 fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
@@ -158,28 +183,34 @@ fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier
     ) {
         Text(stringResource(R.string.me_title), style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)
 
+        if (state.captureWanted && !state.captureOn) {
+            NoticeCard(
+                title = stringResource(R.string.me_notice_capture),
+                hint = stringResource(R.string.me_notice_capture_hint),
+                onClick = { actions.onOpenPage(MePage.Captures) },
+                onDismiss = actions.onDismissCaptureNotice,
+            )
+        }
+        if (state.backup.lastError != null) {
+            NoticeCard(
+                title = stringResource(R.string.me_notice_backup),
+                hint = stringResource(R.string.me_notice_backup_hint),
+                onClick = { actions.onOpenPage(MePage.Backup) },
+            )
+        }
+
         SettingsGroup(stringResource(R.string.me_section_tracking)) {
             PageRow(MoneyIcons.Tag, stringResource(R.string.me_categories)) { actions.onOpenPage(MePage.Categories) }
             RowDivider()
-            PageRow(MoneyIcons.Wallet, stringResource(R.string.budgets_title)) { actions.onOpenPage(MePage.Budgets) }
+            PageRow(MoneyIcons.Wallet, stringResource(R.string.budgets_title), budgetValue(state.budgets, state.hideAmounts), alert = state.budgets.isOver()) {
+                actions.onOpenPage(MePage.Budgets)
+            }
             RowDivider()
-            PageRow(MoneyIcons.Repeat, stringResource(R.string.me_recurring)) { actions.onOpenPage(MePage.Recurring) }
-        }
-
-        SettingsGroup(stringResource(R.string.me_section_automatic)) {
-            PageRow(MoneyIcons.Bell, stringResource(R.string.me_captures), if (state.captureOn) on else off) { actions.onOpenPage(MePage.Captures) }
-            RowDivider()
-            PageRow(MoneyIcons.Sparkles, stringResource(R.string.ai_key_title), if (state.aiOn) on else off, onClick = actions.onOpenAiKey)
-        }
-
-        SettingsGroup(stringResource(R.string.me_section_general)) {
-            ChoiceRow(
-                icon = MoneyIcons.Image,
-                title = stringResource(R.string.me_theme),
-                choices = listOf(stringResource(R.string.me_theme_light), stringResource(R.string.me_theme_dark)),
-                selected = state.palette.ordinal,
-                onSelect = { actions.onSetPalette(ThemePalette.entries[it]) },
-            )
+            PageRow(
+                MoneyIcons.Repeat,
+                stringResource(R.string.me_recurring),
+                state.nextRepeat?.let { stringResource(R.string.me_recurring_next, it.format(ShortDay)) },
+            ) { actions.onOpenPage(MePage.Recurring) }
             RowDivider()
             SwitchRow(
                 icon = MoneyIcons.Clock,
@@ -198,15 +229,45 @@ fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier
             )
         }
 
+        SettingsGroup(stringResource(R.string.me_section_automatic)) {
+            PageRow(MoneyIcons.Bell, stringResource(R.string.me_captures), if (state.captureOn) on else off) { actions.onOpenPage(MePage.Captures) }
+            RowDivider()
+            PageRow(MoneyIcons.Sparkles, stringResource(R.string.ai_key_title), if (state.aiOn) on else off, onClick = actions.onOpenAiKey)
+        }
+
+        SettingsGroup(stringResource(R.string.me_section_general)) {
+            ChoiceRow(
+                icon = MoneyIcons.Image,
+                title = stringResource(R.string.me_theme),
+                choices = listOf(stringResource(R.string.me_theme_light), stringResource(R.string.me_theme_dark)),
+                selected = state.palette.ordinal,
+                onSelect = { actions.onSetPalette(ThemePalette.entries[it]) },
+            )
+        }
+
         SettingsGroup(stringResource(R.string.me_section_data)) {
             PageRow(MoneyIcons.Cloud, stringResource(R.string.backup_title), backupValue(state.backup), alert = state.backup.lastError != null) {
                 actions.onOpenPage(MePage.Backup)
             }
             RowDivider()
             PageRow(MoneyIcons.Receipt, stringResource(R.string.me_export), onClick = actions.onOpenExport)
-            RowDivider()
-            PageRow(MoneyIcons.Download, stringResource(R.string.import_title)) { actions.onOpenPage(MePage.Import) }
         }
+    }
+}
+
+private fun MonthBudgets?.isOver(): Boolean = this != null && (total ?: categories.firstOrNull())?.let { it.progress.leftSen < 0 } == true
+
+/** What is left of the budget for all spending, or how many categories have one; null without any budget. */
+@Composable
+private fun budgetValue(budgets: MonthBudgets?, hide: Boolean): String? {
+    if (budgets == null || budgets.all.isEmpty()) return null
+    val left = budgets.total?.progress?.leftSen
+    val over = budgets.categories.count { it.progress.leftSen < 0 }
+    return when {
+        left != null && left < 0 -> stringResource(R.string.me_budget_over, wholeMoney(-left, hide))
+        left != null -> stringResource(R.string.me_budget_left, wholeMoney(left, hide))
+        over > 0 -> stringResource(R.string.me_budgets_over, over)
+        else -> stringResource(R.string.me_budgets_set, budgets.categories.size)
     }
 }
 

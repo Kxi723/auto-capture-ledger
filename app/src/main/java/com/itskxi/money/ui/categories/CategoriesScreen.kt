@@ -225,6 +225,8 @@ fun CategoriesScreen(
                     onSave = { name, _ -> actions.onUpdate(sub.id, name, sub.iconKey) },
                     onArchive = { actions.onSetArchived(sub.id, true) },
                     onDismiss = { activeSheet = null },
+                    mergeChoices = if (sub.archived) emptyList() else parent?.children.orEmpty().filter { it.id != sub.id },
+                    onMerge = { into -> actions.onMerge(sub.id, into) },
                 )
             }
         }

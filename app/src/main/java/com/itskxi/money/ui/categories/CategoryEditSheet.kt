@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,6 +76,8 @@ private val ArchiveButtonMinHeight = 40.dp
  * @param onSave called with the entered name and chosen icon key when Save is tapped.
  * @param onArchive called when Archive is tapped in edit mode (only shown for active categories).
  * @param onDismiss closes the sheet.
+ * @param mergeChoices the subcategories beside this one; empty hides Merge.
+ * @param onMerge called with the one that takes over everything of this subcategory.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +87,8 @@ fun CategoryEditSheet(
     onSave: (name: String, iconKey: String) -> Unit,
     onArchive: () -> Unit,
     onDismiss: () -> Unit,
+    mergeChoices: List<CategoryItemUi> = emptyList(),
+    onMerge: (intoId: String) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -98,6 +105,11 @@ fun CategoryEditSheet(
             },
             onArchive = {
                 onArchive()
+                onDismiss()
+            },
+            mergeChoices = mergeChoices,
+            onMerge = { into ->
+                onMerge(into)
                 onDismiss()
             },
         )
@@ -119,6 +131,8 @@ fun CategoryEditContent(
     onSave: (name: String, iconKey: String) -> Unit,
     onArchive: () -> Unit,
     modifier: Modifier = Modifier,
+    mergeChoices: List<CategoryItemUi> = emptyList(),
+    onMerge: (intoId: String) -> Unit = {},
 ) {
     val colors = MoneyTheme.colors
     val formKey = "${editing?.id ?: "new"}|$isSubcategory"
@@ -126,6 +140,11 @@ fun CategoryEditContent(
     var name by rememberSaveable(formKey) { mutableStateOf(editing?.name.orEmpty()) }
     var selectedIconKey by rememberSaveable(formKey) {
         mutableStateOf(editing?.iconKey ?: DEFAULT_ICON_KEY)
+    }
+
+    var merging by rememberSaveable(formKey) { mutableStateOf(false) }
+    if (merging && editing != null) {
+        MergeDialog(editing.name, mergeChoices, onMerge = { merging = false; onMerge(it) }, onDismiss = { merging = false })
     }
 
     val canSave = cleanCategoryName(name) != null
@@ -198,6 +217,16 @@ fun CategoryEditContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (mergeChoices.isNotEmpty()) {
+                    TextButton(onClick = { merging = true }, modifier = Modifier.defaultMinSize(minHeight = ArchiveButtonMinHeight)) {
+                        Text(
+                            text = stringResource(R.string.categories_merge),
+                            color = colors.accentInk,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
                 TextButton(
                     onClick = onArchive,
                     modifier = Modifier.defaultMinSize(minHeight = ArchiveButtonMinHeight),
@@ -219,6 +248,53 @@ fun CategoryEditContent(
             }
         }
     }
+}
+
+/** Asks which of [choices] takes over the entries of [name]. */
+@Composable
+internal fun MergeDialog(name: String, choices: List<CategoryItemUi>, onMerge: (intoId: String) -> Unit, onDismiss: () -> Unit) {
+    val colors = MoneyTheme.colors
+    var intoId by rememberSaveable { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.bgSurface,
+        title = { Text(stringResource(R.string.categories_merge_title, name), style = MoneyTheme.type.pageTitle, color = colors.inkPrimary) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.categories_merge_body, name), fontSize = 13.sp, lineHeight = 18.sp, color = colors.inkSecondary)
+                Spacer(Modifier.height(4.dp))
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    choices.forEach { choice ->
+                        val chosen = choice.id == intoId
+                        Text(
+                            text = choice.name,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (chosen) colors.onAccent else colors.inkPrimary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(MoneyRadius.Tile))
+                                .background(if (chosen) colors.accent else colors.bgSubtle)
+                                .selectable(selected = chosen, role = Role.RadioButton) { intoId = choice.id }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.accounts_dialog_cancel), color = colors.inkSecondary) }
+        },
+        confirmButton = {
+            TextButton(onClick = { intoId?.let(onMerge) }, enabled = intoId != null) {
+                Text(
+                    stringResource(R.string.categories_merge_confirm),
+                    color = if (intoId != null) colors.accentInk else colors.inkMuted,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        },
+    )
 }
 
 @Composable

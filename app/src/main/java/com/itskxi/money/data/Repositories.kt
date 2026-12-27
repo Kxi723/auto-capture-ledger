@@ -93,6 +93,39 @@ class CategoryRepository(private val database: MoneyDatabase, private val clock:
     /** Hides a category from choosing, or brings it back; entries that use it are not touched. */
     suspend fun setArchived(id: String, archived: Boolean): Boolean = dao.setArchived(id, archived, LocalDateTime.now(clock)) > 0
 
+    /** What [merge] did, so that [undoMerge] can take exactly that back. */
+    data class Merge(val fromId: String, val intoId: String, val entryIds: List<String>, val ruleIds: List<String>)
+
+    /**
+     * Moves every entry and repeating entry of one subcategory to another of the same group, and removes the
+     * emptied one.
+     *
+     * @return null when the two do not stand side by side or one is gone; nothing changes then.
+     */
+    suspend fun merge(fromId: String, intoId: String): Merge? = database.withTransaction {
+        val from = dao.byId(fromId)?.takeIf { it.deletedAt == null && it.parentId != null } ?: return@withTransaction null
+        val into = dao.byId(intoId)?.takeIf { it.deletedAt == null && !it.archived } ?: return@withTransaction null
+        if (from.id == into.id || from.parentId != into.parentId) return@withTransaction null
+        val now = LocalDateTime.now(clock)
+        val merge = Merge(fromId, intoId, dao.entriesOf(fromId), dao.rulesOf(fromId))
+        move(merge, fromId, intoId, now)
+        dao.setDeleted(fromId, now, now)
+        merge
+    }
+
+    /** Gives back what [merge] moved, unless it was put elsewhere since. */
+    suspend fun undoMerge(merge: Merge) = database.withTransaction {
+        val now = LocalDateTime.now(clock)
+        dao.setDeleted(merge.fromId, null, now)
+        move(merge, merge.intoId, merge.fromId, now)
+    }
+
+    private suspend fun move(merge: Merge, fromId: String, intoId: String, now: LocalDateTime) {
+        // SQLite takes only so many values in one statement.
+        merge.entryIds.chunked(500).forEach { dao.moveEntries(it, fromId, intoId, now) }
+        merge.ruleIds.chunked(500).forEach { dao.moveRules(it, fromId, intoId, now) }
+    }
+
     /**
      * Puts the categories in the order of [ids]. They trade the places they already hold, so every other
      * category stays where it is.

@@ -43,6 +43,7 @@ import com.itskxi.money.R
 import com.itskxi.money.data.backup.BackupInfo
 import com.itskxi.money.data.backup.BackupManager
 import com.itskxi.money.data.backup.DriveFile
+import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyTheme
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -67,12 +68,14 @@ data class BackupActions(
     val onCancelRestore: () -> Unit = {},
     val onSetAutoBackup: (Boolean) -> Unit = {},
     val onDisconnect: () -> Unit = {},
+    val onOpenImport: () -> Unit = {},
 )
 
 /** The Backup and restore page wired to [BackupViewModel], Google's consent screen and the system file pickers. */
 @Composable
 fun BackupRoute(
     onClose: () -> Unit,
+    onOpenImport: () -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: BackupViewModel = viewModel(factory = BackupViewModel.Factory),
@@ -116,12 +119,13 @@ fun BackupRoute(
             onCancelRestore = viewModel::cancelRestore,
             onSetAutoBackup = viewModel::setAutoBackup,
             onDisconnect = viewModel::disconnect,
+            onOpenImport = onOpenImport,
         ),
         modifier = modifier,
     )
 }
 
-/** Google Drive first, then backup files the owner keeps. */
+/** Google Drive first, then backup files the owner keeps, then bringing in entries from another app. */
 @Composable
 fun BackupScreen(state: BackupUiState, actions: BackupActions, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
@@ -164,6 +168,9 @@ fun BackupScreen(state: BackupUiState, actions: BackupActions, modifier: Modifie
                     SecondaryButton(stringResource(R.string.backup_export), enabled = idle, onClick = actions.onSaveFile)
                     SecondaryButton(stringResource(R.string.backup_import), enabled = idle, onClick = actions.onRestoreFile)
                 }
+            }
+            SettingsGroup(stringResource(R.string.backup_other_apps)) {
+                PageRow(MoneyIcons.Download, stringResource(R.string.import_title), onClick = actions.onOpenImport)
             }
         }
     }

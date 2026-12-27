@@ -24,6 +24,11 @@
     <string name="categories_sheet_edit_subcategory">Edit subcategory</string>
     <string name="categories_field_name">Name</string>
     <string name="categories_save">Save</string>
+    <string name="categories_merge">Merge into another</string>
+    <string name="categories_merge_title">Merge %1$s into</string>
+    <string name="categories_merge_body">Its entries and repeating entries move there, then %1$s is removed.</string>
+    <string name="categories_merge_confirm">Merge</string>
+    <string name="categories_msg_merged">%1$s merged into %2$s</string>
     <string name="categories_archive">Archive</string>
     <string name="categories_archive_hint">Old entries keep it. You can restore it later.</string>
 </resources>

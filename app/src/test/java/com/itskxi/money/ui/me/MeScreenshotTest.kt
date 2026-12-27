@@ -1,23 +1,32 @@
 package com.itskxi.money.ui.me
 
+import androidx.compose.foundation.background
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.data.FxState
 import com.itskxi.money.data.ai.AiModelInfo
+import com.itskxi.money.domain.budgetProgress
+import com.itskxi.money.ui.MePage
+import com.itskxi.money.ui.budgets.BudgetUi
+import com.itskxi.money.ui.budgets.MonthBudgets
 import com.itskxi.money.ui.theme.MoneyTheme
 import com.itskxi.money.ui.theme.ThemePalette
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import androidx.compose.foundation.background
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 
 /** Record with: gradlew recordRoborazziDebug (images go to app/build/outputs/roborazzi). */
 @RunWith(AndroidJUnit4::class)
@@ -38,7 +47,33 @@ class MeScreenshotTest {
         fx = FxState(rateMicros = 3_209_100, rateDate = LocalDate.of(2026, 12, 18), singaporeMode = true),
         palette = palette,
         aiOn = true,
+        captureOn = true,
+        captureWanted = true,
+        budgets = MonthBudgets(month, 158_000, BudgetUi(null, "", "bills", budgetProgress(200_000, 158_000, month, month.atDay(20)))),
+        nextRepeat = LocalDate.of(2027, 1, 1),
     )
+
+    private val month = YearMonth.of(2026, 12)
+
+    @Test
+    fun meNotices() {
+        val food = BudgetUi("expense.food", "Food & Drinks", "food", budgetProgress(50_000, 61_200, month, month.atDay(20)))
+        val state = me(ThemePalette.Light).copy(captureOn = false, budgets = MonthBudgets(month, 158_000, null, listOf(food)))
+        val opened = mutableListOf<Any>()
+        shoot("me-notices", ThemePalette.Light) {
+            MeScreen(state.copy(backup = state.backup.copy(lastError = "Sample error")), MeActions(onOpenPage = { opened += it }, onDismissCaptureNotice = { opened += "dismissed" }))
+        }
+        compose.onNodeWithText("Payments are no longer added").performClick()
+        compose.onNodeWithContentDescription("Dismiss").performClick()
+        compose.onNodeWithText("The last backup failed").performClick()
+        assertEquals(listOf(MePage.Captures, "dismissed", MePage.Backup), opened)
+    }
+
+    @Test
+    fun aNoticeOnlyAfterItWasOn() {
+        compose.setContent { MoneyTheme { MeScreen(MeUiState(), MeActions()) } }
+        compose.onNodeWithText("Payments are no longer added").assertDoesNotExist()
+    }
 
     @Test
     fun meLight() = shoot("me-light", ThemePalette.Light) { MeScreen(me(ThemePalette.Light), MeActions()) }

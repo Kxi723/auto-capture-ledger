@@ -4,13 +4,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.ui.theme.MoneyTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -131,6 +136,7 @@ class CategoriesScreenshotTest {
                         isSubcategory = true,
                         onSave = { _, _ -> },
                         onArchive = {},
+                        mergeChoices = sampleExpenseState().active.first().children.drop(1),
                         modifier = Modifier.padding(top = 16.dp),
                     )
                 }
@@ -138,6 +144,20 @@ class CategoriesScreenshotTest {
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/categories-edit-sub.png")
+    }
+
+    @Test
+    fun categoriesMerge() {
+        var into: String? = null
+        compose.setContent {
+            MoneyTheme { MergeDialog("Meals", sampleExpenseState().active.first().children.drop(1), onMerge = { into = it }, onDismiss = {}) }
+        }
+        compose.onNodeWithText("Merge").assertIsNotEnabled()
+        compose.onNodeWithText("Snacks & Desserts").performClick()
+        compose.waitForIdle()
+        compose.onNode(isDialog()).captureRoboImage("build/outputs/roborazzi/categories-merge.png")
+        compose.onNodeWithText("Merge").performClick()
+        assertEquals("expense.food.snacks", into)
     }
 }
 

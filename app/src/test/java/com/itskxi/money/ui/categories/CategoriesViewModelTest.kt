@@ -4,12 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.CategoryRepository.SaveResult
 import com.itskxi.money.data.InMemoryUiPreferences
+import com.itskxi.money.data.RecurringRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.testFxRates
@@ -17,8 +17,11 @@ import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.EntryDraft
+import com.itskxi.money.domain.RecurringDraft
+import com.itskxi.money.domain.RepeatUnit
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.moved
+import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.ui.stats.StatsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +40,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
@@ -117,6 +121,44 @@ class CategoriesViewModelTest {
 
         viewModel.setArchived("expense.dating", false)
         state { it.archived.isEmpty() }
+    }
+
+    @Test
+    fun mergingMovesEverythingAndCanBeUndone() = runTest {
+        val wallet = AccountRepository(db, clock).create(AccountDraft("Wallet", AccountType.EWALLET, "bank"))
+        val ledger = TransactionRepository(db, clock)
+        val recurring = RecurringRepository(db, testFxRates(clock), clock)
+        val now = LocalDateTime.now(clock)
+        // More than fit into one statement.
+        repeat(1_100) { ledger.add(EntryDraft(TransactionType.EXPENSE, 100, "expense.food.snacks", wallet, occurredAt = now)) }
+        val deleted = ledger.observeAllActive().first().first().id.also { ledger.delete(it) }
+        ledger.add(EntryDraft(TransactionType.EXPENSE, 700, "expense.food.meals", wallet, occurredAt = now))
+        recurring.add(RecurringDraft(TransactionType.EXPENSE, 300, "expense.food.snacks", wallet, unit = RepeatUnit.MONTH, startOn = LocalDate.of(2027, 1, 5)))
+        suspend fun uses() = ledger.observeAllActive().first().groupingBy { it.categoryId }.eachCount()
+
+        state()
+        viewModel.merge("expense.food.snacks", "expense.food.meals")
+        val event = viewModel.events.first() as CategoriesEvent.Merged
+        assertEquals("Snacks & Desserts" to "Meals", event.from to event.into)
+        assertEquals(mapOf<String?, Int>("expense.food.meals" to 1_100), uses())
+        assertEquals("expense.food.meals", recurring.observe().first().single().categoryId)
+        state { s -> s.active.first { it.id == "expense.food" }.let { f -> (f.children + f.archivedChildren).none { it.id == "expense.food.snacks" } } }
+
+        viewModel.undoMerge(event.merge)
+        state { s -> s.active.first { it.id == "expense.food" }.children.any { it.id == "expense.food.snacks" } }
+        assertEquals(mapOf<String?, Int>("expense.food.snacks" to 1_099, "expense.food.meals" to 1), uses())
+        assertEquals("expense.food.snacks", recurring.observe().first().single().categoryId)
+        assertTrue(deleted in db.categoryDao().entriesOf("expense.food.snacks"))
+    }
+
+    @Test
+    fun mergesOnlyWhatStandsSideBySide() = runTest {
+        assertNull(categories.merge("expense.food.snacks", "expense.transport.fuel"))
+        assertNull(categories.merge("expense.food", "expense.transport"))
+        assertNull(categories.merge("expense.food.snacks", "expense.food.snacks"))
+        categories.setArchived("expense.food.meals", true)
+        assertNull(categories.merge("expense.food.snacks", "expense.food.meals"))
+        assertNull(db.categoryDao().byId("expense.food.snacks")?.deletedAt)
     }
 
     @Test

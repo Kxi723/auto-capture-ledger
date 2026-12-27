@@ -27,6 +27,11 @@ interface UiPreferences {
     val paletteName: StateFlow<String?>
 
     fun setPaletteName(name: String)
+
+    /** True while the owner wants payments added by themselves: they allowed it once and did not give it up since. */
+    val captureWanted: StateFlow<Boolean>
+
+    fun setCaptureWanted(wanted: Boolean)
 }
 
 /** [UiPreferences] stored in a private SharedPreferences file, so they survive restarts. */
@@ -69,9 +74,20 @@ class SharedPrefsUiPreferences(context: Context) : UiPreferences {
         palette.value = name
     }
 
+    private val capture = MutableStateFlow(prefs.getBoolean(KEY_CAPTURE_WANTED, false))
+
+    override val captureWanted: StateFlow<Boolean> = capture.asStateFlow()
+
+    override fun setCaptureWanted(wanted: Boolean) {
+        if (capture.value == wanted) return
+        prefs.edit { putBoolean(KEY_CAPTURE_WANTED, wanted) }
+        capture.value = wanted
+    }
+
     private companion object {
         const val KEY_COUNT_PENDING = "count_pending"
         const val KEY_PALETTE = "palette"
+        const val KEY_CAPTURE_WANTED = "capture_wanted"
         const val KEY_CALENDAR_HINT_SEEN = "calendar_hint_seen"
         const val FILE_NAME = "ui_preferences"
         const val KEY_HIDE_AMOUNTS = "hide_amounts"
@@ -110,5 +126,13 @@ class InMemoryUiPreferences(hideAmounts: Boolean = false) : UiPreferences {
 
     override fun setPaletteName(name: String) {
         palette.value = name
+    }
+
+    private val capture = MutableStateFlow(false)
+
+    override val captureWanted: StateFlow<Boolean> = capture.asStateFlow()
+
+    override fun setCaptureWanted(wanted: Boolean) {
+        capture.value = wanted
     }
 }

@@ -221,6 +221,17 @@
     <string name="me_section_automatic">Automatic entry</string>
     <string name="me_section_general">General</string>
     <string name="me_section_data">Data</string>
+    <string name="me_budget_left">%1$s left</string>
+    <string name="me_budget_over">%1$s over</string>
+    <string name="me_budgets_over">%1$d over</string>
+    <string name="me_budgets_set">%1$d set</string>
+    <string name="me_recurring_next">Next %1$s</string>
+    <string name="me_notice_capture">Payments are no longer added</string>
+    <string name="me_notice_capture_hint">Notification access was turned off. Tap to turn it on again.</string>
+    <string name="me_notice_backup">The last backup failed</string>
+    <string name="me_notice_backup_hint">Tap to see why and try again.</string>
+    <string name="me_notice_dismiss_cd">Dismiss</string>
+    <string name="backup_other_apps">From another app</string>
     <string name="me_on">On</string>
     <string name="me_off">Off</string>
     <string name="me_theme_light">Light</string>

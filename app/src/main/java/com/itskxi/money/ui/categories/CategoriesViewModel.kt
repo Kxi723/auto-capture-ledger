@@ -58,6 +58,9 @@ sealed interface CategoriesEvent {
 
     /** Offer Undo, which calls [CategoriesViewModel.setArchived] with false. */
     data class Archived(val id: String, val name: String) : CategoriesEvent
+
+    /** Offer Undo, which calls [CategoriesViewModel.undoMerge]. */
+    data class Merged(val from: String, val into: String, val merge: CategoryRepository.Merge) : CategoriesEvent
 }
 
 /** State and actions behind the Categories screen, opened from the Me tab. */
@@ -117,6 +120,19 @@ class CategoriesViewModel(private val categories: CategoryRepository) : ViewMode
                 eventChannel.send(CategoriesEvent.Archived(categoryId, name))
             }
         }
+    }
+
+    /** Moves everything of one subcategory to another of its group and removes it. */
+    fun merge(fromId: String, intoId: String) {
+        val from = find(fromId)?.name ?: return
+        val into = find(intoId)?.name ?: return
+        viewModelScope.launch {
+            categories.merge(fromId, intoId)?.let { eventChannel.send(CategoriesEvent.Merged(from, into, it)) }
+        }
+    }
+
+    fun undoMerge(merge: CategoryRepository.Merge) {
+        viewModelScope.launch { categories.undoMerge(merge) }
     }
 
     /** Stores a new order after a drag: every active category of the list shown, top to bottom. */

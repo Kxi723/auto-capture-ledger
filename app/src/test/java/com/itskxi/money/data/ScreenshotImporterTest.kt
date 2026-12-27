@@ -99,10 +99,19 @@ class ScreenshotImporterTest {
         assertEquals(ScreenshotResult.Added(1890, maybeTwice = true), share())
         val added = entries().single { it.source == EntrySource.SCREENSHOT }
         assertEquals("expense.food.drinks", added.categoryId)
-        CategoryRepository(db, clock).setArchived("expense.food.drinks", true)
+        val categories = CategoryRepository(db, clock)
+        categories.setArchived("expense.food.drinks", true)
         lines = { page("T999988887777") }
         share()
         assertEquals("expense.other", entries().single { it.id == "tng-T999988887777" }.categoryId)
+        // The same when only its group is archived.
+        categories.setArchived("expense.food.drinks", false)
+        assertEquals("expense.food.drinks", ledger.categoryOfNote(TransactionType.EXPENSE, "Kopi stall"))
+        categories.setArchived("expense.food", true)
+        assertEquals(null, ledger.categoryOfNote(TransactionType.EXPENSE, "Kopi stall"))
+        lines = { page("T999988886666") }
+        share()
+        assertEquals("expense.other", entries().single { it.id == "tng-T999988886666" }.categoryId)
     }
 
     @Test

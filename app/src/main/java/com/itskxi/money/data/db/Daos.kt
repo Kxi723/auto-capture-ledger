@@ -78,6 +78,23 @@ interface CategoryDao {
     @Query("UPDATE categories SET archived = :archived, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
     suspend fun setArchived(id: String, archived: Boolean, now: LocalDateTime): Int
 
+    /** Hides a merged category for good, or with null brings it back. */
+    @Query("UPDATE categories SET deletedAt = :deletedAt, updatedAt = :now WHERE id = :id")
+    suspend fun setDeleted(id: String, deletedAt: LocalDateTime?, now: LocalDateTime)
+
+    /** Every entry of a category, deleted ones included. */
+    @Query("SELECT id FROM transactions WHERE categoryId = :categoryId")
+    suspend fun entriesOf(categoryId: String): List<String>
+
+    @Query("SELECT id FROM recurring_rules WHERE categoryId = :categoryId")
+    suspend fun rulesOf(categoryId: String): List<String>
+
+    @Query("UPDATE transactions SET categoryId = :intoId, updatedAt = :now WHERE categoryId = :fromId AND id IN (:ids)")
+    suspend fun moveEntries(ids: List<String>, fromId: String, intoId: String, now: LocalDateTime)
+
+    @Query("UPDATE recurring_rules SET categoryId = :intoId, updatedAt = :now WHERE categoryId = :fromId AND id IN (:ids)")
+    suspend fun moveRules(ids: List<String>, fromId: String, intoId: String, now: LocalDateTime)
+
     @Query("UPDATE categories SET sortOrder = :sortOrder, updatedAt = :now WHERE id = :id")
     suspend fun setSortOrder(id: String, sortOrder: Int, now: LocalDateTime)
 }
@@ -166,28 +183,23 @@ interface TransactionDao {
     )
     suspend fun pendingCaptured(amountSen: Long, from: LocalDateTime, until: LocalDateTime): List<TransactionEntity>
 
-    /** The category the owner last gave an entry with this [note]; null when there is none. */
+    /** The category the owner last gave an entry with this [note], unless it or its group was archived since; null when there is none. */
     @Query(
-        "SELECT t.categoryId FROM transactions t JOIN categories c ON c.id = t.categoryId WHERE t.deletedAt IS NULL AND t.status = 'CONFIRMED' " +
-            "AND t.type = :type AND t.note = :note COLLATE NOCASE AND c.archived = 0 AND c.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 1",
+        "SELECT t.categoryId FROM transactions t JOIN categories c ON c.id = t.categoryId LEFT JOIN categories p ON p.id = c.parentId " +
+            "WHERE t.deletedAt IS NULL AND t.status = 'CONFIRMED' " +
+            "AND t.type = :type AND t.note = :note COLLATE NOCASE AND c.archived = 0 AND c.deletedAt IS NULL " +
+            "AND (p.id IS NULL OR p.archived = 0) ORDER BY t.occurredAt DESC LIMIT 1",
     )
     suspend fun categoryOfNote(type: TransactionType, note: String): String?
 
     /** What the owner confirmed between [from] and [until], for habits; made by hand or by paying, not by a rule. */
     @Query(
         "SELECT t.categoryId, t.accountId, t.occurredAt FROM transactions t JOIN categories c ON c.id = t.categoryId " +
+            "LEFT JOIN categories p ON p.id = c.parentId " +
             "WHERE t.deletedAt IS NULL AND t.status = 'CONFIRMED' AND t.type = :type AND t.source != 'RECURRING' " +
-            "AND t.occurredAt BETWEEN :from AND :until AND c.archived = 0 AND c.deletedAt IS NULL",
+            "AND t.occurredAt BETWEEN :from AND :until AND c.archived = 0 AND c.deletedAt IS NULL AND (p.id IS NULL OR p.archived = 0)",
     )
     suspend fun habits(type: TransactionType, from: LocalDateTime, until: LocalDateTime): List<PastEntry>
-
-    /** Category of the newest confirmed entry of [type] with this note, unless it was archived since. */
-    @Query(
-        "SELECT t.categoryId FROM transactions t JOIN categories c ON c.id = t.categoryId " +
-            "WHERE t.deletedAt IS NULL AND t.type = :type AND t.status = 'CONFIRMED' AND t.note = :note COLLATE NOCASE " +
-            "AND c.archived = 0 AND c.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 1",
-    )
-    suspend fun lastCategoryForNote(type: TransactionType, note: String): String?
 
     /** Hands every entry of one person, deleted ones included, to another. */
     @Query("UPDATE transactions SET personId = :intoId, updatedAt = :now WHERE personId = :fromId")

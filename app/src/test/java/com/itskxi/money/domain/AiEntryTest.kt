@@ -62,6 +62,8 @@ class AiEntryTest {
         // It writes down what it was for before it picks the category.
         val question = aiPrompt(AiInput.Voice, choices, now)
         assertTrue(question.indexOf("\"note\"") < question.indexOf("\"category\"") && "closest one" in question)
+        // No name that the owner may have changed or archived is taken for granted.
+        assertFalse("is a meal" in question || "is a drink" in question)
     }
 
     @Test

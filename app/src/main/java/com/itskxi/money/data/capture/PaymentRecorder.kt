@@ -175,7 +175,7 @@ class PaymentRecorder(
             guessCategory(transactions.habits(type, payment.at), payment.at, account.id)
         } else {
             // The same person goes where the owner put them last time.
-            note?.let { dao.lastCategoryForNote(type, it) }
+            note?.let { dao.categoryOfNote(type, it) }
         }
         transactions.addPending(
             id = payment.id,

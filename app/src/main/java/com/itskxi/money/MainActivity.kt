@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         val container = (application as MoneyApplication).container
         PaymentNotificationListener.wakeUp(this)
+        // Remembered, so the Me tab can tell when Android takes the access away again.
+        if (PaymentNotificationListener.isAllowed(this)) container.preferences.setCaptureWanted(true)
         container.applicationScope.launch {
             // First without waiting for the network, then again for rules that needed a rate.
             container.recurringRepository.generateDue()

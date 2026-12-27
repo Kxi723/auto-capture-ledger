@@ -27,6 +27,8 @@ data class CategoriesActions(
     val onUpdate: (categoryId: String, name: String, iconKey: String) -> Unit = { _, _, _ -> },
     /** Archive (the route offers Undo) or restore. */
     val onSetArchived: (categoryId: String, archived: Boolean) -> Unit = { _, _ -> },
+    /** Move everything of a subcategory to another of its group; the route offers Undo. */
+    val onMerge: (fromId: String, intoId: String) -> Unit = { _, _ -> },
     /** After a drag: the ids of the active categories in their new order. */
     val onReorder: (orderedIds: List<String>) -> Unit = {},
 )
@@ -54,6 +56,9 @@ fun CategoriesRoute(
                 is CategoriesEvent.Archived -> showUndo(resources.getString(R.string.categories_msg_archived, event.name)) {
                     viewModel.setArchived(event.id, false)
                 }
+                is CategoriesEvent.Merged -> showUndo(resources.getString(R.string.categories_msg_merged, event.from, event.into)) {
+                    viewModel.undoMerge(event.merge)
+                }
             }
         }
     }
@@ -67,6 +72,7 @@ fun CategoriesRoute(
             onAdd = viewModel::add,
             onUpdate = viewModel::update,
             onSetArchived = viewModel::setArchived,
+            onMerge = viewModel::merge,
             onReorder = viewModel::reorder,
         )
     }

@@ -222,8 +222,8 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                         )
                         MePage.Budgets -> BudgetsRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
                         MePage.Captures -> CaptureRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
-                        MePage.Backup -> BackupRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
-                        MePage.Import -> ImportRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
+                        MePage.Backup -> BackupRoute(onClose = { mePage = null }, onOpenImport = { mePage = MePage.Import }, onMessage = showMessage, modifier = content)
+                        MePage.Import -> ImportRoute(onClose = { mePage = MePage.Backup }, onMessage = showMessage, modifier = content)
                         null -> MeRoute(onOpenPage = { mePage = it }, onMessage = showMessage, modifier = content)
                     }
                 }
