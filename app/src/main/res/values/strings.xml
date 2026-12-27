@@ -92,6 +92,7 @@
     <string name="add_key_minus_cd">Minus</string>
     <string name="add_key_times_cd">Times</string>
     <string name="add_key_divide_cd">Divided by</string>
+    <string name="add_key_calculate_cd">Calculate</string>
     <string name="add_key_equals_cd">Equals</string>
     <string name="add_key_clear_cd">Clear</string>
     <string name="add_key_save">Save</string>

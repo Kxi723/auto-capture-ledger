@@ -21,9 +21,6 @@ object AmountKeypad {
     const val DIVIDE = '/'
     const val EQUALS = '='
 
-    /** Two zeros at once. */
-    const val DOUBLE_ZERO = 'H'
-
     /** Digits of one amount: 999,999,999.99. */
     const val MAX_AMOUNT_DIGITS = 11
 
@@ -45,7 +42,6 @@ object AmountKeypad {
         CLEAR -> ""
         BACKSPACE -> expression.dropLast(1)
         EQUALS -> if (hasSum(expression)) fromSen(totalSen(expression) ?: 0) else expression
-        DOUBLE_ZERO -> press(press(expression, '0'), '0')
         in OPERATORS -> when {
             expression.isEmpty() -> expression
             // Another operator corrects the one just pressed.

@@ -19,8 +19,6 @@ class AmountKeypadTest {
         assertEquals(1250L, total("1250"))
         assertEquals("", type("000"))
         assertEquals("5", type("05"))
-        assertEquals(500L, total("5H"))
-        assertEquals("", type("H"))
         assertEquals("99999999999", type("999999999999"))
     }
 

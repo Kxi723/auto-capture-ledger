@@ -1,7 +1,9 @@
 package com.itskxi.money.ui.add
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.domain.AccountShape
@@ -75,6 +77,13 @@ class AddAiScreenshotTest {
         "add-ai-empty", ThemePalette.Light,
         state().copy(keypadText = "", amountSen = 0, showSum = false, selectedTopCategoryId = null, selectedCategoryId = null),
     )
+
+    /** The size of the owner's phone, with the operators in. */
+    @Test
+    fun addOperators() = capture("add-operators", ThemePalette.Light, state()) { compose.onNodeWithContentDescription("Calculate").performClick() }
+
+    @Test
+    fun addTall() = capture("add-tall", ThemePalette.Light, state())
 
     @Test
     fun addReading() = capture("add-reading", ThemePalette.Light, state().copy(aiReading = AiInput.Voice))

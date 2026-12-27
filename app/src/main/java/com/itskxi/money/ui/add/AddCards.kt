@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtMost
-import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
@@ -53,9 +52,11 @@ import kotlinx.coroutines.flow.drop
 import kotlin.math.abs
 
 /** Room around a card for its shadow. */
-private val CardMargin = 8.dp
+internal val CardMargin = 5.dp
 private val CardGap = 14.dp
-private val MaxCardHeight = 168.dp
+
+/** How much of the page's width the card takes at most. */
+internal const val CARD_WIDTH = 0.66f
 
 /** Height of both transfer cards together, in cards. */
 private const val TRANSFER_STACK = 1.74f
@@ -82,8 +83,8 @@ internal fun AccountPager(accounts: List<AccountOption>, accountId: String?, onS
     LaunchedEffect(chosen) { if (pager.settledPage != chosen) pager.animateScrollToPage(chosen) }
 
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val height = (maxHeight - CardMargin * 2).coerceIn(0.dp, MaxCardHeight)
-        val width = (height * MoneySize.CARD_ASPECT_RATIO).coerceAtMost(maxWidth * 0.7f)
+        val height = (maxHeight - CardMargin * 2).coerceAtLeast(0.dp)
+        val width = (height * MoneySize.CARD_ASPECT_RATIO).coerceAtMost(maxWidth * CARD_WIDTH)
         val side = (maxWidth - width) / 2
         HorizontalPager(
             state = pager,

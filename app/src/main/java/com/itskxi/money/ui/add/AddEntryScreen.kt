@@ -16,10 +16,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,12 +31,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,6 +79,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -85,17 +91,18 @@ import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.rateText
-import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.ai.AiRow
+import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyMotion
+import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
-import kotlinx.coroutines.flow.drop
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
 
 private val ScreenHorizontalPadding = 14.dp
 private val HeaderButtonSize = 48.dp
@@ -109,6 +116,15 @@ private val RateRowMinHeight = 32.dp
 private val MetaPillMinHeight = 38.dp
 private val MetaIconSize = 14.dp
 private val NoteInputHeight = 44.dp
+
+/** The time's part of the line it shares with the note. */
+private const val WHEN_SHARE = 0.42f
+
+/** Everything on the page but the card and the keys: tabs, amount, categories, time and the gaps. */
+private val AroundCardAndKeys = 315.dp
+
+/** The AI buttons with the gap above them. */
+private val AiRowHeight = 50.dp
 private val NoteInputCornerRadius = 12.dp
 private const val TabularNumbers = "tnum"
 private val RateDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
@@ -198,130 +214,139 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
             color = colors.bgCanvas,
             modifier = Modifier.fillMaxSize(),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .offset { IntOffset(0, -(keyboard.getBottom(this) - belowNote).coerceAtLeast(0)) }
-                    .onGloballyPositioned { page = it }
-                    .statusBarsPadding(),
-            ) {
-                AddHeader(
-                    selectedType = state.type,
-                    onClose = requestClose,
-                    onSelectType = { type ->
-                        focusManager.clearFocus()
-                        actions.onSelectType(type)
-                    },
-                )
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // The card is as wide as it should be, and what is left makes the keys taller; on a small phone the
+                // card gives way. Worked out for spending, so that the keypad stays put when the type changes.
+                val card = maxWidth * CARD_WIDTH / MoneySize.CARD_ASPECT_RATIO + CardMargin * 2
+                val bars = WindowInsets.systemBars.asPaddingValues()
+                val inBars = bars.calculateTopPadding() + bars.calculateBottomPadding()
+                val keypadHeight = (maxHeight - inBars - AroundCardAndKeys - (if (state.aiReady && !state.isEdit) AiRowHeight else 0.dp) - card).coerceIn(KeypadMinHeight, KeypadMaxHeight)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .offset { IntOffset(0, -(keyboard.getBottom(this) - belowNote).coerceAtLeast(0)) }
+                        .onGloballyPositioned { page = it }
+                        .statusBarsPadding(),
+                ) {
+                    AddHeader(
+                        selectedType = state.type,
+                        onClose = requestClose,
+                        onSelectType = { type ->
+                            focusManager.clearFocus()
+                            actions.onSelectType(type)
+                        },
+                    )
 
-                if (state.loading) {
-                    Spacer(Modifier.weight(1f))
-                } else {
-                    if (state.accounts.isEmpty()) {
-                        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = stringResource(R.string.add_no_accounts),
-                                style = MoneyTheme.type.rowTitle,
-                                color = colors.inkSecondary,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
+                    if (state.loading) {
+                        Spacer(Modifier.weight(1f))
                     } else {
-                        AmountPanel(
-                            state = state,
-                            problem = problemText.takeIf { showProblemHint },
-                            onSwapAccounts = {
-                                focusManager.clearFocus()
-                                actions.onSwapAccounts()
-                            },
-                            onToggleCurrency = {
-                                focusManager.clearFocus()
-                                actions.onToggleCurrency()
-                            },
-                            modifier = Modifier.padding(horizontal = ScreenHorizontalPadding),
-                            onEditRate = {
-                                focusManager.clearFocus()
-                                showRateDialog = true
-                            },
-                        )
-                        // The cards take what the rest leaves, so a larger phone shows larger cards and never a gap.
-                        if (state.type == TransactionType.TRANSFER) {
-                            TransferCards(
-                                from = state.accounts.firstOrNull { it.id == state.accountId },
-                                to = state.accounts.firstOrNull { it.id == state.toAccountId },
-                                onPickFrom = {
-                                    focusManager.clearFocus()
-                                    accountPickerMode = AccountPickerMode.TransferFrom
-                                },
-                                onPickTo = {
-                                    focusManager.clearFocus()
-                                    accountPickerMode = AccountPickerMode.TransferTo
-                                },
-                                modifier = Modifier.weight(1f).padding(horizontal = ScreenHorizontalPadding + 4.dp),
-                            )
-                        } else {
-                            AccountPager(
-                                accounts = state.accounts,
-                                accountId = state.accountId,
-                                onSelect = actions.onSelectAccount,
-                                onPick = {
-                                    focusManager.clearFocus()
-                                    accountPickerMode = AccountPickerMode.Primary
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenHorizontalPadding).padding(bottom = 9.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (state.type == TransactionType.TRANSFER) {
-                                // Transfers have no fee any more; one from before keeps its own in sight.
-                                if (state.feeSen > 0L) {
-                                    MetaPill(stringResource(R.string.add_fee_value, formatMoney(state.feeSen, state.accountCurrency)), icon = null, highlighted = true, tabular = true, onClick = { showFeeDialog = true })
-                                }
-                                TransferShortcuts(state.transferShortcuts) { shortcut ->
-                                    focusManager.clearFocus()
-                                    actions.onApplyShortcut(shortcut)
-                                }
-                            } else {
-                                CategoryPad(
-                                    categories = state.categories,
-                                    selectedTopId = state.selectedTopCategoryId,
-                                    selectedId = state.selectedCategoryId,
-                                    onSelect = { id ->
-                                        focusManager.clearFocus()
-                                        actions.onSelectCategory(id)
-                                    },
+                        if (state.accounts.isEmpty()) {
+                            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = stringResource(R.string.add_no_accounts),
+                                    style = MoneyTheme.type.rowTitle,
+                                    color = colors.inkSecondary,
+                                    textAlign = TextAlign.Center,
                                 )
                             }
-                            Row(
-                                modifier = Modifier.onGloballyPositioned { note ->
-                                    page?.takeIf { it.isAttached }?.let { belowNote = (it.size.height - it.localPositionOf(note).y - note.size.height).roundToInt() }
-                                },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                WhenButton(state, Modifier.weight(1f)) {
+                        } else {
+                            AmountPanel(
+                                state = state,
+                                problem = problemText.takeIf { showProblemHint },
+                                onSwapAccounts = {
                                     focusManager.clearFocus()
-                                    showDateTimePicker = true
-                                }
-                                NoteInput(value = state.note, onValueChange = actions.onSetNote, Modifier.weight(1f))
+                                    actions.onSwapAccounts()
+                                },
+                                onToggleCurrency = {
+                                    focusManager.clearFocus()
+                                    actions.onToggleCurrency()
+                                },
+                                modifier = Modifier.padding(horizontal = ScreenHorizontalPadding),
+                                onEditRate = {
+                                    focusManager.clearFocus()
+                                    showRateDialog = true
+                                },
+                            )
+                            // The cards take what the rest leaves, so a larger phone shows larger cards and never a gap.
+                            if (state.type == TransactionType.TRANSFER) {
+                                TransferCards(
+                                    from = state.accounts.firstOrNull { it.id == state.accountId },
+                                    to = state.accounts.firstOrNull { it.id == state.toAccountId },
+                                    onPickFrom = {
+                                        focusManager.clearFocus()
+                                        accountPickerMode = AccountPickerMode.TransferFrom
+                                    },
+                                    onPickTo = {
+                                        focusManager.clearFocus()
+                                        accountPickerMode = AccountPickerMode.TransferTo
+                                    },
+                                    modifier = Modifier.weight(1f).padding(horizontal = ScreenHorizontalPadding + 4.dp),
+                                )
+                            } else {
+                                AccountPager(
+                                    accounts = state.accounts,
+                                    accountId = state.accountId,
+                                    onSelect = actions.onSelectAccount,
+                                    onPick = {
+                                        focusManager.clearFocus()
+                                        accountPickerMode = AccountPickerMode.Primary
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
-                            if (state.aiReady && !state.isEdit && state.type != TransactionType.TRANSFER) {
-                                AiRow(reading = state.aiReading, onReceipt = actions.onReceipt, onVoice = actions.onVoice, onProblem = actions.onProblem)
+
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenHorizontalPadding).padding(bottom = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (state.type == TransactionType.TRANSFER) {
+                                    // Transfers have no fee any more; one from before keeps its own in sight.
+                                    if (state.feeSen > 0L) {
+                                        MetaPill(stringResource(R.string.add_fee_value, formatMoney(state.feeSen, state.accountCurrency)), icon = null, highlighted = true, tabular = true, onClick = { showFeeDialog = true })
+                                    }
+                                    TransferShortcuts(state.transferShortcuts) { shortcut ->
+                                        focusManager.clearFocus()
+                                        actions.onApplyShortcut(shortcut)
+                                    }
+                                } else {
+                                    CategoryPad(
+                                        categories = state.categories,
+                                        selectedTopId = state.selectedTopCategoryId,
+                                        selectedId = state.selectedCategoryId,
+                                        onSelect = { id ->
+                                            focusManager.clearFocus()
+                                            actions.onSelectCategory(id)
+                                        },
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.onGloballyPositioned { note ->
+                                        page?.takeIf { it.isAttached }?.let { belowNote = (it.size.height - it.localPositionOf(note).y - note.size.height).roundToInt() }
+                                    },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    WhenButton(state, Modifier.weight(WHEN_SHARE)) {
+                                        focusManager.clearFocus()
+                                        showDateTimePicker = true
+                                    }
+                                    NoteInput(value = state.note, onValueChange = actions.onSetNote, Modifier.weight(1f - WHEN_SHARE))
+                                }
+                                if (state.aiReady && !state.isEdit && state.type != TransactionType.TRANSFER) {
+                                    AiRow(reading = state.aiReading, onReceipt = actions.onReceipt, onVoice = actions.onVoice, onProblem = actions.onProblem)
+                                }
                             }
                         }
-                    }
 
-                    AmountKeypadPad(
-                        enabled = state.accounts.isNotEmpty(),
-                        canSave = state.canSave,
-                        onKey = actions.onKey,
-                        onSave = actions.onSave,
-                        onBlockedSave = { showProblemHint = true },
-                    )
+                        AmountKeypadPad(
+                            enabled = state.accounts.isNotEmpty(),
+                            canSave = state.canSave,
+                            onKey = actions.onKey,
+                            onSave = actions.onSave,
+                            onBlockedSave = { showProblemHint = true },
+                            height = keypadHeight,
+                        )
+                    }
                 }
             }
         }
@@ -742,7 +767,7 @@ private fun RateInfoRow(
     }
 }
 
-/** When it was paid; as large as the note, because it is changed more often. */
+/** When it was paid. */
 @Composable
 private fun WhenButton(state: AddEntryUiState, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = MoneyTheme.colors
@@ -756,20 +781,21 @@ private fun WhenButton(state: AddEntryUiState, modifier: Modifier = Modifier, on
             .background(if (asks) colors.bgAccentSoft else colors.bgSurface)
             .border(1.dp, if (asks) colors.borderStrong else colors.borderHairline, shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Icon(MoneyIcons.Clock, contentDescription = null, tint = if (asks) colors.accentInk else colors.inkSecondary, modifier = Modifier.size(17.dp))
-        Text(
+        BasicText(
             text = when {
                 state.dateMissing && state.timeMissing -> stringResource(R.string.add_when_both)
                 state.dateMissing -> stringResource(R.string.add_when_date, at.format(TimeOnlyFormatter))
                 state.timeMissing -> stringResource(R.string.add_when_time, at.format(RateDateFormatter))
                 else -> entryDateTimeLabel(at)
             },
-            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TabularNumbers),
-            color = if (asks) colors.accentInk else colors.inkPrimary,
+            style = TextStyle(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TabularNumbers, color = if (asks) colors.accentInk else colors.inkPrimary),
+            // Another day needs more words than today.
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
