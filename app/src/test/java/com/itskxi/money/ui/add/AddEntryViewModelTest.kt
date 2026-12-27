@@ -3,9 +3,9 @@ package com.itskxi.money.ui.add
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
+import com.itskxi.money.data.SplitRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.testFxRates
@@ -14,7 +14,9 @@ import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.AmountKeypad
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntryProblem
+import com.itskxi.money.domain.SplitShare
 import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.ui.closeAfter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -99,6 +101,62 @@ class AddEntryViewModelTest {
         viewModel.save()
         assertEquals(AddEntryEvent.Saved(wasEdit = false), viewModel.events.first())
         assertEquals(10000L - 1550, accounts.balances()[wallet])
+    }
+
+    @Test
+    fun pressingSaveTwiceAddsOneEntry() = runTest {
+        repeat(2) { round ->
+            viewModel.start()
+            awaitState { !it.loading && it.categories.isNotEmpty() && it.amountSen == 0L }
+            type("500")
+            viewModel.selectCategory("expense.food")
+            awaitState { it.canSave && it.amountSen == 500L }
+            viewModel.save()
+            viewModel.save()
+            assertEquals(AddEntryEvent.Saved(wasEdit = false), viewModel.events.first())
+            // The next time the sheet opens it saves again.
+            assertEquals(round + 1, ledger.observeAllActive().first().count { it.type == TransactionType.EXPENSE })
+        }
+    }
+
+    @Test
+    fun anOldEntryKeepsItsArchivedAccountAndCategory() = runTest {
+        val id = ledger.add(EntryDraft(TransactionType.EXPENSE, 700, "expense.social.treats", bank, occurredAt = LocalDateTime.now(clock)))
+        accounts.archive(bank)
+        CategoryRepository(db, clock).setArchived("expense.social", true)
+        viewModel.start(id)
+        val old = awaitState { it.isEdit && it.amountSen == 700L && it.categories.isNotEmpty() }
+        assertEquals(bank, old.accounts.single { it.id == old.accountId }.id)
+        assertEquals("expense.social" to "expense.social.treats", old.selectedTopCategoryId to old.selectedCategoryId)
+        // A new entry is not offered them.
+        viewModel.start()
+        val new = awaitState { !it.isEdit && !it.loading && it.accounts.size == 1 }
+        assertEquals(wallet, new.accounts.single().id)
+        assertFalse(new.categories.any { it.id == "expense.social" })
+    }
+
+    @Test
+    fun aSplitBillStaysSpendingInRinggit() = runTest {
+        val id = ledger.add(EntryDraft(TransactionType.EXPENSE, 3000, "expense.food", wallet, occurredAt = LocalDateTime.now(clock)))
+        SplitRepository(db, clock).split(id, listOf(SplitShare(null, "Alex", 1000)))
+        viewModel.start(id)
+        awaitState { it.isEdit && it.amountSen == 2000L && it.categories.isNotEmpty() }
+        viewModel.selectType(TransactionType.INCOME)
+        awaitState { it.type == TransactionType.INCOME }
+        viewModel.selectCategory("income.other")
+        awaitState { it.canSave }
+        viewModel.save()
+        assertEquals(AddEntryEvent.StaysSplit, viewModel.events.first())
+        assertEquals(TransactionType.EXPENSE, ledger.byId(id)!!.type)
+        // Put right, it can be saved after all.
+        viewModel.selectType(TransactionType.EXPENSE)
+        awaitState { it.type == TransactionType.EXPENSE }
+        viewModel.selectCategory("expense.home")
+        awaitState { it.canSave }
+        viewModel.save()
+        assertEquals(AddEntryEvent.Saved(wasEdit = true), viewModel.events.first())
+        assertEquals("expense.home", ledger.byId(id)!!.categoryId)
+        assertEquals(7000L, accounts.balances()[wallet])
     }
 
     @Test

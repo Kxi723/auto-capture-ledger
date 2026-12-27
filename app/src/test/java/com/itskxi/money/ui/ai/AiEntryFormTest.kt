@@ -4,9 +4,10 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
+import com.itskxi.money.data.FxRates
+import com.itskxi.money.data.RATE_JSON
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.ai.AiKey
 import com.itskxi.money.data.ai.AiReader
@@ -28,6 +29,9 @@ import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.add.AddEntryEvent
 import com.itskxi.money.ui.add.AddEntryUiState
 import com.itskxi.money.ui.add.AddEntryViewModel
+import com.itskxi.money.ui.add.ReceiptShot
+import com.itskxi.money.ui.closeAfter
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -37,13 +41,14 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDateTime
@@ -60,6 +65,8 @@ class AiEntryFormTest {
     private val clock: Clock = Clock.fixed(Instant.parse("2026-12-20T05:07:00Z"), ZoneOffset.ofHours(8))
     private val now = LocalDateTime.of(2026, 12, 20, 13, 7)
     private val model = FakeModel { "" }
+    private var online = true
+    private val rates = FxRates(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE), clock) { if (online) RATE_JSON else throw IOException("offline") }
     private lateinit var db: MoneyDatabase
     private lateinit var captures: CaptureDatabase
     private lateinit var evidence: EvidenceStore
@@ -81,7 +88,7 @@ class AiEntryFormTest {
         evidence = EvidenceStore({ captures }, db.transactionDao(), folder.root)
         val key = AiKey(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE), FakeBox())
         key.set("sample-key-for-tests-only")
-        viewModel = AddEntryViewModel(ledger, accounts, categories, testFxRates(clock), clock, AiReader(db, key, model, clock), evidence)
+        viewModel = AddEntryViewModel(ledger, accounts, categories, rates, clock, AiReader(db, key, model, clock), evidence)
         viewModel.start()
         state { !it.loading && it.aiReady && it.accounts.size == 2 && it.categories.isNotEmpty() }
     }
@@ -165,6 +172,55 @@ class AiEntryFormTest {
         assertEquals(listOf("n1", "expense.food.groceries", bank, now.minusMinutes(30), TransactionStatus.PENDING), listOf(entry.id, entry.categoryId, entry.accountId, entry.occurredAt, entry.status))
         // The notification knows when it was, so nothing is asked.
         assertEquals(false to false, evidence.of("n1")!!.let { it.dateMissing to it.timeMissing })
+    }
+
+    @Test
+    fun aReceiptOfAnotherPaymentStandsAlone() = runTest {
+        suspend fun captured(id: String, sen: Long) =
+            ledger.addPending(id, EntryDraft(TransactionType.EXPENSE, sen, "expense.other", wallet, occurredAt = now.withHour(9)), EntrySource.NOTIFICATION)
+        captured("n1", 1_250)
+        captured("n2", 600)
+        // Hours later, by the time on the receipt.
+        printed = listOf("12:55")
+        read(AiInput.Receipt, """{"type":"expense","amount":"12.50","category":"E2","date":"2026-12-20","time":"12:55"}""")
+        assertEquals(listOf(9, 12), entries().filter { it.amountSen == 1_250L }.map { it.occurredAt.hour }.sorted())
+        // Without a time, but the owner said it was another account.
+        printed = emptyList()
+        viewModel.selectAccount(bank)
+        read(AiInput.Receipt, """{"type":"expense","amount":"6","category":"E2","date":"2026-12-20"}""")
+        assertEquals(setOf(wallet, bank), entries().filter { it.amountSen == 600L }.map { it.accountId }.toSet())
+    }
+
+    @Test
+    fun aReceiptNeverChoosesTheAccount() = runTest {
+        viewModel.selectAccount(bank)
+        read(AiInput.Receipt, """{"type":"expense","amount":"7","category":"E2","account":"A1"}""")
+        assertEquals(bank, entries().single().accountId)
+    }
+
+    @Test
+    fun severalInDollarsNeedARateOrNoneIsKept() = runTest {
+        val both = arrayOf("""{"type":"expense","amount":"5","category":"E2"}""", """{"type":"expense","amount":"3","currency":"SGD","category":"E2"}""")
+        online = false
+        assertEquals(AddEntryEvent.NotRead(AiInput.Voice, AiResult.NoRate), read(AiInput.Voice, *both))
+        assertEquals(0, entries().size)
+        assertEquals(0, folder.root.listFiles()!!.size)
+        state { it.aiReading == null }
+        online = true
+        assertEquals(AddEntryEvent.AddedToConfirm(2), read(AiInput.Voice, *both))
+        assertEquals(2, entries().size)
+    }
+
+    @Test
+    fun aPhotoIsReadFromTheMomentItIsPicked() = runTest {
+        val open = CompletableDeferred<ReceiptShot?>()
+        viewModel.readReceipt("x/y") { open.await() }
+        assertEquals(AiInput.Receipt, state { it.aiReading != null }.aiReading)
+        // A second one has to wait.
+        viewModel.readReceipt("x/y") { error("Not opened") }
+        open.complete(null)
+        assertEquals(AddEntryEvent.PhotoUnreadable, viewModel.events.first())
+        state { it.aiReading == null }
     }
 
     @Test

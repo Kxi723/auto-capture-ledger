@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -89,10 +90,11 @@ fun BackupRoute(
         viewModel.onConsentResult(it.data)
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupManager.MIME_TYPE)) { uri ->
-        uri?.let { context.contentResolver.openOutputStream(it) }?.let(viewModel::exportTo)
+        // Emptied first, or a longer file that is replaced would keep its end.
+        if (uri != null) viewModel.exportTo { context.contentResolver.openOutputStream(uri, "wt") }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { context.contentResolver.openInputStream(it) }?.let(viewModel::importFrom)
+        if (uri != null) viewModel.importFrom { context.contentResolver.openInputStream(uri) }
     }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -137,6 +139,9 @@ fun BackupScreen(state: BackupUiState, actions: BackupActions, modifier: Modifie
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.bgSubtle)
+            if (state.leftOut > 0) {
+                Text(pluralStringResource(R.plurals.backup_left_out, state.leftOut, state.leftOut), fontSize = 13.sp, lineHeight = 18.sp, color = colors.inkSecondary)
+            }
             SettingsGroup(stringResource(R.string.backup_drive)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(statusLine(state), fontSize = 13.sp, color = colors.inkSecondary)
@@ -183,6 +188,7 @@ private fun BackupEvent.Message.text(resources: android.content.res.Resources): 
     val base = resources.getString(
         when (kind) {
             BackupMessage.Connected -> R.string.backup_msg_connected
+            BackupMessage.ConnectedEmpty -> R.string.backup_msg_connected_empty
             BackupMessage.BackedUp -> R.string.backup_msg_backed_up
             BackupMessage.Restored -> R.string.backup_msg_restored
             BackupMessage.Exported -> R.string.backup_msg_exported
@@ -245,6 +251,9 @@ private fun DriveBackupsSheet(files: List<DriveFile>, actions: BackupActions) {
                         color = colors.inkPrimary,
                         modifier = Modifier.weight(1f),
                     )
+                    if (BackupManager.isFromTestApp(file.name)) {
+                        Text(stringResource(R.string.backup_from_test_app), fontSize = 12.5.sp, color = colors.inkMuted, modifier = Modifier.padding(end = 10.dp))
+                    }
                     Text(sizeText(file.sizeBytes), fontSize = 12.5.sp, color = colors.inkMuted)
                 }
             }

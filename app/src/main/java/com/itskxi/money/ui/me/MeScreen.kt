@@ -249,7 +249,7 @@ fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier
                     update.notes.isEmpty() -> stringResource(R.string.update_hint)
                     else -> update.notes + "\n" + stringResource(R.string.update_hint)
                 },
-                onClick = actions.onUpdate,
+                onClick = { if (state.update.phase == UpdateState.Phase.Idle) actions.onUpdate() },
                 calm = true,
                 progress = state.update.progress.takeIf { downloading },
             )

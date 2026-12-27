@@ -55,7 +55,7 @@ fun ImportRoute(
     val context = LocalContext.current
     val showMessage by rememberUpdatedState(onMessage)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { context.contentResolver.openInputStream(it) }?.let(viewModel::open)
+        if (uri != null) viewModel.open { context.contentResolver.openInputStream(uri) }
     }
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { showMessage(it.text(resources)) }

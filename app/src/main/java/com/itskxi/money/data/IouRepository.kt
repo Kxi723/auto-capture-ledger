@@ -4,9 +4,10 @@ import androidx.room.withTransaction
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.db.PersonEntity
 import com.itskxi.money.data.db.TransactionEntity
-import com.itskxi.money.domain.IOU_TYPES
 import com.itskxi.money.domain.ENTRY_NOTE_MAX
+import com.itskxi.money.domain.IOU_TYPES
 import com.itskxi.money.domain.IouDraft
+import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.cleanPersonName
 import com.itskxi.money.domain.problems
 import kotlinx.coroutines.flow.Flow
@@ -56,12 +57,15 @@ class IouRepository(private val database: MoneyDatabase, private val clock: Cloc
     /**
      * Saves edits to an IOU entry. Status, source and import links are kept.
      *
-     * @return false when the entry does not exist, was deleted, or is not an IOU.
+     * @return false when the entry does not exist, was deleted, or is not an IOU, or when it is a part of a split
+     *   bill and [draft] changes its kind, amount or account. Those belong to the bill, see [SplitRepository].
      */
     suspend fun update(entryId: String, draft: IouDraft): Boolean {
         require(draft.problems().isEmpty()) { "Invalid IOU: ${draft.problems()}" }
         return database.withTransaction {
             val current = transactions.byId(entryId)?.takeIf { it.type in IOU_TYPES } ?: return@withTransaction false
+            val changesBill = draft.type != current.type || draft.amountSen != current.amountSen || draft.accountId != current.accountId
+            if (changesBill && isPartOfBill(current)) return@withTransaction false
             val now = LocalDateTime.now(clock)
             transactions.upsert(
                 current.copy(
@@ -77,6 +81,12 @@ class IouRepository(private val database: MoneyDatabase, private val clock: Cloc
             true
         }
     }
+
+    /** True for what someone owes for a bill that is still there. */
+    suspend fun isPartOfBill(entryId: String): Boolean = transactions.byId(entryId)?.let { isPartOfBill(it) } == true
+
+    private suspend fun isPartOfBill(entry: TransactionEntity): Boolean =
+        entry.splitGroupId?.let { transactions.inSplitGroup(it) }.orEmpty().any { it.type == TransactionType.EXPENSE }
 
     /** Result of [rename]. */
     enum class RenameResult { Renamed, NameTaken, Invalid }

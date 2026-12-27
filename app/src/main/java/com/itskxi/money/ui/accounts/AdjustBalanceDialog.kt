@@ -104,6 +104,8 @@ fun AdjustBalanceDialog(
                                 val formattedDiff = formatMoney(
                                     sen = diffSen,
                                     currency = card.currency,
+                                    // The difference would give the hidden balance away.
+                                    hide = hideAmounts,
                                     signed = true,
                                 )
                                 Text(

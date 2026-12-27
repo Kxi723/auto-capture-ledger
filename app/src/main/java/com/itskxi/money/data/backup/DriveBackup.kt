@@ -40,7 +40,8 @@ class DriveBackup(
         val folder = files.folderId(token)
         val uploaded = files.upload(token, folder, manager.fileName(), BackupManager.MIME_TYPE, bytes)
         files.list(token, folder)
-            .filter { it.name.startsWith(BACKUP_PREFIX) }
+            // The test app and the real one share the folder, but neither removes the backups of the other.
+            .filter { manager.isOwn(it.name) }
             .sortedByDescending { it.createdAt }
             .drop(keep)
             .forEach { old -> runCatching { files.delete(token, old.id) } }
@@ -50,7 +51,10 @@ class DriveBackup(
 
     /** Backups in the Drive folder, newest first. */
     suspend fun list(token: String): List<DriveFile> =
-        files.list(token, files.folderId(token)).filter { it.name.startsWith(BACKUP_PREFIX) }
+        files.list(token, files.folderId(token)).filter { it.name.startsWith(BackupManager.PREFIX) }
+
+    /** False while there is nothing worth a backup, as right after installing. */
+    suspend fun hasSomething(): Boolean = !manager.isEmpty()
 
     /** Downloads and checks a backup; nothing changes until [BackupManager.restore]. */
     suspend fun fetch(token: String, fileId: String): ParsedBackup =
@@ -61,6 +65,7 @@ class DriveBackup(
         if (!settings.driveConnected.value || !settings.autoBackup.value) return ScheduledBackupResult.Skipped
         val last = settings.lastBackupAt.value
         if (last != null && Duration.between(last, LocalDateTime.now(clock)) < MIN_GAP) return ScheduledBackupResult.Skipped
+        if (!hasSomething()) return ScheduledBackupResult.Skipped
         val access = try {
             auth.authorize()
         } catch (e: CancellationException) {
@@ -93,7 +98,6 @@ class DriveBackup(
         /** How many backups stay in Drive (about a month of daily backups). */
         const val KEEP_BACKUPS = 30
         const val RECONNECT_MESSAGE = "Google Drive needs to be connected again"
-        private const val BACKUP_PREFIX = "money-backup-"
 
         /** A manual backup within this time makes the daily one skip a day. */
         private val MIN_GAP: Duration = Duration.ofHours(20)

@@ -59,6 +59,9 @@ sealed interface IousEvent {
     data class NameTaken(val name: String) : IousEvent
     data class Merged(val intoName: String) : IousEvent
     data class PersonDeleted(val name: String) : IousEvent
+
+    /** Not saved: the amount and account belong to a split bill. */
+    data object PartOfBill : IousEvent
 }
 
 /** State and actions behind the IOUs screen (docs/PLAN.md, section 9). */
@@ -118,6 +121,8 @@ class IousViewModel(
                 eventChannel.send(IousEvent.Saved(wasEdit = false))
             } else if (ious.update(entryId, draft)) {
                 eventChannel.send(IousEvent.Saved(wasEdit = true))
+            } else if (ious.isPartOfBill(entryId)) {
+                eventChannel.send(IousEvent.PartOfBill)
             }
         }
     }

@@ -169,6 +169,14 @@ interface TransactionDao {
     )
     fun observeIous(): Flow<List<TransactionEntity>>
 
+    /** The entry that stands for this screenshot although something else made it; see [setCapture]. */
+    @Query("SELECT id FROM transactions WHERE deletedAt IS NULL AND captureId = :captureId LIMIT 1")
+    suspend fun idOfCapture(captureId: String): String?
+
+    /** Notes that the screenshot [captureId] shows the payment of entry [id], so no other screenshot can be it too. */
+    @Query("UPDATE transactions SET captureId = :captureId WHERE id = :id AND captureId IS NULL")
+    suspend fun setCapture(id: String, captureId: String)
+
     /** Entries of exactly this amount in or out of this account around this time; to notice doubles. */
     @Query(
         "SELECT * FROM transactions WHERE deletedAt IS NULL AND (accountId = :accountId OR toAccountId = :accountId) " +

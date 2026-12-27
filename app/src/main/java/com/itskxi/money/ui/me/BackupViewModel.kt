@@ -18,17 +18,22 @@ import com.itskxi.money.data.backup.DriveFile
 import com.itskxi.money.data.backup.DriveHttpException
 import com.itskxi.money.data.backup.InvalidBackupException
 import com.itskxi.money.data.backup.ParsedBackup
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDateTime
@@ -48,6 +53,8 @@ data class BackupUiState(
     val driveBackups: List<DriveFile>? = null,
     /** A checked backup waiting for the owner to confirm the restore; null otherwise. */
     val restorePreview: BackupInfo? = null,
+    /** Entries to confirm whose photo, recording or open question is not in any backup. */
+    val leftOut: Int = 0,
 )
 
 /** One-off results for the screen. */
@@ -59,7 +66,7 @@ sealed interface BackupEvent {
 }
 
 /** The results the section reports in a snackbar. */
-enum class BackupMessage { Connected, BackedUp, Restored, Exported, NoBackups, NotABackup, Failed }
+enum class BackupMessage { Connected, ConnectedEmpty, BackedUp, Restored, Exported, NoBackups, NotABackup, Failed }
 
 private data class Transient(
     val busy: BackupBusy? = null,
@@ -77,6 +84,9 @@ class BackupViewModel(
     private val auth: DriveAuth,
     private val manager: BackupManager,
     private val settings: BackupSettings,
+    /** How many entries wait to be confirmed with something a backup leaves out. */
+    leftOut: Flow<Int> = flowOf(0),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     private val transient = MutableStateFlow(Transient())
@@ -93,16 +103,21 @@ class BackupViewModel(
         settings.autoBackup,
         settings.lastBackupAt,
         settings.lastError,
-        transient,
-    ) { connected, auto, last, error, t ->
-        BackupUiState(connected, auto, last, error, t.busy, t.driveBackups, t.pending?.info)
+        combine(transient, leftOut, ::Pair),
+    ) { connected, auto, last, error, (t, left) ->
+        BackupUiState(connected, auto, last, error, t.busy, t.driveBackups, t.pending?.info, left)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BackupUiState())
 
-    /** Connects Google Drive and makes the first backup right away. */
+    /** Connects Google Drive and makes the first backup right away, unless there is nothing in the app yet. */
     fun connect() = withDrive(BackupBusy.Connecting) { token ->
         settings.setDriveConnected(true)
-        drive.backUp(token)
-        send(BackupMessage.Connected)
+        if (drive.hasSomething()) {
+            drive.backUp(token)
+            send(BackupMessage.Connected)
+        } else {
+            // An empty backup on top of the list would only be mistaken for a real one.
+            send(BackupMessage.ConnectedEmpty)
+        }
     }
 
     fun backUpNow() = withDrive(BackupBusy.BackingUp) { token ->
@@ -126,14 +141,16 @@ class BackupViewModel(
         transient.value = transient.value.copy(driveBackups = null, pending = parsed)
     }
 
-    /** Writes a backup to a file the owner picked (system file picker; may be Google Drive too). */
-    fun exportTo(out: OutputStream) = run(BackupBusy.Exporting) {
+    /** Writes a backup to a file the owner picked (system file picker; may be Google Drive too). [open] can fail. */
+    fun exportTo(open: () -> OutputStream?) = run(BackupBusy.Exporting) {
+        val out = withContext(ioDispatcher) { open() } ?: throw IOException()
         out.use { manager.write(it) }
         send(BackupMessage.Exported)
     }
 
-    /** Reads a backup file the owner picked, then asks for confirmation. */
-    fun importFrom(input: InputStream) = run(BackupBusy.Reading) {
+    /** Reads a backup file the owner picked, then asks for confirmation. [open] can fail. */
+    fun importFrom(open: () -> InputStream?) = run(BackupBusy.Reading) {
+        val input = withContext(ioDispatcher) { open() } ?: throw IOException()
         val parsed = input.use { manager.read(it) }
         transient.value = transient.value.copy(pending = parsed)
     }
@@ -256,7 +273,7 @@ class BackupViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
-                with(app.container) { BackupViewModel(driveBackup, driveAuth, backupManager, backupSettings) }
+                with(app.container) { BackupViewModel(driveBackup, driveAuth, backupManager, backupSettings, evidenceStore.observe().map { it.size }) }
             }
         }
     }

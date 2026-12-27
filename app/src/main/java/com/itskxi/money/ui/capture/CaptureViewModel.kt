@@ -60,7 +60,10 @@ class CaptureViewModel(
     private val allowed = MutableStateFlow(false)
 
     init {
-        viewModelScope.launch { captures.deleteOld() }
+        viewModelScope.launch {
+            captures.deleteOld()
+            captures.recordWaiting()
+        }
     }
 
     val state: StateFlow<CaptureUiState> = combine(
@@ -97,7 +100,6 @@ class CaptureViewModel(
      */
     fun chooseAccount(source: PaymentSourceUi, accountId: String, onAdded: (Int) -> Unit) {
         captureAccounts.choose(source.key, accountId)
-        if (source.waiting == 0) return
         viewModelScope.launch {
             val added = captures.recordWaiting(PaymentSource(source.key, source.label))
             if (added > 0) onAdded(added)

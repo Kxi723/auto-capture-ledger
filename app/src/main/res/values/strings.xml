@@ -60,6 +60,7 @@
 
     <!-- Add entry (task 009). -->
     <string name="add_msg_saved">Saved</string>
+    <string name="add_msg_stays_split">Undo the split before you change the type or currency</string>
     <string name="add_msg_updated">Entry updated</string>
     <string name="add_close_cd">Close</string>
     <string name="add_tab_expense">Expense</string>
@@ -209,6 +210,12 @@
     <string name="backup_restore_body">Backup from %1$s with %2$d accounts and %3$d entries. Everything on this phone is replaced by it.</string>
     <string name="backup_restore_confirm">Restore</string>
     <string name="backup_msg_connected">Google Drive connected and backed up</string>
+    <string name="backup_msg_connected_empty">Google Drive connected. You can restore a backup now.</string>
+    <string name="backup_from_test_app">Kept Dev</string>
+    <plurals name="backup_left_out">
+        <item quantity="one">%1$d entry to confirm has a photo, recording or missing time. Backups leave those out, so confirm it before you change phone or app.</item>
+        <item quantity="other">%1$d entries to confirm have a photo, recording or missing time. Backups leave those out, so confirm them before you change phone or app.</item>
+    </plurals>
     <string name="backup_msg_backed_up">Backed up to Google Drive</string>
     <string name="backup_msg_restored">Backup restored</string>
     <string name="backup_msg_exported">Backup file saved</string>
@@ -367,6 +374,7 @@
     <string name="ious_entry_borrow">Borrowed from %1$s</string>
     <string name="ious_entry_repay">Paid back to %1$s</string>
     <string name="ious_msg_saved">IOU saved</string>
+    <string name="ious_msg_part_of_bill">This belongs to a split bill. Open the bill in the ledger to change it.</string>
     <string name="ious_msg_updated">IOU updated</string>
     <string name="ious_msg_deleted">IOU deleted</string>
     <string name="ious_msg_renamed">Renamed to %1$s</string>

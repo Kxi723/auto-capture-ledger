@@ -132,12 +132,25 @@ class BackupManagerTest {
     @Test
     fun fileNameCarriesTheTime() {
         assertEquals("money-backup-20261221-1530.zip", backups.fileName())
+        val test = BackupManager(db, covers, clock, prefix = BackupManager.prefixFor("com.itskxi.money.dev"))
+        assertEquals("money-backup-dev-20261221-1530.zip", test.fileName())
+        assertEquals("money-backup-", BackupManager.prefixFor("com.itskxi.money"))
+        assertEquals(listOf(true, false), listOf(backups, test).map { it.isOwn(backups.fileName()) })
+        assertEquals(listOf(false, true), listOf(backups, test).map { it.isOwn(test.fileName()) })
     }
 
     @Test
     fun rejectsFilesThatAreNotBackups() = runTest {
         assertInvalid(byteArrayOf(1, 2, 3, 4))
         assertInvalid(zipOf("hello.txt" to "hi"))
+        accounts.create(AccountDraft("Wallet", AccountType.EWALLET, "bank"), 2500)
+        val whole = backupBytes()
+        assertInvalid(whole.copyOf(whole.size / 2))
+        val account = """{"id":"a","name":"A","type":"BANK","currency":"MYR","skinKey":"bank","sortOrder":0,"archived":false,"includeInTotal":true"""
+        val manifest = """{"format":"money-backup","formatVersion":1,"createdAt":"2026-12-21T15:30:00"}"""
+        for (dates in listOf("", ""","createdAt":"yesterday","updatedAt":"today"""")) {
+            assertInvalid(zipOf("manifest.json" to manifest, "data.json" to """{"accounts":[$account$dates}],"categories":[],"persons":[],"transactions":[]}"""))
+        }
         assertInvalid(zipOf("manifest.json" to """{"format":"other"}""", "data.json" to "{}"))
         assertInvalid(zipOf("manifest.json" to """{"format":"money-backup","formatVersion":99,"createdAt":"2026-12-21T15:30"}"""))
         assertInvalid(zipOf("manifest.json" to """{"format":"money-backup","formatVersion":1,"createdAt":"2026-12-21T15:30"}""", "data.json" to "not json"))

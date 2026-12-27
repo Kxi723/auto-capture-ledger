@@ -154,12 +154,16 @@ class PaymentRecorder(
         if (transactions.byId(payment.id) != null) return@withTransaction RecordResult.AlreadyThere(payment.id)
 
         val dao = database.transactionDao()
+        dao.idOfCapture(payment.id)?.let { return@withTransaction RecordResult.AlreadyThere(it) }
         val similar = dao.withAmount(
             account.id, payment.amountSen, payment.at.minusMinutes(SIMILAR_MINUTES), payment.at.plusMinutes(SIMILAR_MINUTES),
         ).filter { it.movesLike(payment.kind, account.id) }
         similar.filter { it.id !in taken && it.isSamePayment(payment) }
             .minByOrNull { it.minutesFrom(payment.at) }
-            ?.let { return@withTransaction RecordResult.AlreadyThere(it.id) }
+            ?.let {
+                if (payment.entrySource == EntrySource.SCREENSHOT) dao.setCapture(it.id, payment.id)
+                return@withTransaction RecordResult.AlreadyThere(it.id)
+            }
 
         val type = payment.kind.type
         // A reload comes from the account that usually fills this one; without a usual one, nothing is guessed.
@@ -195,8 +199,12 @@ class PaymentRecorder(
 
     /** Entered by another way at nearly the same time: a notification and a screenshot, or typed by hand. */
     private fun TransactionEntity.isSamePayment(payment: CapturedPayment): Boolean {
+        // Another screenshot showed this one already, and every payment has its own.
+        if (payment.entrySource == EntrySource.SCREENSHOT && captureId != null) return false
         val minutes = when (source) {
-            payment.entrySource -> return false
+            // Not one of this app's own notifications, or it would be taken: the entry came with a backup of the
+            // app this one replaces, which heard the same notification.
+            payment.entrySource -> if (source == EntrySource.NOTIFICATION) 0L else return false
             EntrySource.NOTIFICATION, EntrySource.SCREENSHOT -> SAME_CAPTURE_MINUTES
             // Only a notification is sure to arrive at the moment of paying.
             EntrySource.MANUAL, EntrySource.RECEIPT, EntrySource.VOICE -> if (payment.entrySource == EntrySource.NOTIFICATION) SAME_MANUAL_MINUTES else return false

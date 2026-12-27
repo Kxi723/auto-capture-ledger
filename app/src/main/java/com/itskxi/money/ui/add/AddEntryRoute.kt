@@ -8,7 +8,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,7 +20,6 @@ import com.itskxi.money.domain.AiInput
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.ai.ReceiptPhoto
 import com.itskxi.money.ui.ai.VoiceRecorder
-import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
 /**
@@ -85,8 +83,7 @@ fun AddEntryRoute(
     val close by rememberUpdatedState(onClose)
     val showMessage by rememberUpdatedState(onMessage)
 
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current.applicationContext
 
     DisposableEffect(viewModel) { onDispose { viewModel.stopReading() } }
     LaunchedEffect(session) { viewModel.open(session, entryId, type, accountId, toAccountId) }
@@ -103,6 +100,8 @@ fun AddEntryRoute(
                     showMessage(event.heard?.let { resources.getString(R.string.ai_heard, it, added) } ?: added)
                     close()
                 }
+                AddEntryEvent.StaysSplit -> showMessage(resources.getString(R.string.add_msg_stays_split))
+                AddEntryEvent.PhotoUnreadable -> showMessage(resources.getString(R.string.ai_photo_unreadable))
                 is AddEntryEvent.NotRead -> showMessage(resources.getString(event.text()))
             }
         }
@@ -126,14 +125,11 @@ fun AddEntryRoute(
             onSetRate = viewModel::setRate,
             onSave = viewModel::save,
             onReceipt = { picture ->
-                scope.launch {
-                    val photo = ReceiptPhoto.shrink(context, picture)
-                    val printed = ReceiptPhoto.lines(context, picture)
-                    ReceiptPhoto.deleteTarget(context)
-                    if (photo == null) {
-                        showMessage(resources.getString(R.string.ai_photo_unreadable))
-                    } else {
-                        viewModel.read(AiInput.Receipt, ReceiptPhoto.MIME_TYPE, photo, printed)
+                viewModel.readReceipt(ReceiptPhoto.MIME_TYPE) {
+                    try {
+                        ReceiptPhoto.shrink(context, picture)?.let { ReceiptShot(it, ReceiptPhoto.lines(context, picture)) }
+                    } finally {
+                        ReceiptPhoto.deleteTarget(context)
                     }
                 }
             },
@@ -149,6 +145,7 @@ private fun AddEntryEvent.NotRead.text(): Int = when (why) {
     AiResult.LimitReached -> R.string.ai_limit
     AiResult.ModelGone -> R.string.ai_model_gone
     AiResult.Offline -> R.string.ai_offline
+    AiResult.NoRate -> R.string.ai_no_rate
     AiResult.Nothing -> if (input == AiInput.Receipt) R.string.ai_nothing_receipt else R.string.ai_nothing_voice
     AiResult.Failed, is AiResult.Entries -> R.string.ai_failed
 }

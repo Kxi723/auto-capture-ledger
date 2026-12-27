@@ -66,6 +66,7 @@ fun IousRoute(
                 is IousEvent.Renamed -> showMessage(resources.getString(R.string.ious_msg_renamed, event.name))
                 is IousEvent.NameTaken -> showMessage(resources.getString(R.string.ious_msg_name_taken, event.name))
                 is IousEvent.Merged -> showMessage(resources.getString(R.string.ious_msg_merged, event.intoName))
+                IousEvent.PartOfBill -> showMessage(resources.getString(R.string.ious_msg_part_of_bill))
                 is IousEvent.PersonDeleted -> showMessage(resources.getString(R.string.ious_msg_person_deleted, event.name))
             }
         }

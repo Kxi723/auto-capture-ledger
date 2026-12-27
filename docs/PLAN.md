@@ -202,6 +202,8 @@ flowchart LR
 - 只看 TnG eWallet 和 Samsung Wallet 的通知，**其他 App 的通知看都不看、不保存**（HLB 的付款都经过 Samsung Wallet）。
 - **只留付款**（2026-12-26 决定）：读得懂的付款直接变成待确认记录；广告、验证码和读不懂的通知一律不保存，也没有通知清单。
 - 付款原文留在手机 30 天，存在独立的 `captures.db`，不进任何备份，只用来避免重复记账。
+- **两笔还是一笔**（2026-12-27 审查后）：同样的通知 20 秒内再来算重复，超过就算两笔；每张 TnG 截图只能对应一笔账（`transactions.captureId`）；收据只在付款时间相差一小时内（没有时间就看同一天）而且账户相符时，才并进自动记的那笔。
+- 没有合适账户的付款会先留着，之后选了账户、新增了名字相符的账户、或还原了备份，下次打开 App 就补记；旧 App 已经记过的不会再记。
 - 卡片还没选对应账户时，付款会先等着；在 Me → Auto-add payments 选好账户后自动补进账本。
 - **自己转进 TnG 的钱记成转账，不算收入**（2026-12-26）：从银行转去 TnG 时会有两条通知（TnG 的 `… has transferred RM … to you` 和银行的 `Your transfer of RM … to … at touch n go`），只看 TnG 那条。付款人的名字和 Me → Auto-add payments → My name 一样时，记成「From account → TnG」。名字只存在手机里，不进备份和 git。
 - 解析器在 `domain/PaymentNotice.kt`，用样本做单元测试。TnG 或 Samsung 改了通知的写法，就要更新这里。

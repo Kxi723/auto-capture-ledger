@@ -55,6 +55,13 @@ class AiEntryTest {
     }
 
     @Test
+    fun amountsNobodyPaysAreLeftOut() {
+        fun amounts(text: String) = parseAiAnswer("""{"entries":[{"type":"expense","amount":"$text"}]}""", choices, now).entries.map { it.amountSen }
+        assertEquals(listOf(99_999_999_999L), amounts("999,999,999.99"))
+        assertEquals(emptyList<Long>(), amounts("1,000,000,000.00") + amounts("100,000,000,000.00"))
+    }
+
+    @Test
     fun keepsWhatWasSaidAndWhy() {
         val answer = parseAiAnswer("""{"heard":" lunch twelve ringgit ","entries":[{"type":"expense","amount":"12","category":"E2","why":"lunch is a meal"}]}""", choices, now)
         assertEquals("lunch twelve ringgit" to "lunch is a meal", answer.heard to answer.entries.single().why)

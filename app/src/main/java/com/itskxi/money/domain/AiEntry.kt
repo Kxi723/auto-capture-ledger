@@ -116,7 +116,7 @@ private fun entry(row: JSONObject, choices: AiChoices, now: LocalDateTime): AiEn
         "income" -> TransactionType.INCOME
         else -> return null
     }
-    val sen = text("amount")?.takeIf { AMOUNT_TEXT.matches(it) }?.let(::parseAmountSen)?.takeIf { it > 0 } ?: return null
+    val sen = text("amount")?.takeIf { AMOUNT_TEXT.matches(it) }?.let(::parseAmountSen)?.takeIf { it in 1..MAX_SEN } ?: return null
     val (letter, list) = if (type == TransactionType.EXPENSE) 'E' to choices.expense else 'I' to choices.income
     val today = now.toLocalDate()
     val date = parse { LocalDate.parse(text("date").orEmpty()) }?.takeIf { it <= today && it > today.minusYears(1) }
@@ -164,5 +164,8 @@ private fun <T> parse(read: () -> T): T? = try {
 private val AMOUNT_TEXT = Regex("""\d{1,9}(\.\d{1,2})?|\d{1,3}(,\d{3})+(\.\d{1,2})?""")
 private val PRINTED_TIME = Regex("""(?<![\d:.])(\d{1,2})\s?[:.]\s?(\d{2})(?:\s?[:.]\s?\d{2})?(?![\d])\s*(?:([ap])\.?m\b)?""", RegexOption.IGNORE_CASE)
 private const val MAX_ENTRIES = 20
+
+/** The largest amount the keypad takes, 999,999,999.99. */
+private const val MAX_SEN = 99_999_999_999L
 private const val MAX_HEARD = 1_000
 private const val MAX_WHY = 100

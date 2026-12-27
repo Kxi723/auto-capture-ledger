@@ -63,6 +63,7 @@ class AppContainer(
     val backupSettings: BackupSettings,
     val driveAuth: DriveAuth,
     val appUpdater: AppUpdater,
+    backupPrefix: String = BackupManager.PREFIX,
     val driveFiles: DriveFiles = DriveRestClient(),
     val clock: Clock = Clock.systemDefaultZone(),
     /** Lives as long as the process; for work that must not be cancelled with a screen. */
@@ -82,7 +83,7 @@ class AppContainer(
     val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, clock) }
     val evidenceStore by lazy { EvidenceStore({ captures }, database.transactionDao(), evidenceDirectory) }
     val screenshotImporter by lazy { ScreenshotImporter(paymentRecorder, textFinder) }
-    val backupManager by lazy { BackupManager(database, coverStore.directory, clock) }
+    val backupManager by lazy { BackupManager(database, coverStore.directory, clock, prefix = backupPrefix) }
     val driveBackup by lazy { DriveBackup(backupManager, driveAuth, driveFiles, backupSettings, clock) }
     val moneyManagerImporter by lazy { MoneyManagerImporter(database, clock) }
 
@@ -108,6 +109,7 @@ class AppContainer(
             backupSettings = SharedPrefsBackupSettings(context),
             driveAuth = GoogleDriveAuth(context),
             appUpdater = AppUpdater.create(context),
+            backupPrefix = BackupManager.prefixFor(context.packageName),
         )
     }
 }

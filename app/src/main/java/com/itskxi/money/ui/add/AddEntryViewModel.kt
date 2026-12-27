@@ -18,23 +18,24 @@ import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AiEntry
 import com.itskxi.money.domain.AiInput
-import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.AmountKeypad
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.ENTRY_NOTE_MAX
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntryProblem
+import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.PastEntry
 import com.itskxi.money.domain.SGD
+import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.convertMoney
 import com.itskxi.money.domain.guessAccount
 import com.itskxi.money.domain.involvesSgd
 import com.itskxi.money.domain.isTimePrinted
-import com.itskxi.money.domain.TransactionType
-import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.problems
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -154,9 +156,18 @@ sealed interface AddEntryEvent {
     /** What was read waits in the ledger to be confirmed, so close the sheet. */
     data class AddedToConfirm(val count: Int, val heard: String? = null) : AddEntryEvent
 
+    /** Not saved: a split bill has to stay spending in ringgit. */
+    data object StaysSplit : AddEntryEvent
+
+    /** The photo could not be opened. */
+    data object PhotoUnreadable : AddEntryEvent
+
     /** Nothing came of reading [input]; the form is as it was. */
     data class NotRead(val input: AiInput, val why: AiResult) : AddEntryEvent
 }
+
+/** A receipt photo ready to send, and the words the phone itself read from it. */
+class ReceiptShot(val bytes: ByteArray, val printed: List<String>)
 
 /** The parts of the form the owner edits. */
 private data class Form(
@@ -184,6 +195,9 @@ private data class Form(
     val ownRate: Long? = null,
     /** How a new entry came to be. */
     val source: EntrySource = EntrySource.MANUAL,
+    /** Accounts and category of the edited entry; they are offered although they were archived since. */
+    val keptAccounts: Set<String> = emptySet(),
+    val keptCategory: String? = null,
 )
 
 /**
@@ -213,14 +227,15 @@ class AddEntryViewModel(
 
     private val formState: Flow<AddEntryUiState> = combine(
         form,
-        categories.observe(CategoryKind.EXPENSE),
-        categories.observe(CategoryKind.INCOME),
-        accounts.observeActive(),
+        categories.observe(CategoryKind.EXPENSE, includeArchived = true),
+        categories.observe(CategoryKind.INCOME, includeArchived = true),
+        accounts.observeAll(),
         fxRates.state,
-    ) { f, expense, income, accountList, fx ->
+    ) { f, expense, income, allAccounts, fx ->
+        val accountList = allAccounts.filter { !it.archived || it.id in f.keptAccounts }
         val tree = when (f.type) {
-            TransactionType.EXPENSE -> categoryTree(expense)
-            TransactionType.INCOME -> categoryTree(income)
+            TransactionType.EXPENSE -> categoryTree(expense.offered(f.keptCategory))
+            TransactionType.INCOME -> categoryTree(income.offered(f.keptCategory))
             else -> emptyList()
         }
         val names = accountList.associate { it.id to it.name }
@@ -270,6 +285,9 @@ class AddEntryViewModel(
 
     private var session: Int? = null
 
+    /** From pressing Save until the sheet opens again, so a second press does not add the entry twice. */
+    private var saving = false
+
     /**
      * [start]s once per opening of the sheet, so coming back to it (after the app lock or a rotation)
      * keeps what was typed.
@@ -302,6 +320,9 @@ class AddEntryViewModel(
         toId: String? = null,
     ) {
         stopReading()
+        saving = false
+        // What the last sheet did not hear any more must not close this one.
+        while (eventChannel.tryReceive().isSuccess) Unit
         form.value = Form()
         viewModelScope.launch {
             val shortcuts = transactions.frequentTransfers()
@@ -329,6 +350,8 @@ class AddEntryViewModel(
                     habits = habits,
                     accountChosen = true,
                     started = true,
+                    keptAccounts = setOfNotNull(existing.accountId, existing.toAccountId),
+                    keptCategory = existing.categoryId,
                 )
             } else {
                 val active = accounts.observeActive().first().map { it.id }
@@ -437,11 +460,16 @@ class AddEntryViewModel(
         val draft = f.toDraft(fxRates.state.value.rateMicros)
         val currencies = state.value.accounts.associate { it.id to it.currency }
         val needsRate = draft.involvesSgd(currencies[f.accountId] ?: MYR, currencies[f.toAccountId])
-        if (f.dateMissing || f.timeMissing) return
+        if (saving || f.dateMissing || f.timeMissing) return
         if (!f.started || draft.problems().isNotEmpty() || (needsRate && draft.rateMicros == null)) return
+        saving = true
         viewModelScope.launch {
             if (f.editingId != null) {
-                transactions.update(f.editingId, draft)
+                if (!transactions.update(f.editingId, draft) && transactions.isSplit(f.editingId)) {
+                    saving = false
+                    eventChannel.send(AddEntryEvent.StaysSplit)
+                    return@launch
+                }
                 evidence?.timeIsSet(f.editingId)
             } else {
                 transactions.add(draft, f.source)
@@ -456,22 +484,42 @@ class AddEntryViewModel(
      *
      * @param printed what the phone itself read from the photo, to check the time against.
      */
-    fun read(input: AiInput, mimeType: String, bytes: ByteArray, printed: List<String> = emptyList()) {
+    fun read(input: AiInput, mimeType: String, bytes: ByteArray, printed: List<String> = emptyList()) =
+        whileReading(input) { ask(it, input, mimeType, bytes, printed) }
+
+    /**
+     * Like [read], for a photo that still has to be opened. The buttons are off from the start, so a second photo
+     * cannot take the place of the first.
+     *
+     * @param open gives null when the photo cannot be opened.
+     */
+    fun readReceipt(mimeType: String, open: suspend () -> ReceiptShot?) = whileReading(AiInput.Receipt) { reader ->
+        val shot = open()
+        if (shot == null) eventChannel.send(AddEntryEvent.PhotoUnreadable) else ask(reader, AiInput.Receipt, mimeType, shot.bytes, shot.printed)
+    }
+
+    private fun whileReading(input: AiInput, action: suspend (AiReader) -> Unit) {
         val reader = ai ?: return
         if (aiReading.value != null) return
         aiReading.value = input
         aiJob = viewModelScope.launch {
             try {
-                when (val result = reader.read(input, mimeType, bytes)) {
-                    is AiResult.Entries -> {
-                        val entries = if (input == AiInput.Voice) result.entries else result.entries.map { it.withPrintedTime(printed) }
-                        use(input, entries, result.heard, bytes)
-                    }
-                    else -> eventChannel.send(AddEntryEvent.NotRead(input, result))
-                }
+                action(reader)
             } finally {
                 aiReading.value = null
             }
+        }
+    }
+
+    private suspend fun ask(reader: AiReader, input: AiInput, mimeType: String, bytes: ByteArray, printed: List<String>) {
+        when (val result = reader.read(input, mimeType, bytes)) {
+            // Closing the sheet in this moment must not leave entries without their photo or recording.
+            is AiResult.Entries -> withContext(NonCancellable) {
+                // A receipt does not say which of the owner's accounts paid, whatever the AI makes of it.
+                val entries = if (input == AiInput.Voice) result.entries else result.entries.map { it.withPrintedTime(printed).copy(accountId = null) }
+                use(input, entries, result.heard, bytes)
+            }
+            else -> eventChannel.send(AddEntryEvent.NotRead(input, result))
         }
     }
 
@@ -490,6 +538,14 @@ class AddEntryViewModel(
 
     private suspend fun use(input: AiInput, entries: List<AiEntry>, heard: String?, bytes: ByteArray) {
         val source = if (input == AiInput.Receipt) EntrySource.RECEIPT else EntrySource.VOICE
+        if (fxRates.state.value.rateMicros == null && entries.any { it.needsRate() }) {
+            fxRates.refresh()
+            // The form can ask for the rate of one entry. Of several, none is kept rather than only some.
+            if (fxRates.state.value.rateMicros == null && entries.size > 1) {
+                eventChannel.send(AddEntryEvent.NotRead(input, AiResult.NoRate))
+                return
+            }
+        }
         val proofs = entries.mapNotNull { entry -> store(entry, source)?.copy(heard = heard, why = entry.why) }
         if (proofs.isNotEmpty()) {
             evidence?.keep(bytes, if (input == AiInput.Receipt) "jpg" else "aac", proofs)
@@ -501,11 +557,14 @@ class AddEntryViewModel(
         eventChannel.send(AddEntryEvent.Filled)
     }
 
+    private suspend fun AiEntry.needsRate(): Boolean = currency == SGD || currencyOf(accountFor(this)) == SGD
+
     /** Puts [entry] into the ledger to be confirmed. @return what is still open about it, or null when it needs a rate first. */
     private suspend fun store(entry: AiEntry, source: EntrySource): EvidenceEntity? {
         // Paying already made an entry from the notification; the receipt completes that one.
         val captured = if (source == EntrySource.RECEIPT && entry.type == TransactionType.EXPENSE && entry.currency == MYR) {
-            transactions.capturedLike(entry.amountSen, entry.at())
+            val chosen = form.value.accountId.takeIf { form.value.accountChosen }
+            transactions.capturedLike(entry.amountSen, entry.at(), timeKnown = entry.date != null && entry.time != null, chosen)
         } else {
             null
         }
@@ -588,6 +647,12 @@ class AddEntryViewModel(
             }
         }
     }
+}
+
+/** The active categories, and [keptId] with its group when an entry that has it is edited. */
+private fun List<CategoryEntity>.offered(keptId: String?): List<CategoryEntity> {
+    val kept = keptId?.let { id -> firstOrNull { it.id == id } }
+    return filter { !it.archived || it.id == kept?.id || it.id == kept?.parentId }
 }
 
 /** Builds the two-level grid from a flat list (already in sortOrder). */

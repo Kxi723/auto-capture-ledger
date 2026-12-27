@@ -103,6 +103,47 @@ class CaptureTest {
     }
 
     @Test
+    fun twoEqualPaymentsAMinuteApartAreTwo() = runTest {
+        setUpAccounts()
+        captures.capture(tng, "Payment", paid("2.00"), noon)
+        captures.capture(tng, "Payment", paid("2.00"), noon.plusSeconds(50))
+        assertEquals(2, entries().size)
+        // Their screenshots add nothing.
+        val recorder = PaymentRecorder(money, ledger, choices)
+        fun shot(number: Int) = CapturedPayment("tng-$number", PaymentKind.PAID, 200, null, PaymentSource.Tng, noon, EntrySource.SCREENSHOT)
+        val shown = listOf(1, 2).map { (recorder.record(shot(it)) as RecordResult.AlreadyThere).entryId }
+        assertEquals(entries().map { it.id }.toSet(), shown.toSet())
+        assertEquals(RecordResult.AlreadyThere(shown[0]), recorder.record(shot(1)))
+        // A third one was not heard at all, so its screenshot adds it.
+        assertTrue(recorder.record(shot(3)) is RecordResult.Added)
+        assertEquals(RecordResult.AlreadyThere("tng-3"), recorder.record(shot(3)))
+        assertEquals(3, entries().size)
+    }
+
+    @Test
+    fun paymentsWaitUntilAnAccountFits() = runTest {
+        CategoryRepository(money, clock).seedDefaultsIfEmpty()
+        captures.capture(tng, "Payment", paid("2.00"), noon)
+        assertEquals(0, captures.recordWaiting())
+        accounts.create(AccountDraft("TnG eWallet", AccountType.EWALLET, "bank"))
+        // The next payment brings the earlier one along, and so does opening the app.
+        captures.capture(tng, "Payment", paid("3.00"), noon.plusMinutes(5))
+        assertEquals(listOf(200L, 300L), entries().map { it.amountSen })
+        assertEquals(0, captures.recordWaiting())
+    }
+
+    @Test
+    fun whatTheOldAppRecordedAlreadyIsNotAddedAgain() = runTest {
+        // Both apps heard the payment; then the backup of the old one was restored here.
+        captures.capture(tng, "Payment", paid("2.00"), noon)
+        val (wallet, _) = setUpAccounts()
+        ledger.addPending("capture-old", EntryDraft(TransactionType.EXPENSE, 200, "expense.food", wallet, occurredAt = noon), EntrySource.NOTIFICATION)
+        assertEquals(0, captures.recordWaiting())
+        assertEquals(listOf("capture-old"), entries().map { it.id })
+        assertEquals("capture-old", captures.observe().first().single().entryId)
+    }
+
+    @Test
     fun forgetsAfterThirtyDaysAndDropsWhatIsNotAPayment() = runTest {
         captures.capture(tng, "Payment", paid("1.00"), noon.minusDays(31))
         captures.capture(tng, "Payment", paid("2.00"), noon.minusDays(29))

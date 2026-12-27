@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
         // Remembered, so the Me tab can tell when Android takes the access away again.
         if (PaymentNotificationListener.isAllowed(this)) container.preferences.setCaptureWanted(true)
         container.applicationScope.launch { container.appUpdater.check() }
+        // Payments that came before their account did, for example before a backup was restored.
+        container.applicationScope.launch { container.captureRepository.recordWaiting() }
         container.applicationScope.launch {
             // First without waiting for the network, then again for rules that needed a rate.
             container.recurringRepository.generateDue()

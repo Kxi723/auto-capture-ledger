@@ -57,7 +57,7 @@ class ImportViewModelTest {
     @Test
     fun walksThroughAnImportAndUndoesIt() = runTest {
         CategoryRepository(db, clock).seedDefaultsIfEmpty()
-        viewModel.open(ByteArrayInputStream(export()))
+        viewModel.open(export().let { bytes -> { ByteArrayInputStream(bytes) } })
         val opened = requireNotNull(viewModel.state.first { it.session != null && !it.busy }.session)
         // Last used three years before the newest entry.
         assertEquals(mapOf("Wallet" to false, "Old" to true), opened.accounts.associate { it.account.name to it.archived })
@@ -83,7 +83,7 @@ class ImportViewModelTest {
 
     @Test
     fun otherFilesOnlyShowAMessage() = runTest {
-        viewModel.open(ByteArrayInputStream("not a workbook".toByteArray()))
+        viewModel.open { ByteArrayInputStream("not a workbook".toByteArray()) }
         assertEquals(ImportMessage.NotAnExport, viewModel.messages.first())
         assertNull(viewModel.state.first { !it.busy }.session)
     }

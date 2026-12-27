@@ -2,10 +2,12 @@ package com.itskxi.money
 
 import android.app.Application
 import com.itskxi.money.data.backup.DailyBackupWorker
+import com.itskxi.money.ui.ai.ReceiptPhoto
 import com.itskxi.money.ui.budgets.observeThisMonth
 import com.itskxi.money.ui.quick.MoneyWidget
 import com.itskxi.money.ui.quick.QuickAdd
 import com.itskxi.money.ui.theme.ThemePalette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
@@ -21,6 +23,7 @@ open class MoneyApplication : Application() {
             container.categoryRepository.seedDefaultsIfEmpty()
         }
         container.applicationScope.launch { container.evidenceStore.clean() }
+        container.applicationScope.launch(Dispatchers.IO) { ReceiptPhoto.deleteOld(this@MoneyApplication) }
         // Budget alerts and the widget follow every change, also those made while the app is not open.
         container.applicationScope.launch {
             container.observeThisMonth().conflate().collect { month ->

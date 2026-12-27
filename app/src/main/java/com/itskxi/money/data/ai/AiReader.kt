@@ -32,6 +32,9 @@ sealed interface AiResult {
     /** Google no longer offers the chosen model. */
     data object ModelGone : AiResult
     data object Offline : AiResult
+
+    /** Some of it is in Singapore dollars and there is no exchange rate yet. */
+    data object NoRate : AiResult
     data object Failed : AiResult
 }
 

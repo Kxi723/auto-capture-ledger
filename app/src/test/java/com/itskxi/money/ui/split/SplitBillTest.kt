@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.InMemoryUiPreferences
@@ -21,6 +20,7 @@ import com.itskxi.money.domain.IouDraft
 import com.itskxi.money.domain.SplitShare
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.ui.ledger.LedgerSplitUi
 import com.itskxi.money.ui.ledger.LedgerViewModel
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +91,42 @@ class SplitBillTest {
 
     private suspend fun splitWith(vararg parts: Pair<String, Long>) =
         splits.split(bill, parts.map { (name, sen) -> SplitShare(null, name, sen) })
+
+    @Test
+    fun whatABillConsistsOfChangesOnlyInTheBill() = runTest {
+        splitWith("Alex" to 300)
+        val dollars = accounts.create(AccountDraft("Trip", AccountType.BANK, "bank", currency = "SGD"))
+        val other = accounts.create(AccountDraft("Bank", AccountType.BANK, "bank"))
+        val same = EntryDraft(TransactionType.EXPENSE, 700, "expense.food", wallet, occurredAt = noon)
+        assertEquals(false, ledger.update(bill, same.copy(accountId = dollars, rateMicros = 3_000_000)))
+        assertEquals(false, ledger.update(bill, same.copy(currency = "SGD", rateMicros = 3_000_000)))
+        assertEquals(false, ledger.update(bill, same.copy(type = TransactionType.TRANSFER, toAccountId = other)))
+        val part = ious.observeEntries().first().single()
+        val owed = IouDraft(TransactionType.LEND, part.personId, "", 300, wallet, noon)
+        assertEquals(false, ious.update(part.id, owed.copy(amountSen = 500)))
+        assertEquals(false, ious.update(part.id, owed.copy(accountId = other)))
+        assertEquals(false, ious.update(part.id, owed.copy(type = TransactionType.BORROW)))
+        assertTrue(ious.isPartOfBill(part.id) && ledger.isSplit(bill))
+        assertEquals(9_000L to mapOf("Alex" to 300L), balance() to owed())
+
+        // The note is free, and another ringgit account takes the parts along.
+        assertTrue(ious.update(part.id, owed.copy(note = "Dinner")))
+        assertTrue(ledger.update(bill, same.copy(accountId = other)))
+        assertEquals(10_000L to -1_000L, balance() to accounts.balances().getValue(other))
+        assertTrue(splits.unsplit(bill))
+        assertTrue(ledger.update(bill, same.copy(amountSen = 1_000, type = TransactionType.TRANSFER, toAccountId = other)))
+    }
+
+    @Test
+    fun aPartIsNotTakenBackFromASmallerBill() = runTest {
+        splitWith("Alex" to 300)
+        val part = ious.observeEntries().first().single().id
+        ledger.delete(part)
+        assertEquals(1_000L, ledger.byId(bill)!!.amountSen)
+        ledger.update(bill, EntryDraft(TransactionType.EXPENSE, 200, "expense.food", wallet, occurredAt = noon))
+        assertEquals(false, ledger.restore(part))
+        assertEquals(200L, ledger.byId(bill)!!.amountSen)
+    }
 
     @Test
     fun keepsTheBalanceAndOnlyTheOwnersPart() = runTest {

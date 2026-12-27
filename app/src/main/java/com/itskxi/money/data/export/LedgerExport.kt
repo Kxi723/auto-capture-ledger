@@ -25,7 +25,7 @@ sealed interface Cell {
 
 val EXPORT_HEADER = listOf(
     "Date", "Type", "Category", "Subcategory", "Account", "To account", "Amount", "Currency", "Fee",
-    "Amount in MYR", "Original amount", "Original currency", "Person", "Note", "Status",
+    "Amount in MYR", "Original amount", "Original currency", "Person", "Note", "Status", "Received amount", "Received currency",
 )
 
 /** The entries as table rows under [EXPORT_HEADER], oldest first. Amounts are positive; Type tells the direction. */
@@ -59,6 +59,9 @@ fun exportRows(
             words(entry.personId?.let(personById::get)?.name),
             words(entry.note),
             words(if (entry.status == TransactionStatus.PENDING) "To confirm" else "Confirmed"),
+            // Only for transfers between currencies, where another amount arrives than the one that left.
+            entry.toAmountSen?.let(Cell::Money) ?: Cell.Empty,
+            words(entry.toAccountId?.takeIf { entry.toAmountSen != null }?.let(accountById::get)?.currency),
         )
     }
 }
@@ -168,7 +171,7 @@ private fun xml(text: String) = buildString {
     }
 }
 
-private val WIDTHS = listOf(17, 12, 20, 20, 18, 18, 11, 9, 9, 14, 14, 15, 16, 32, 12)
+private val WIDTHS = listOf(17, 12, 20, 20, 18, 18, 11, 9, 9, 14, 14, 15, 16, 32, 12, 15, 16)
 private const val MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 private const val OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 private const val PACKAGE = "http://schemas.openxmlformats.org/package/2006"

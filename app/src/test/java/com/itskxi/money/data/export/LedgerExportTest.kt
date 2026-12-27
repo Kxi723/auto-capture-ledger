@@ -38,7 +38,7 @@ class LedgerExportTest {
         entries = listOf(
             entry("2", TransactionType.EXPENSE, 123_450).copy(categoryId = "food.meals", note = "Rice, \"extra\" <egg> & tea"),
             entry("1", TransactionType.LEND, 500, noon.minusDays(1)).copy(personId = "p", note = "=1+1", status = TransactionStatus.PENDING),
-            entry("3", TransactionType.TRANSFER, 1_000, noon.plusHours(6), "s").copy(toAccountId = "a", feeSen = 100),
+            entry("3", TransactionType.TRANSFER, 1_000, noon.plusHours(6), "s").copy(toAccountId = "a", feeSen = 100, toAmountSen = 3_300),
         ),
         accounts = listOf(account("a", "Bank"), account("s", "Trip", "SGD")),
         categories = listOf(category("food", "Food"), category("food.meals", "Meals", "food")),
@@ -52,9 +52,9 @@ class LedgerExportTest {
         assertTrue(text.startsWith("\uFEFFDate,Type,"))
         assertEquals(
             listOf(
-                "2026-12-19 12:00,Lent,,,Bank,,5.00,MYR,,5.00,,,Alex,'=1+1,To confirm",
-                "2026-12-20 12:00,Expense,Food,Meals,Bank,,1234.50,MYR,,1234.50,,,,\"Rice, \"\"extra\"\" <egg> & tea\",Confirmed",
-                "2026-12-20 18:00,Transfer,,,Trip,Bank,10.00,SGD,1.00,33.00,,,,,Confirmed",
+                "2026-12-19 12:00,Lent,,,Bank,,5.00,MYR,,5.00,,,Alex,'=1+1,To confirm,,",
+                "2026-12-20 12:00,Expense,Food,Meals,Bank,,1234.50,MYR,,1234.50,,,,\"Rice, \"\"extra\"\" <egg> & tea\",Confirmed,,",
+                "2026-12-20 18:00,Transfer,,,Trip,Bank,10.00,SGD,1.00,33.00,,,,,Confirmed,33.00,MYR",
             ),
             text.trimEnd().split("\r\n").drop(1),
         )
@@ -83,7 +83,7 @@ class LedgerExportTest {
     @Test
     fun emptyLedgerStillMakesAFile() {
         assertTrue(ByteArrayOutputStream().also { writeXlsx(emptyList(), it) }.size() > 0)
-        assertEquals(EXPORT_HEADER.size, 15)
+        assertEquals(EXPORT_HEADER.size, 17)
         checkNotNull(ApplicationProvider.getApplicationContext())
     }
 }

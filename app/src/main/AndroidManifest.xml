@@ -29,6 +29,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -39,6 +40,7 @@
         <!-- Share a TnG screenshot to the app. No screen of its own; see ShareActivity. -->
         <activity
             android:name=".ui.capture.ShareActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboardHidden"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/share_label"

@@ -35,7 +35,8 @@ class CaptureRepository(database: CaptureDatabase, private val recorder: Payment
         // One at a time, or two copies arriving together would both look new.
         return mutex.withLock {
             deleteOld()
-            if (dao.existsSince(packageName, capture.title, capture.text, postedAt.minusMinutes(REPEAT_MINUTES))) return@withLock false
+            if (dao.existsSince(packageName, capture.title, capture.text, postedAt.minusSeconds(REPEAT_SECONDS))) return@withLock false
+            recordWaitingNow(null)
             dao.insert(capture)
             record(capture)
             true
@@ -43,13 +44,16 @@ class CaptureRepository(database: CaptureDatabase, private val recorder: Payment
     }
 
     /**
-     * Records the payments of [source] that had no account when they came, once it has one.
+     * Records the payments of [source], or of every source, that had no account when they came and have one now:
+     * the owner chose it, added one with a fitting name, or restored a backup.
      *
      * @return how many entries were added.
      */
-    suspend fun recordWaiting(source: PaymentSource): Int = mutex.withLock {
-        dao.waiting().filter { it.notice()?.source?.key == source.key }.count { record(it) is RecordResult.Added }
-    }
+    suspend fun recordWaiting(source: PaymentSource? = null): Int = mutex.withLock { recordWaitingNow(source) }
+
+    private suspend fun recordWaitingNow(source: PaymentSource?): Int = dao.waiting()
+        .filter { row -> row.notice()?.let { source == null || it.source.key == source.key } == true }
+        .count { record(it) is RecordResult.Added }
 
     private suspend fun record(capture: CaptureEntity): RecordResult? {
         val notice = capture.notice() ?: return null
@@ -79,7 +83,9 @@ class CaptureRepository(database: CaptureDatabase, private val recorder: Payment
 
     companion object {
         const val KEEP_DAYS = 30L
-        private const val REPEAT_MINUTES = 2L
+
+        /** Longer apart, equal messages are two payments. Taking one for a repeat would lose it; the other way round the owner sees both. */
+        private const val REPEAT_SECONDS = 20L
     }
 }
 

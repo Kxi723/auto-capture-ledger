@@ -103,6 +103,9 @@ class SplitViewModel(private val splits: SplitRepository, ious: IouRepository) :
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SplitUiState())
 
+    /** From saving until the sheet closes, so a second press does not close the next sheet. */
+    private var saving = false
+
     /** Loads the bill; call when the sheet opens. The same bill again keeps what was changed. */
     fun open(entryId: String) {
         if (form.value.entryId == entryId) return
@@ -122,6 +125,7 @@ class SplitViewModel(private val splits: SplitRepository, ious: IouRepository) :
 
     /** Forgets the bill; call when the sheet closes. */
     fun close() {
+        saving = false
         form.value = SplitForm()
     }
 
@@ -157,7 +161,8 @@ class SplitViewModel(private val splits: SplitRepository, ious: IouRepository) :
         val f = form.value
         val entryId = f.entryId ?: return
         val shares = f.shares()
-        if (!f.started || splitProblems(f.totalSen, shares).isNotEmpty()) return
+        if (saving || !f.started || splitProblems(f.totalSen, shares).isNotEmpty()) return
+        saving = true
         viewModelScope.launch { if (splits.split(entryId, shares)) doneChannel.send(SplitDone.Split) }
     }
 

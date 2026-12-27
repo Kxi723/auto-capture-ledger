@@ -8,11 +8,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Clock
+import java.time.DateTimeException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.zip.ZipEntry
@@ -51,11 +53,19 @@ class BackupManager(
     private val coversDir: File,
     private val clock: Clock,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Starts the name of every backup this app makes. The test app has its own, see [prefixFor]. */
+    private val prefix: String = PREFIX,
 ) {
     private val dao = database.backupDao()
 
     /** Suggested file name for a backup made now, e.g. "money-backup-20261221-1530.zip". */
-    fun fileName(): String = "money-backup-${LocalDateTime.now(clock).format(FileStamp)}.zip"
+    fun fileName(): String = "$prefix${LocalDateTime.now(clock).format(FileStamp)}.zip"
+
+    /** True for a file that this app named, not the other one that uses the same Drive folder. */
+    fun isOwn(name: String): Boolean = name.startsWith(prefix) && name.getOrNull(prefix.length)?.isDigit() == true
+
+    /** True before the owner has added or restored anything. */
+    suspend fun isEmpty(): Boolean = withContext(ioDispatcher) { dao.accounts().isEmpty() }
 
     /** Writes a complete backup of the ledger to [out] (the caller closes it). */
     suspend fun write(out: OutputStream): BackupInfo = withContext(ioDispatcher) {
@@ -114,6 +124,13 @@ class BackupManager(
             throw InvalidBackupException("The backup data cannot be read", e)
         } catch (e: java.util.zip.ZipException) {
             throw InvalidBackupException("This is not a backup file", e)
+        } catch (e: EOFException) {
+            throw InvalidBackupException("The backup file is not complete", e)
+        } catch (e: DateTimeException) {
+            throw InvalidBackupException("The backup data cannot be read", e)
+        } catch (e: NullPointerException) {
+            // A date that every row has is missing.
+            throw InvalidBackupException("The backup data cannot be read", e)
         }
         val m = manifest ?: throw InvalidBackupException("This is not a backup file")
         if (m.optString("format") != FORMAT) throw InvalidBackupException("This is not a backup file")
@@ -183,6 +200,16 @@ class BackupManager(
 
     companion object {
         const val MIME_TYPE = "application/zip"
+
+        /** Every backup starts with it, also those of the test app. */
+        const val PREFIX = "money-backup-"
+        private const val TEST_PREFIX = "${PREFIX}dev-"
+
+        fun prefixFor(packageName: String): String = if (packageName.endsWith(".dev")) TEST_PREFIX else PREFIX
+
+        /** True for a backup that the test app made since it has a name of its own. */
+        fun isFromTestApp(name: String): Boolean = name.startsWith(TEST_PREFIX)
+
         private const val FORMAT = "money-backup"
         private const val FORMAT_VERSION = 1
 

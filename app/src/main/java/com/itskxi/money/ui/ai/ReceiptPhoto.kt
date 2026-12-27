@@ -33,6 +33,16 @@ object ReceiptPhoto {
         file(context).delete()
     }
 
+    /**
+     * Removes photos and recordings that were left behind when Android ended the app halfway. Not the newest ones: the
+     * camera may be open right now, and gives its photo to the app that is just starting again.
+     */
+    fun deleteOld(context: Context) {
+        val before = System.currentTimeMillis() - 3_600_000
+        val recordings = context.cacheDir.listFiles { file -> file.name.startsWith("voice") && file.name.endsWith(".aac") }.orEmpty()
+        (recordings.toList() + file(context)).filter { it.isFile && it.lastModified() < before }.forEach { it.delete() }
+    }
+
     /** The words on the picture as this phone reads them, without a network; empty when it cannot. */
     suspend fun lines(context: Context, picture: Uri): List<String> = try {
         (context.applicationContext as MoneyApplication).container.textFinder.find(picture).map { it.text }
@@ -55,6 +65,10 @@ object ReceiptPhoto {
         } catch (_: IOException) {
             null
         } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: IllegalStateException) {
             null
         }
     }

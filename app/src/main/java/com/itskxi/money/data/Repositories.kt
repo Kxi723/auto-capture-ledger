@@ -417,13 +417,17 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
     /**
      * Saves edits to an entry made in the add sheet. Status, source and capture links are kept.
      *
-     * @return false when the entry does not exist, was deleted, or is not an expense, income or
-     *   transfer.
+     * @return false when the entry does not exist, was deleted, is not an expense, income or transfer, or is a
+     *   split bill that [draft] would make something else than spending in ringgit; the parts lent to others
+     *   depend on that.
      */
-    suspend fun update(id: String, draft: EntryDraft): Boolean {
+    suspend fun update(id: String, draft: EntryDraft): Boolean = database.withTransaction {
         require(draft.problems().isEmpty()) { "Invalid entry: ${draft.problems()}" }
-        val current = dao.byId(id)?.takeIf { it.type in ADD_SHEET_TYPES } ?: return false
+        val current = dao.byId(id)?.takeIf { it.type in ADD_SHEET_TYPES } ?: return@withTransaction false
         val clean = draft.normalized()
+        val parts = otherParts(current)
+        val inRinggit = clean.currency == MYR && database.accountDao().byId(requireNotNull(clean.accountId))?.currency == MYR
+        if (parts.isNotEmpty() && (clean.type != TransactionType.EXPENSE || !inRinggit)) return@withTransaction false
         val amounts = amountsOf(clean)
         dao.upsert(
             current.copy(
@@ -444,13 +448,19 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
             ),
         )
         // The other parts of a split bill were paid at the same moment from the same account.
-        current.splitGroupId?.let { dao.inSplitGroup(it) }.orEmpty().filter { it.id != id }.forEach { part ->
+        parts.forEach { part ->
             dao.upsert(
                 part.copy(accountId = requireNotNull(clean.accountId), occurredAt = clean.occurredAt, updatedAt = LocalDateTime.now(clock)),
             )
         }
-        return true
+        true
     }
+
+    /** True for a bill that was split, as long as others have a part of it. */
+    suspend fun isSplit(id: String): Boolean = dao.byId(id)?.let { otherParts(it) }.orEmpty().isNotEmpty()
+
+    private suspend fun otherParts(entry: TransactionEntity): List<TransactionEntity> =
+        entry.splitGroupId?.let { dao.inSplitGroup(it) }.orEmpty().filter { it.id != entry.id }
 
     /** Account of the newest entry of [type], to preselect in the add sheet; null if none. */
     suspend fun lastAccountId(type: TransactionType): String? = dao.lastAccountId(type)
@@ -477,9 +487,20 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
         return most.takeIf { id -> database.accountDao().byId(id)?.let { it.deletedAt == null && !it.archived && it.currency == MYR } == true }
     }
 
-    /** The one captured entry waiting for confirmation that a receipt of this amount and day must be; null when unsure. */
-    suspend fun capturedLike(amountSen: Long, at: LocalDateTime): TransactionEntity? =
-        dao.pendingCaptured(amountSen, at.toLocalDate().atStartOfDay(), at.toLocalDate().plusDays(1).atStartOfDay()).singleOrNull()
+    /**
+     * The one captured entry waiting for confirmation that a receipt of this amount must be; null when unsure.
+     *
+     * @param timeKnown [at] is when it was paid. Otherwise only its day counts.
+     * @param accountId the account the owner says it was paid from, or null when they did not say.
+     */
+    suspend fun capturedLike(amountSen: Long, at: LocalDateTime, timeKnown: Boolean, accountId: String?): TransactionEntity? {
+        val (from, until) = if (timeKnown) {
+            at.minusMinutes(RECEIPT_MINUTES) to at.plusMinutes(RECEIPT_MINUTES + 1)
+        } else {
+            at.toLocalDate().atStartOfDay() to at.toLocalDate().plusDays(1).atStartOfDay()
+        }
+        return dao.pendingCaptured(amountSen, from, until).filter { accountId == null || it.accountId == accountId }.singleOrNull()
+    }
 
     private suspend fun amountsOf(draft: EntryDraft): EntryAmounts {
         suspend fun currencyOf(accountId: String?) = accountId?.let { database.accountDao().byId(it)?.currency }
@@ -497,6 +518,9 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
 
         /** How many recent transfers [frequentTransfers] looks at. */
         const val RECENT_TRANSFERS = 60
+
+        /** A shop's clock can be off, and a bill is often printed before it is paid. */
+        const val RECEIPT_MINUTES = 60L
     }
 
     /** @return true when a pending entry was confirmed. */
@@ -524,8 +548,10 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
         if (groupId != null && entry.type == TransactionType.EXPENSE) {
             dao.restoreSplitGroup(groupId, requireNotNull(entry.deletedAt), now)
         } else if (groupId != null) {
-            dao.inSplitGroup(groupId).firstOrNull { it.type == TransactionType.EXPENSE }
-                ?.let { dao.addToAmount(it.id, -entry.amountSen, now) }
+            val expense = dao.inSplitGroup(groupId).firstOrNull { it.type == TransactionType.EXPENSE }
+            // It was changed since, so there is no longer enough to take this part back from.
+            if (expense != null && expense.amountSen <= entry.amountSen) return@withTransaction false
+            expense?.let { dao.addToAmount(it.id, -entry.amountSen, now) }
         }
         dao.restore(id, now) > 0 || dao.byId(id) != null
     }

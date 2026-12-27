@@ -21,6 +21,7 @@ import com.itskxi.money.domain.MmPlan
 import com.itskxi.money.domain.parseAmountSen
 import com.itskxi.money.domain.suggestCategory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +33,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.io.InputStream
 
 /** Pages of the import, in order. */
@@ -104,8 +107,9 @@ class ImportViewModel(
     val state: StateFlow<ImportUiState> = combine(busy, importer.observeLastBatch(), session, ::ImportUiState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ImportUiState())
 
-    /** Reads the picked file and opens the preview. */
-    fun open(input: InputStream) = work {
+    /** Reads the picked file and opens the preview. [source] can fail. */
+    fun open(source: () -> InputStream?) = work {
+        val input = withContext(Dispatchers.IO) { source() } ?: throw IOException()
         val plan = input.use { importer.read(it) }
         val targets = accounts.observeActive().first().map { ImportTarget(it.id, it.name) }
         val newest = plan.to
