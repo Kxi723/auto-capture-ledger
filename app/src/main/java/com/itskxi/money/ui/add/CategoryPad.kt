@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -97,17 +95,17 @@ internal fun CategoryPad(categories: List<CategoryOption>, selectedTopId: String
 private fun PartsBar(parts: List<CategoryOption>, selectedId: String?, onSelect: (String) -> Unit) {
     val colors = MoneyTheme.colors
     val shape = RoundedCornerShape(11.dp)
-    BoxWithConstraints(
+    Box(
         Modifier.fillMaxWidth().height(BarHeight).clip(shape).background(colors.bgSurface).border(1.dp, colors.borderHairline, shape),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (parts.isEmpty()) {
             Text(stringResource(R.string.add_problem_category), fontSize = 12.5.sp, color = colors.inkMuted, modifier = Modifier.padding(horizontal = 12.dp))
-            return@BoxWithConstraints
+            return@Box
         }
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            // One after the other from the left, however much room is left over.
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             parts.forEachIndexed { index, part ->
@@ -149,11 +147,10 @@ private fun PadTile(category: CategoryOption, isSelected: Boolean, modifier: Mod
                 selected = isSelected
                 contentDescription = category.name
             }
+            // The chosen one is filled up to its lines; the block itself rounds the outer corners.
+            .background(if (isSelected) colors.accent else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick)
-            // The chosen one is filled like the chosen part below.
-            .padding(4.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (isSelected) colors.accent else Color.Transparent),
+            .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
