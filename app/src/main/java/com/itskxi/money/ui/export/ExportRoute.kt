@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.R
+import com.itskxi.money.ui.openToReplace
 
 /** Callbacks of the Export sheet; do-nothing defaults for previews and screenshot tests. */
 @Immutable
@@ -34,7 +35,7 @@ fun ExportRoute(
     val showMessage by rememberUpdatedState(onMessage)
     // Any type: the name already ends in .xlsx or .csv, and the type can change between two exports.
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        val out = uri?.let { runCatching { context.contentResolver.openOutputStream(it, "wt") }.getOrNull() }
+        val out = uri?.let { runCatching { context.contentResolver.openToReplace(it) }.getOrNull() }
         if (out != null) {
             viewModel.export(out) { ok ->
                 showMessage(context.getString(if (ok) R.string.export_msg_done else R.string.export_msg_failed))

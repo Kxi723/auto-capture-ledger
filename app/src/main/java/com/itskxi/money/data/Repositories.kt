@@ -549,9 +549,11 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
             dao.restoreSplitGroup(groupId, requireNotNull(entry.deletedAt), now)
         } else if (groupId != null) {
             val expense = dao.inSplitGroup(groupId).firstOrNull { it.type == TransactionType.EXPENSE }
-            // It was changed since, so there is no longer enough to take this part back from.
-            if (expense != null && expense.amountSen <= entry.amountSen) return@withTransaction false
-            expense?.let { dao.addToAmount(it.id, -entry.amountSen, now) }
+            // The bill was changed since, so this part can no longer be taken back out of it.
+            val fits = expense != null && expense.amountSen > entry.amountSen && expense.originalCurrency == null &&
+                database.accountDao().byId(expense.accountId)?.currency == MYR
+            if (expense == null || !fits) return@withTransaction false
+            dao.addToAmount(expense.id, -entry.amountSen, now)
         }
         dao.restore(id, now) > 0 || dao.byId(id) != null
     }

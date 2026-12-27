@@ -45,6 +45,7 @@ import com.itskxi.money.data.backup.BackupInfo
 import com.itskxi.money.data.backup.BackupManager
 import com.itskxi.money.data.backup.DriveFile
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.openToReplace
 import com.itskxi.money.ui.theme.MoneyTheme
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -90,8 +91,7 @@ fun BackupRoute(
         viewModel.onConsentResult(it.data)
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupManager.MIME_TYPE)) { uri ->
-        // Emptied first, or a longer file that is replaced would keep its end.
-        if (uri != null) viewModel.exportTo { context.contentResolver.openOutputStream(uri, "wt") }
+        if (uri != null) viewModel.exportTo { context.contentResolver.openToReplace(uri) }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.importFrom { context.contentResolver.openInputStream(uri) }

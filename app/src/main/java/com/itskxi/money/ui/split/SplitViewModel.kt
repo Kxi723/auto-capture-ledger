@@ -163,7 +163,9 @@ class SplitViewModel(private val splits: SplitRepository, ious: IouRepository) :
         val shares = f.shares()
         if (saving || !f.started || splitProblems(f.totalSen, shares).isNotEmpty()) return
         saving = true
-        viewModelScope.launch { if (splits.split(entryId, shares)) doneChannel.send(SplitDone.Split) }
+        viewModelScope.launch {
+            if (splits.split(entryId, shares)) doneChannel.send(SplitDone.Split) else saving = false
+        }
     }
 
     fun unsplit() {

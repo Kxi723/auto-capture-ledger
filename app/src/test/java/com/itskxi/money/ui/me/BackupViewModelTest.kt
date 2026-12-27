@@ -16,6 +16,7 @@ import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.ui.closeAfter
+import com.itskxi.money.ui.openToReplace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -93,6 +94,18 @@ class BackupViewModelTest {
         viewModel.connect()
         assertEquals(BackupMessage.Connected, message())
         assertEquals(1, uploaded.size)
+    }
+
+    @Test
+    fun cloudStorageThatCannotEmptyAFileIsUsedAnyway() {
+        val file = ByteArrayOutputStream()
+        val tried = mutableListOf<String>()
+        fun open(mode: String): ByteArrayOutputStream {
+            tried += mode
+            if (mode == "wt") throw FileNotFoundException("mode") else return file
+        }
+        assertEquals(file, openToReplace(::open))
+        assertEquals(listOf("wt", "w"), tried)
     }
 
     @Test

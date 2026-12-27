@@ -126,6 +126,14 @@ class SplitBillTest {
         ledger.update(bill, EntryDraft(TransactionType.EXPENSE, 200, "expense.food", wallet, occurredAt = noon))
         assertEquals(false, ledger.restore(part))
         assertEquals(200L, ledger.byId(bill)!!.amountSen)
+        // Nor from one that is something else by now.
+        ledger.update(bill, EntryDraft(TransactionType.INCOME, 1_000, "income.other", wallet, occurredAt = noon))
+        assertEquals(false, ledger.restore(part))
+        assertEquals(emptyMap<String, Long>(), owed())
+        // As it was, Undo works.
+        ledger.update(bill, EntryDraft(TransactionType.EXPENSE, 1_000, "expense.food", wallet, occurredAt = noon))
+        assertTrue(ledger.restore(part))
+        assertEquals(700L to mapOf("Alex" to 300L), ledger.byId(bill)!!.amountSen to owed())
     }
 
     @Test

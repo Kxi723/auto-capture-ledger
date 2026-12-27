@@ -288,6 +288,9 @@ class AddEntryViewModel(
     /** From pressing Save until the sheet opens again, so a second press does not add the entry twice. */
     private var saving = false
 
+    /** Counts the openings, so what was read for one form never changes the next. */
+    private var opened = 0
+
     /**
      * [start]s once per opening of the sheet, so coming back to it (after the app lock or a rotation)
      * keeps what was typed.
@@ -321,6 +324,7 @@ class AddEntryViewModel(
     ) {
         stopReading()
         saving = false
+        opened += 1
         // What the last sheet did not hear any more must not close this one.
         while (eventChannel.tryReceive().isSuccess) Unit
         form.value = Form()
@@ -513,11 +517,19 @@ class AddEntryViewModel(
 
     private suspend fun ask(reader: AiReader, input: AiInput, mimeType: String, bytes: ByteArray, printed: List<String>) {
         when (val result = reader.read(input, mimeType, bytes)) {
-            // Closing the sheet in this moment must not leave entries without their photo or recording.
-            is AiResult.Entries -> withContext(NonCancellable) {
+            is AiResult.Entries -> {
                 // A receipt does not say which of the owner's accounts paid, whatever the AI makes of it.
                 val entries = if (input == AiInput.Voice) result.entries else result.entries.map { it.withPrintedTime(printed).copy(accountId = null) }
-                use(input, entries, result.heard, bytes)
+                if (fxRates.state.value.rateMicros == null && entries.any { it.needsRate() }) {
+                    fxRates.refresh()
+                    // The form can ask for the rate of one entry. Of several, none is kept rather than only some.
+                    if (fxRates.state.value.rateMicros == null && entries.size > 1) {
+                        eventChannel.send(AddEntryEvent.NotRead(input, AiResult.NoRate))
+                        return
+                    }
+                }
+                // Closing the sheet from here on must not leave entries without their photo or recording.
+                withContext(NonCancellable) { use(input, entries, result.heard, bytes) }
             }
             else -> eventChannel.send(AddEntryEvent.NotRead(input, result))
         }
@@ -538,21 +550,15 @@ class AddEntryViewModel(
 
     private suspend fun use(input: AiInput, entries: List<AiEntry>, heard: String?, bytes: ByteArray) {
         val source = if (input == AiInput.Receipt) EntrySource.RECEIPT else EntrySource.VOICE
-        if (fxRates.state.value.rateMicros == null && entries.any { it.needsRate() }) {
-            fxRates.refresh()
-            // The form can ask for the rate of one entry. Of several, none is kept rather than only some.
-            if (fxRates.state.value.rateMicros == null && entries.size > 1) {
-                eventChannel.send(AddEntryEvent.NotRead(input, AiResult.NoRate))
-                return
-            }
-        }
+        val sheet = opened
         val proofs = entries.mapNotNull { entry -> store(entry, source)?.copy(heard = heard, why = entry.why) }
         if (proofs.isNotEmpty()) {
             evidence?.keep(bytes, if (input == AiInput.Receipt) "jpg" else "aac", proofs)
-            eventChannel.send(AddEntryEvent.AddedToConfirm(proofs.size, heard))
+            if (sheet == opened) eventChannel.send(AddEntryEvent.AddedToConfirm(proofs.size, heard))
             return
         }
         // Only a missing exchange rate stops an entry; the form asks for that.
+        if (sheet != opened) return
         fill(entries.first(), source)
         eventChannel.send(AddEntryEvent.Filled)
     }

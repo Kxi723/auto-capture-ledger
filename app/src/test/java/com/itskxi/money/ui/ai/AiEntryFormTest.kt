@@ -66,7 +66,8 @@ class AiEntryFormTest {
     private val now = LocalDateTime.of(2026, 12, 20, 13, 7)
     private val model = FakeModel { "" }
     private var online = true
-    private val rates = FxRates(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE), clock) { if (online) RATE_JSON else throw IOException("offline") }
+    private var slow: CompletableDeferred<Unit>? = null
+    private val rates = FxRates(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE), clock) { slow?.await(); if (online) RATE_JSON else throw IOException("offline") }
     private lateinit var db: MoneyDatabase
     private lateinit var captures: CaptureDatabase
     private lateinit var evidence: EvidenceStore
@@ -209,6 +210,20 @@ class AiEntryFormTest {
         online = true
         assertEquals(AddEntryEvent.AddedToConfirm(2), read(AiInput.Voice, *both))
         assertEquals(2, entries().size)
+    }
+
+    @Test
+    fun closingWhileTheRateLoadsLeavesTheNextFormAlone() = runTest {
+        slow = CompletableDeferred()
+        model.answer = { """{"heard":null,"entries":[{"type":"expense","amount":"3","currency":"SGD","category":"E2"}]}""" }
+        viewModel.read(AiInput.Voice, "x/y", byteArrayOf(1))
+        state { it.aiReading != null }
+        viewModel.start()
+        state { it.aiReading == null && !it.loading }
+        slow!!.complete(Unit)
+        "700".forEach(viewModel::pressKey)
+        assertEquals(700L, state { it.amountSen == 700L }.amountSen)
+        assertEquals(0, entries().size)
     }
 
     @Test
