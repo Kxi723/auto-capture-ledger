@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -47,9 +48,8 @@ import com.itskxi.money.ui.theme.MoneyTheme
 
 private val KeypadHorizontalPadding = 12.dp
 private val KeypadVerticalPadding = 8.dp
-private val KeyGap = 7.dp
-private val KeyHeight = 44.dp
-private val SaveKeyHeight = KeyHeight * 2 + KeyGap
+private val KeyGap = 6.dp
+private val KeyHeight = 45.dp
 private val KeyCornerRadius = 12.dp
 private val BackspaceIconSize = 20.dp
 private const val PressedScale = 0.95f
@@ -57,15 +57,15 @@ private const val PressAnimationMillis = 80
 private const val TabularNumbers = "tnum"
 
 /**
- * Custom 4-by-4 numeric keypad anchored to the bottom of the add-entry sheet.
+ * The number pad at the bottom of the add sheet: five columns with the digits, "+", "\u2212", "\u00D7" and "\u00F7". There
+ * is no decimal point, because amounts are typed from the last sen on (see [AmountKeypad]).
  *
- * Keys send characters matching [AmountKeypad] constants via [onKey]. Long-pressing backspace
- * sends [AmountKeypad.CLEAR]. Tapping Save while [canSave] is false invokes [onBlockedSave]
+ * Long-pressing backspace sends [AmountKeypad.CLEAR]. Tapping Save while [canSave] is false invokes [onBlockedSave]
  * instead of [onSave] so the screen can explain what is missing.
  *
  * @param enabled false when no accounts exist yet and the keypad is locked.
  * @param canSave true when the current form is valid and ready to save.
- * @param onKey called for digits, dot, plus, backspace and clear.
+ * @param onKey called for digits and the keys of [AmountKeypad].
  * @param onSave called when Save is tapped while [canSave] is true.
  * @param onBlockedSave called when Save is tapped while [enabled] is true and [canSave] is false.
  */
@@ -79,19 +79,15 @@ fun AmountKeypadPad(
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
-    val dotDescription = stringResource(R.string.add_key_dot_cd)
-    val backspaceDescription = stringResource(R.string.add_key_backspace_cd)
-    val plusDescription = stringResource(R.string.add_key_plus_cd)
-    val clearDescription = stringResource(R.string.add_key_clear_cd)
     val saveLabel = stringResource(R.string.add_key_save)
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.bgSurface),
-    ) {
+    @Composable
+    fun Digits(vararg labels: String) = labels.forEach { label ->
+        DigitKey(label = label, enabled = enabled, onClick = { onKey(if (label == "00") AmountKeypad.DOUBLE_ZERO else label.single()) })
+    }
+
+    Column(modifier = modifier.fillMaxWidth().background(colors.bgSurface)) {
         HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-        // Four equal columns guarantee Save matches the width of the Backspace and Plus keys above.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -99,53 +95,25 @@ fun AmountKeypadPad(
                 .padding(horizontal = KeypadHorizontalPadding, vertical = KeypadVerticalPadding),
             horizontalArrangement = Arrangement.spacedBy(KeyGap),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(KeyGap),
-            ) {
-                DigitKey(label = "7", enabled = enabled, onClick = { onKey('7') })
-                DigitKey(label = "4", enabled = enabled, onClick = { onKey('4') })
-                DigitKey(label = "1", enabled = enabled, onClick = { onKey('1') })
-                DigitKey(
-                    label = ".",
-                    contentDescription = dotDescription,
-                    enabled = enabled,
-                    onClick = { onKey(AmountKeypad.DOT) },
-                )
+            KeyColumn { Digits("7", "4", "1", "00") }
+            KeyColumn { Digits("8", "5", "2", "0") }
+            KeyColumn {
+                Digits("9", "6", "3")
+                OperatorTextKey("=", stringResource(R.string.add_key_equals_cd), enabled) { onKey(AmountKeypad.EQUALS) }
             }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(KeyGap),
-            ) {
-                DigitKey(label = "8", enabled = enabled, onClick = { onKey('8') })
-                DigitKey(label = "5", enabled = enabled, onClick = { onKey('5') })
-                DigitKey(label = "2", enabled = enabled, onClick = { onKey('2') })
-                DigitKey(label = "0", enabled = enabled, onClick = { onKey('0') })
+            KeyColumn {
+                OperatorTextKey("\u00F7", stringResource(R.string.add_key_divide_cd), enabled) { onKey(AmountKeypad.DIVIDE) }
+                OperatorTextKey("\u00D7", stringResource(R.string.add_key_times_cd), enabled) { onKey(AmountKeypad.TIMES) }
+                OperatorTextKey("\u2212", stringResource(R.string.add_key_minus_cd), enabled) { onKey(AmountKeypad.MINUS) }
+                OperatorTextKey("+", stringResource(R.string.add_key_plus_cd), enabled) { onKey(AmountKeypad.PLUS) }
             }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(KeyGap),
-            ) {
-                DigitKey(label = "9", enabled = enabled, onClick = { onKey('9') })
-                DigitKey(label = "6", enabled = enabled, onClick = { onKey('6') })
-                DigitKey(label = "3", enabled = enabled, onClick = { onKey('3') })
-                OperatorTextKey(
-                    label = "C",
-                    contentDescription = clearDescription,
-                    enabled = enabled,
-                    onClick = { onKey(AmountKeypad.CLEAR) },
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(KeyGap),
-            ) {
+            KeyColumn {
                 KeypadButton(
                     height = KeyHeight,
                     background = colors.bgSubtle,
                     pressedBackground = colors.bgAccentSoft,
                     enabled = enabled,
-                    contentDescription = backspaceDescription,
+                    contentDescription = stringResource(R.string.add_key_backspace_cd),
                     onClick = { onKey(AmountKeypad.BACKSPACE) },
                     onLongClick = { onKey(AmountKeypad.CLEAR) },
                 ) {
@@ -156,22 +124,15 @@ fun AmountKeypadPad(
                         modifier = Modifier.size(BackspaceIconSize),
                     )
                 }
-                OperatorTextKey(
-                    label = "+",
-                    contentDescription = plusDescription,
-                    enabled = enabled,
-                    onClick = { onKey(AmountKeypad.PLUS) },
-                )
+                OperatorTextKey("C", stringResource(R.string.add_key_clear_cd), enabled) { onKey(AmountKeypad.CLEAR) }
                 val saveReady = enabled && canSave
                 KeypadButton(
-                    height = SaveKeyHeight,
+                    height = KeyHeight * 2 + KeyGap,
                     background = if (saveReady) colors.accent else colors.bgSubtle,
                     pressedBackground = if (saveReady) colors.accentPressed else colors.bgSubtle,
                     enabled = enabled,
                     contentDescription = saveLabel,
-                    onClick = {
-                        if (canSave) onSave() else onBlockedSave()
-                    },
+                    onClick = { if (canSave) onSave() else onBlockedSave() },
                 ) {
                     Text(
                         text = saveLabel,
@@ -184,6 +145,11 @@ fun AmountKeypadPad(
             }
         }
     }
+}
+
+@Composable
+private fun RowScope.KeyColumn(keys: @Composable () -> Unit) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(KeyGap)) { keys() }
 }
 
 @Composable

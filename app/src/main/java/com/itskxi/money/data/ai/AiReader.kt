@@ -8,7 +8,7 @@ import com.itskxi.money.domain.AiEntry
 import com.itskxi.money.domain.AiInput
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.aiPrompt
-import com.itskxi.money.domain.parseAiEntries
+import com.itskxi.money.domain.parseAiAnswer
 import kotlinx.coroutines.flow.first
 import org.json.JSONException
 import java.io.IOException
@@ -17,8 +17,8 @@ import java.time.LocalDateTime
 
 /** What came of reading a receipt or recording, or of trying a key. */
 sealed interface AiResult {
-    /** One or more entries. */
-    data class Entries(val entries: List<AiEntry>) : AiResult
+    /** One or more entries, and what was said when it was a recording. */
+    data class Entries(val entries: List<AiEntry>, val heard: String? = null) : AiResult
 
     /** It was read, but holds nothing to record. */
     data object Nothing : AiResult
@@ -50,8 +50,8 @@ class AiReader(
         val now = LocalDateTime.now(clock)
         val choices = choices()
         return guarded {
-            val entries = parseAiEntries(model.ask(secret, key.model.value, aiPrompt(input, choices, now), mimeType, bytes), choices, now)
-            if (entries.isEmpty()) AiResult.Nothing else AiResult.Entries(entries)
+            val answer = parseAiAnswer(model.ask(secret, key.model.value, aiPrompt(input, choices, now), mimeType, bytes), choices, now)
+            if (answer.entries.isEmpty()) AiResult.Nothing else AiResult.Entries(answer.entries, answer.heard)
         }
     }
 

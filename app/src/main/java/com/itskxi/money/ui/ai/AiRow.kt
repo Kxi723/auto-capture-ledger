@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -29,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -48,12 +48,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.itskxi.money.R
 import com.itskxi.money.domain.AiInput
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.ledger.pendingRing
 import com.itskxi.money.ui.theme.MoneyTheme
 import kotlinx.coroutines.delay
 
@@ -62,8 +64,8 @@ private const val MIN_TALK_MILLIS = 500L
 private const val MAX_TALK_MILLIS = 55_000L
 
 /**
- * The note field with the camera and microphone buttons beside it. While talking or reading, a short
- * message takes the note's place.
+ * The two ways to let the AI write an entry: a photo of a receipt, or saying it. They wear the ring of what waits to be
+ * confirmed, because that is what comes of them. While talking or reading, a short message takes their place.
  *
  * @param reading what is being read now, or null.
  * @param onReceipt a photo to read; it is a file of the camera or the gallery.
@@ -77,7 +79,6 @@ fun AiRow(
     onVoice: (ByteArray) -> Unit,
     onProblem: (String) -> Unit,
     modifier: Modifier = Modifier,
-    note: @Composable () -> Unit,
 ) {
     val colors = MoneyTheme.colors
     val context = LocalContext.current
@@ -126,57 +127,70 @@ fun AiRow(
         }
     }
 
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.weight(1f)) {
-            when {
-                talking -> Message(stringResource(R.string.ai_listening), working = false)
-                reading == AiInput.Receipt -> Message(stringResource(R.string.ai_reading_receipt), working = true)
-                reading == AiInput.Voice -> Message(stringResource(R.string.ai_reading_voice), working = true)
-                else -> note()
-            }
+    if (reading != null) {
+        Box(modifier.fillMaxWidth().height(PillHeight).aiPill(), contentAlignment = Alignment.Center) {
+            PillContent(null, stringResource(if (reading == AiInput.Receipt) R.string.ai_reading_receipt else R.string.ai_reading_voice))
         }
-        ReceiptButton(enabled = reading == null && !talking, onPicked = { receipt(it) }, onNoCamera = { problem(resources.getString(R.string.ai_no_camera)) })
+        return
+    }
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!talking) {
+            ReceiptButton(onPicked = { receipt(it) }, onNoCamera = { problem(resources.getString(R.string.ai_no_camera)) }, Modifier.weight(1f))
+        }
         val talkLabel = stringResource(R.string.ai_hold_to_talk)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(if (talking) colors.accent else colors.bgAccentSoft)
-                .semantics {
-                    contentDescription = talkLabel
-                    role = Role.Button
-                    // Holding is hard with a screen reader, so there a press starts and another one ends.
-                    onClick {
-                        if (talking) stopTalking() else startTalking()
-                        true
+        // The finger rests on this one while talking, so it stays and only grows.
+        key("talk") {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(PillHeight)
+                    .aiPill()
+                    .semantics {
+                        contentDescription = talkLabel
+                        role = Role.Button
+                        // Holding is hard with a screen reader, so there a press starts and another one ends.
+                        onClick {
+                            if (talking) stopTalking() else startTalking()
+                            true
+                        }
                     }
-                }
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown().consume()
-                        startTalking()
-                        // Taking every movement keeps the page from scrolling away under the finger.
-                        do {
-                            val event = awaitPointerEvent()
-                            event.changes.forEach { it.consume() }
-                        } while (event.changes.any { it.pressed })
-                        stopTalking()
-                    }
-                },
-        ) {
-            Icon(
-                MoneyIcons.Mic,
-                contentDescription = null,
-                tint = if (talking) colors.onAccent else colors.accentInk,
-                modifier = Modifier.size(20.dp),
-            )
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown().consume()
+                            startTalking()
+                            // Taking every movement keeps the page from scrolling away under the finger.
+                            do {
+                                val event = awaitPointerEvent()
+                                event.changes.forEach { it.consume() }
+                            } while (event.changes.any { it.pressed })
+                            stopTalking()
+                        }
+                    },
+            ) {
+                PillContent(MoneyIcons.Mic, if (talking) stringResource(R.string.ai_listening) else talkLabel)
+            }
         }
     }
 }
 
+private val PillHeight = 42.dp
+
 @Composable
-private fun ReceiptButton(enabled: Boolean, onPicked: (Uri) -> Unit, onNoCamera: () -> Unit) {
+private fun Modifier.aiPill(): Modifier = pendingRing(PillHeight, glow = true).clip(CircleShape).background(MoneyTheme.colors.bgSurface)
+
+/** @param icon null while something is worked out, for which a turning circle stands. */
+@Composable
+private fun PillContent(icon: ImageVector?, text: String) {
+    val colors = MoneyTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(18.dp)) else CircularProgressIndicator(Modifier.size(16.dp), color = colors.accent, strokeWidth = 2.dp)
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.accentInk, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ReceiptButton(onPicked: (Uri) -> Unit, onNoCamera: () -> Unit, modifier: Modifier) {
     val colors = MoneyTheme.colors
     val context = LocalContext.current
     var choosing by remember { mutableStateOf(false) }
@@ -184,16 +198,12 @@ private fun ReceiptButton(enabled: Boolean, onPicked: (Uri) -> Unit, onNoCamera:
         if (taken) onPicked(ReceiptPhoto.target(context)) else ReceiptPhoto.deleteTarget(context)
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(onPicked) }
-    Box {
+    Box(modifier) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(colors.bgAccentSoft)
-                .clickable(enabled = enabled, role = Role.Button) { choosing = true },
+            modifier = Modifier.fillMaxWidth().height(PillHeight).aiPill().clickable(role = Role.Button) { choosing = true },
         ) {
-            Icon(MoneyIcons.Camera, stringResource(R.string.ai_scan_receipt), tint = colors.accentInk, modifier = Modifier.size(20.dp))
+            PillContent(MoneyIcons.Camera, stringResource(R.string.ai_scan_receipt))
         }
         DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }, containerColor = colors.bgSurface) {
             DropdownMenuItem(
@@ -215,18 +225,5 @@ private fun ReceiptButton(enabled: Boolean, onPicked: (Uri) -> Unit, onNoCamera:
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun Message(text: String, working: Boolean) {
-    val colors = MoneyTheme.colors
-    Row(
-        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.bgAccentSoft).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (working) CircularProgressIndicator(Modifier.size(16.dp), color = colors.accent, strokeWidth = 2.dp)
-        Text(text, fontSize = 13.5.sp, color = colors.accentInk, maxLines = 1)
     }
 }

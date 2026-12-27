@@ -72,7 +72,7 @@ class AddEntryScreenshotTest {
                     state = AddEntryUiState(
                         loading = false,
                         type = TransactionType.EXPENSE,
-                        keypadText = "12.5+3",
+                        keypadText = "1250+300",
                         amountSen = 1_550L,
                         showSum = true,
                         categories = sampleCategories(CategoryKind.EXPENSE),
@@ -100,7 +100,7 @@ class AddEntryScreenshotTest {
                     state = AddEntryUiState(
                         loading = false,
                         type = TransactionType.INCOME,
-                        keypadText = "3200",
+                        keypadText = "320000",
                         amountSen = 320_000L,
                         showSum = false,
                         categories = sampleCategories(CategoryKind.INCOME),
@@ -127,7 +127,7 @@ class AddEntryScreenshotTest {
                     state = AddEntryUiState(
                         loading = false,
                         type = TransactionType.TRANSFER,
-                        keypadText = "50",
+                        keypadText = "5000",
                         amountSen = 5_000L,
                         showSum = false,
                         accounts = sampleAccounts(),
@@ -198,7 +198,7 @@ class AddEntryScreenshotTest {
                     state = AddEntryUiState(
                         loading = false,
                         type = TransactionType.EXPENSE,
-                        keypadText = "12",
+                        keypadText = "1200",
                         amountSen = 1_200L,
                         showSum = false,
                         categories = sampleCategories(CategoryKind.EXPENSE),
@@ -232,7 +232,7 @@ class AddEntryScreenshotTest {
                     state = AddEntryUiState(
                         loading = false,
                         type = TransactionType.EXPENSE,
-                        keypadText = "12",
+                        keypadText = "1200",
                         amountSen = 1_200L,
                         showSum = false,
                         categories = sampleCategories(CategoryKind.EXPENSE),

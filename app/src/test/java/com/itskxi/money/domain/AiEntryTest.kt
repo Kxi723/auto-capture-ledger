@@ -19,7 +19,7 @@ class AiEntryTest {
         accounts = listOf(AiChoice("wallet-id", "Wallet")),
     )
 
-    private fun read(vararg rows: String) = parseAiEntries("""{"entries":[${rows.joinToString(",")}]}""", choices, now)
+    private fun read(vararg rows: String) = parseAiAnswer("""{"entries":[${rows.joinToString(",")}]}""", choices, now).entries
 
     @Test
     fun readsEverythingGiven() {
@@ -50,8 +50,18 @@ class AiEntryTest {
         // Later today has not happened yet.
         val later = read("""{"type":"expense","amount":"5","date":"2026-12-25","time":"23:00"}""").single()
         assertEquals(LocalDate.of(2026, 12, 25) to null, later.date to later.time)
-        for (answer in listOf("", "Sorry", "[]", """{"entries":{}}""")) assertEquals(emptyList<AiEntry>(), parseAiEntries(answer, choices, now))
-        assertEquals(1, parseAiEntries("```json\n{\"entries\":[{\"type\":\"expense\",\"amount\":\"5\"}]}\n```", choices, now).size)
+        for (answer in listOf("", "Sorry", "[]", """{"entries":{}}""")) assertEquals(emptyList<AiEntry>(), parseAiAnswer(answer, choices, now).entries)
+        assertEquals(1, parseAiAnswer("```json\n{\"entries\":[{\"type\":\"expense\",\"amount\":\"5\"}]}\n```", choices, now).entries.size)
+    }
+
+    @Test
+    fun keepsWhatWasSaidAndWhy() {
+        val answer = parseAiAnswer("""{"heard":" lunch twelve ringgit ","entries":[{"type":"expense","amount":"12","category":"E2","why":"lunch is a meal"}]}""", choices, now)
+        assertEquals("lunch twelve ringgit" to "lunch is a meal", answer.heard to answer.entries.single().why)
+        assertEquals(null, parseAiAnswer("""{"heard":null,"entries":[]}""", choices, now).heard)
+        // It writes down what it was for before it picks the category.
+        val question = aiPrompt(AiInput.Voice, choices, now)
+        assertTrue(question.indexOf("\"note\"") < question.indexOf("\"category\"") && "closest one" in question)
     }
 
     @Test

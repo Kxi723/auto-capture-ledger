@@ -20,6 +20,7 @@ open class MoneyApplication : Application() {
         container.applicationScope.launch {
             container.categoryRepository.seedDefaultsIfEmpty()
         }
+        container.applicationScope.launch { container.evidenceStore.clean() }
         // Budget alerts and the widget follow every change, also those made while the app is not open.
         container.applicationScope.launch {
             container.observeThisMonth().conflate().collect { month ->

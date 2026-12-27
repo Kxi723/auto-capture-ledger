@@ -19,6 +19,20 @@ data class LedgerAccountUi(
 /** Another person's part of a split bill. */
 data class LedgerSplitUi(val personName: String, val amountSen: Long)
 
+/** What an AI entry was made from, to look at before confirming it. */
+data class LedgerEvidenceUi(
+    /** Path of the receipt photo, or null. */
+    val photoPath: String? = null,
+    /** Path of the recording, or null. */
+    val recordingPath: String? = null,
+    /** What was said, word for word. */
+    val heard: String? = null,
+    /** Why the AI chose the category. */
+    val why: String? = null,
+    /** The receipt did not show when it was paid, so that must be set before confirming. */
+    val whenMissing: Boolean = false,
+)
+
 /** One ledger row. Line one is "category · note", line two is "time · account". */
 data class LedgerRowUi(
     val id: String,
@@ -54,6 +68,7 @@ data class LedgerRowUi(
     val fxRateMicros: Long? = null,
     /** What others owe for a split bill; [amountSen] is only the owner's part. */
     val split: List<LedgerSplitUi> = emptyList(),
+    val evidence: LedgerEvidenceUi? = null,
 ) {
     /** What was paid in all, the parts of the others included. */
     val totalPaidSen: Long get() = amountSen + split.sumOf { it.amountSen }

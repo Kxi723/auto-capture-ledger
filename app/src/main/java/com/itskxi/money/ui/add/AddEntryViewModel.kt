@@ -12,7 +12,10 @@ import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.ai.AiReader
 import com.itskxi.money.data.ai.AiResult
+import com.itskxi.money.data.capture.EvidenceEntity
+import com.itskxi.money.data.capture.EvidenceStore
 import com.itskxi.money.data.db.CategoryEntity
+import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AiEntry
 import com.itskxi.money.domain.AiInput
 import com.itskxi.money.domain.EntrySource
@@ -61,7 +64,14 @@ data class CategoryOption(
 )
 
 /** An account the owner can pick. */
-data class AccountOption(val id: String, val name: String, val currency: String = MYR)
+data class AccountOption(
+    val id: String,
+    val name: String,
+    val currency: String = MYR,
+    /** App-private photo of its card; null for the plain one. */
+    val coverImagePath: String? = null,
+    val shape: AccountShape = AccountShape.CARD,
+)
 
 /** An amount worked out with the exchange rate, e.g. about RM 38.51 for S$ 12.00. */
 data class ConvertedAmountUi(val sen: Long, val currency: String)
@@ -85,11 +95,11 @@ data class AddEntryUiState(
     val isEdit: Boolean = false,
     /** EXPENSE, INCOME or TRANSFER (the three tabs). */
     val type: TransactionType = TransactionType.EXPENSE,
-    /** Keypad text, e.g. "12.50+3"; show it with AmountKeypad.display when [showSum]. */
+    /** Keypad text, e.g. "1250+300"; show it with AmountKeypad.display when [showSum]. */
     val keypadText: String = "",
-    /** Sum of the keypad text in the minor unit of [currency]; 0 when nothing is typed. Show with formatMoney. */
+    /** What the keypad text comes to, in the minor unit of [currency]; 0 when nothing is typed. Show with formatMoney. */
     val amountSen: Long = 0,
-    /** True when the keypad text adds several amounts, so show the expression under the total. */
+    /** True when the keypad text is something to work out, so show it under the total. */
     val showSum: Boolean = false,
     /** Top-level categories for the current tab (empty for Transfer), in grid order. */
     val categories: List<CategoryOption> = emptyList(),
@@ -141,11 +151,11 @@ sealed interface AddEntryEvent {
     /** The entry was stored; close the sheet. */
     data class Saved(val wasEdit: Boolean) : AddEntryEvent
 
-    /** The form was filled in from a receipt or a recording. */
+    /** What was read fills the form, because it cannot be stored before the owner sets the exchange rate. */
     data object Filled : AddEntryEvent
 
-    /** Several entries were heard; they wait in the ledger, so close the sheet. */
-    data class AddedToConfirm(val count: Int) : AddEntryEvent
+    /** What was read waits in the ledger to be confirmed, so close the sheet. */
+    data class AddedToConfirm(val count: Int, val heard: String? = null) : AddEntryEvent
 
     /** Nothing came of reading [input]; the form is as it was. */
     data class NotRead(val input: AiInput, val why: AiResult) : AddEntryEvent
@@ -177,8 +187,6 @@ private data class Form(
     val ownRate: Long? = null,
     /** How a new entry came to be. */
     val source: EntrySource = EntrySource.MANUAL,
-    /** Saving also confirms the edited entry. */
-    val confirms: Boolean = false,
 )
 
 /**
@@ -193,6 +201,8 @@ class AddEntryViewModel(
     private val clock: Clock,
     /** Null where receipts and voice are not offered. */
     private val ai: AiReader? = null,
+    /** Keeps the photo or recording until the entry is confirmed. */
+    private val evidence: EvidenceStore? = null,
 ) : ViewModel() {
 
     private val form = MutableStateFlow(Form())
@@ -234,7 +244,7 @@ class AddEntryViewModel(
             },
             selectedTopCategoryId = f.categoryId?.let { id -> topOf(id, tree) },
             selectedCategoryId = f.categoryId,
-            accounts = accountList.map { AccountOption(it.id, it.name, it.currency) },
+            accounts = accountList.map { AccountOption(it.id, it.name, it.currency, it.coverImagePath, it.shape) },
             accountId = f.accountId,
             toAccountId = f.toAccountId,
             feeSen = f.feeSen,
@@ -304,6 +314,7 @@ class AddEntryViewModel(
             val now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MINUTES)
             val habits = listOf(TransactionType.EXPENSE, TransactionType.INCOME).associateWith { transactions.habits(it, now) }
             val existing = entryId?.let { transactions.byId(it) }
+            val proof = entryId?.let { evidence?.of(it) }
             form.value = if (existing != null) {
                 Form(
                     editingId = existing.id,
@@ -317,6 +328,8 @@ class AddEntryViewModel(
                     toAccountId = existing.toAccountId,
                     feeSen = existing.feeSen,
                     occurredAt = existing.occurredAt,
+                    dateMissing = proof?.dateMissing == true,
+                    timeMissing = proof?.timeMissing == true,
                     note = existing.note.orEmpty(),
                     shortcuts = shortcuts,
                     habits = habits,
@@ -359,7 +372,7 @@ class AddEntryViewModel(
         }
     }
 
-    /** One keypad key: '0'..'9', '.', '+', AmountKeypad.BACKSPACE or AmountKeypad.CLEAR. */
+    /** One keypad key: '0'..'9' or one of the keys of [AmountKeypad]. */
     fun pressKey(key: Char) = form.update { it.copy(keypadText = AmountKeypad.press(it.keypadText, key)) }
 
     /**
@@ -435,7 +448,7 @@ class AddEntryViewModel(
         viewModelScope.launch {
             if (f.editingId != null) {
                 transactions.update(f.editingId, draft)
-                if (f.confirms) transactions.confirm(f.editingId)
+                evidence?.timeIsSet(f.editingId)
             } else {
                 transactions.add(draft, f.source)
             }
@@ -444,8 +457,8 @@ class AddEntryViewModel(
     }
 
     /**
-     * Reads a receipt photo or a recording. One entry fills in the form for the owner to check; several go
-     * to the ledger to be confirmed there.
+     * Reads a receipt photo or a recording. The entries go to the ledger, where the owner looks at them beside the
+     * photo or recording and confirms them.
      *
      * @param printed what the phone itself read from the photo, to check the time against.
      */
@@ -456,10 +469,10 @@ class AddEntryViewModel(
         aiJob = viewModelScope.launch {
             try {
                 when (val result = reader.read(input, mimeType, bytes)) {
-                    is AiResult.Entries -> use(
-                        input,
-                        if (input == AiInput.Voice) result.entries else result.entries.map { it.withPrintedTime(printed) },
-                    )
+                    is AiResult.Entries -> {
+                        val entries = if (input == AiInput.Voice) result.entries else result.entries.map { it.withPrintedTime(printed) }
+                        use(input, entries, result.heard, bytes)
+                    }
                     else -> eventChannel.send(AddEntryEvent.NotRead(input, result))
                 }
             } finally {
@@ -481,32 +494,50 @@ class AddEntryViewModel(
         return minOf(LocalDateTime.of(date ?: now.toLocalDate(), time ?: now.toLocalTime()), now)
     }
 
-    private suspend fun use(input: AiInput, entries: List<AiEntry>) {
+    private suspend fun use(input: AiInput, entries: List<AiEntry>, heard: String?, bytes: ByteArray) {
         val source = if (input == AiInput.Receipt) EntrySource.RECEIPT else EntrySource.VOICE
-        val single = entries.singleOrNull()
-        if (single != null) {
-            fill(single, source)
-            eventChannel.send(AddEntryEvent.Filled)
+        val proofs = entries.mapNotNull { entry -> store(entry, source)?.copy(heard = heard, why = entry.why) }
+        if (proofs.isNotEmpty()) {
+            evidence?.keep(bytes, if (input == AiInput.Receipt) "jpg" else "aac", proofs)
+            eventChannel.send(AddEntryEvent.AddedToConfirm(proofs.size, heard))
             return
         }
-        val rate = fxRates.state.value.rateMicros
-        val added = entries.mapNotNull { entry ->
-            val account = entry.accountId ?: usualAccount(entry) ?: return@mapNotNull null
-            val draft = EntryDraft(
-                type = entry.type,
-                amountSen = entry.amountSen,
-                categoryId = entry.categoryId ?: if (entry.type == TransactionType.INCOME) "income.other" else "expense.other",
-                accountId = account,
-                occurredAt = entry.at(),
-                note = entry.note,
-                currency = entry.currency,
-                rateMicros = rate,
-            )
-            if (rate == null && draft.involvesSgd(currencyOf(account), null)) null else draft
-        }
-        added.forEach { transactions.addPending("ai-${UUID.randomUUID()}", it, source) }
-        eventChannel.send(if (added.isEmpty()) AddEntryEvent.NotRead(input, AiResult.Failed) else AddEntryEvent.AddedToConfirm(added.size))
+        // Only a missing exchange rate stops an entry; the form asks for that.
+        fill(entries.first(), source)
+        eventChannel.send(AddEntryEvent.Filled)
     }
+
+    /** Puts [entry] into the ledger to be confirmed. @return what is still open about it, or null when it needs a rate first. */
+    private suspend fun store(entry: AiEntry, source: EntrySource): EvidenceEntity? {
+        // Paying already made an entry from the notification; the receipt completes that one.
+        val captured = if (source == EntrySource.RECEIPT && entry.type == TransactionType.EXPENSE && entry.currency == MYR) {
+            transactions.capturedLike(entry.amountSen, entry.at())
+        } else {
+            null
+        }
+        val account = captured?.accountId ?: accountFor(entry) ?: return null
+        val rate = fxRates.state.value.rateMicros
+        val draft = EntryDraft(
+            type = entry.type,
+            amountSen = entry.amountSen,
+            categoryId = entry.categoryId ?: transactions.categoryOfNote(entry.type, entry.note) ?: captured?.categoryId
+                ?: if (entry.type == TransactionType.INCOME) "income.other" else "expense.other",
+            accountId = account,
+            occurredAt = captured?.occurredAt ?: entry.at(),
+            note = entry.note ?: captured?.note,
+            currency = entry.currency,
+            rateMicros = rate,
+        )
+        if (rate == null && draft.involvesSgd(currencyOf(account), null)) return null
+        val id = captured?.id ?: "ai-${UUID.randomUUID()}"
+        if (captured != null) transactions.update(id, draft) else transactions.addPending(id, draft, source)
+        // Someone talking means now unless they say otherwise; a receipt has its own time, so ask for it.
+        val asks = source == EntrySource.RECEIPT && captured == null
+        return EvidenceEntity(id, fileName = null, heard = null, why = null, dateMissing = asks && entry.date == null, timeMissing = asks && entry.time == null)
+    }
+
+    private suspend fun accountFor(entry: AiEntry): String? =
+        entry.accountId ?: form.value.accountId.takeIf { form.value.accountChosen } ?: usualAccount(entry)
 
     private suspend fun usualAccount(entry: AiEntry): String? {
         val active = accounts.observeActive().first().map { it.id }
@@ -515,17 +546,9 @@ class AddEntryViewModel(
     }
 
     private suspend fun fill(entry: AiEntry, source: EntrySource) {
-        // Paying already made an entry from the notification; the receipt completes that one.
-        val captured = if (source == EntrySource.RECEIPT && entry.type == TransactionType.EXPENSE && entry.currency == MYR) {
-            transactions.capturedLike(entry.amountSen, entry.at())
-        } else {
-            null
-        }
-        val account = captured?.accountId ?: entry.accountId ?: form.value.accountId.takeIf { form.value.accountChosen } ?: usualAccount(entry)
+        val account = accountFor(entry)
         form.update {
             it.copy(
-                editingId = captured?.id,
-                confirms = captured != null,
                 type = entry.type,
                 keypadText = AmountKeypad.fromSen(entry.amountSen),
                 currency = entry.currency,
@@ -533,10 +556,9 @@ class AddEntryViewModel(
                 categoryId = entry.categoryId,
                 accountId = account,
                 accountChosen = true,
-                occurredAt = captured?.occurredAt ?: entry.at(),
-                // Someone talking means now unless they say otherwise; a receipt has its own time, so ask for it.
-                dateMissing = source == EntrySource.RECEIPT && captured == null && entry.date == null,
-                timeMissing = source == EntrySource.RECEIPT && captured == null && entry.time == null,
+                occurredAt = entry.at(),
+                dateMissing = source == EntrySource.RECEIPT && entry.date == null,
+                timeMissing = source == EntrySource.RECEIPT && entry.time == null,
                 note = entry.note ?: it.note,
                 source = source,
             )
@@ -551,7 +573,7 @@ class AddEntryViewModel(
 
     private fun Form.toDraft(latestRate: Long?) = EntryDraft(
         type = type,
-        amountSen = AmountKeypad.totalSen(keypadText) ?: 0L,
+        amountSen = AmountKeypad.totalSen(keypadText)?.coerceAtLeast(0) ?: 0L,
         categoryId = categoryId,
         accountId = accountId,
         toAccountId = toAccountId,
@@ -567,7 +589,7 @@ class AddEntryViewModel(
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
                 with(app.container) {
-                    AddEntryViewModel(transactionRepository, accountRepository, categoryRepository, fxRates, clock, aiReader)
+                    AddEntryViewModel(transactionRepository, accountRepository, categoryRepository, fxRates, clock, aiReader, evidenceStore)
                 }
             }
         }

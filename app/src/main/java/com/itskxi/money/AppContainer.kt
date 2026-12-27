@@ -29,6 +29,7 @@ import com.itskxi.money.data.backup.SharedPrefsBackupSettings
 import com.itskxi.money.data.capture.CaptureAccounts
 import com.itskxi.money.data.capture.CaptureDatabase
 import com.itskxi.money.data.capture.CaptureRepository
+import com.itskxi.money.data.capture.EvidenceStore
 import com.itskxi.money.data.capture.OnDeviceTextFinder
 import com.itskxi.money.data.capture.PaymentRecorder
 import com.itskxi.money.data.capture.ScreenshotImporter
@@ -39,6 +40,7 @@ import com.itskxi.money.ui.budgets.BudgetAlerts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
 import java.time.Clock
 
 /**
@@ -51,6 +53,7 @@ class AppContainer(
     val preferences: UiPreferences,
     val fxRates: FxRates,
     captureDatabase: () -> CaptureDatabase,
+    evidenceDirectory: File,
     val textFinder: TextFinder,
     captureSettings: SharedPreferences,
     val budgetAlerts: BudgetAlerts,
@@ -73,7 +76,9 @@ class AppContainer(
     val budgetRepository by lazy { BudgetRepository(database, clock) }
     val captureAccounts by lazy { CaptureAccounts(captureSettings) }
     val paymentRecorder by lazy { PaymentRecorder(database, transactionRepository, captureAccounts) }
-    val captureRepository by lazy { CaptureRepository(captureDatabase(), paymentRecorder, clock) }
+    private val captures by lazy { captureDatabase() }
+    val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, clock) }
+    val evidenceStore by lazy { EvidenceStore({ captures }, database.transactionDao(), evidenceDirectory) }
     val screenshotImporter by lazy { ScreenshotImporter(paymentRecorder, textFinder) }
     val backupManager by lazy { BackupManager(database, coverStore.directory, clock) }
     val driveBackup by lazy { DriveBackup(backupManager, driveAuth, driveFiles, backupSettings, clock) }
@@ -91,6 +96,8 @@ class AppContainer(
             preferences = SharedPrefsUiPreferences(context),
             fxRates = FxRates.create(context),
             captureDatabase = { CaptureDatabase.create(context) },
+            // Android leaves this folder out of every backup.
+            evidenceDirectory = File(context.applicationContext.noBackupFilesDir, "evidence"),
             textFinder = OnDeviceTextFinder(context.applicationContext),
             captureSettings = context.applicationContext
                 .getSharedPreferences(CaptureAccounts.FILE_NAME, Context.MODE_PRIVATE),

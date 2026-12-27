@@ -33,19 +33,26 @@ class MigrationTest {
     fun version3KeepsEveryRow() = keepsEveryRow(3)
 
     @Test
-    fun capturesVersion1KeepsEveryRow() = runTest {
+    fun capturesVersion1KeepsEveryRow() = capturesKeepEveryRow(1)
+
+    /** The version on the owner's phone before entries had evidence. */
+    @Test
+    fun capturesVersion2KeepsEveryRow() = capturesKeepEveryRow(2)
+
+    private fun capturesKeepEveryRow(version: Int) = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "captures-migration-test.db"
         context.deleteDatabase(name)
         val file = context.getDatabasePath(name).also { it.parentFile!!.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
-            createOld(old, CaptureDatabase::class.java, 1)
+            createOld(old, CaptureDatabase::class.java, version)
             old.execSQL("INSERT INTO captures (id,packageName,title,text,postedAt) VALUES ('c','app','Card','RM 1.00','2026-12-01T10:00:00')")
         }
         val db = Room.databaseBuilder(context, CaptureDatabase::class.java, name).allowMainThreadQueries().build()
         try {
             val row = db.captureDao().observeAll().first().single()
             assertEquals("RM 1.00" to null, row.text to row.entryId)
+            assertEquals(0, db.evidenceDao().all().size)
         } finally {
             db.close()
             context.deleteDatabase(name)

@@ -88,7 +88,7 @@ class AddEntryViewModelTest {
     fun keypadCategoryAndSaveAddAnEntry() = runTest {
         viewModel.start()
         awaitState { !it.loading && it.categories.isNotEmpty() }
-        type("12.5+3")
+        type("1250+300")
         viewModel.selectCategory("expense.food")
         viewModel.selectCategory("expense.food.meals")
         val ready = awaitState { it.selectedCategoryId == "expense.food.meals" && it.amountSen == 1550L }
@@ -157,7 +157,7 @@ class AddEntryViewModelTest {
     fun editingLoadsAndUpdatesTheEntry() = runTest {
         viewModel.start()
         awaitState { !it.loading && it.categories.isNotEmpty() }
-        type("8")
+        type("800")
         viewModel.selectCategory("expense.transport")
         awaitState { it.canSave }
         viewModel.save()
@@ -166,11 +166,11 @@ class AddEntryViewModelTest {
 
         viewModel.start(id)
         val editing = awaitState { it.isEdit && !it.loading }
-        assertEquals("8", editing.keypadText)
+        assertEquals("800", editing.keypadText)
         assertEquals("expense.transport", editing.selectedCategoryId)
 
         viewModel.pressKey(AmountKeypad.CLEAR)
-        type("9.9")
+        type("990")
         awaitState { it.amountSen == 990L }
         viewModel.save()
         assertEquals(AddEntryEvent.Saved(wasEdit = true), viewModel.events.first())

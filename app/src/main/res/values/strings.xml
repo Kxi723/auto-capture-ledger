@@ -88,9 +88,13 @@
     <string name="add_account_picker_to_title">To account</string>
     <string name="add_account_picker_empty">No other accounts available</string>
     <string name="add_note_placeholder">Add a note</string>
-    <string name="add_key_dot_cd">Decimal point</string>
     <string name="add_key_backspace_cd">Backspace</string>
     <string name="add_key_plus_cd">Plus</string>
+    <string name="add_key_minus_cd">Minus</string>
+    <string name="add_key_times_cd">Times</string>
+    <string name="add_key_divide_cd">Divided by</string>
+    <string name="add_key_equals_cd">Equals</string>
+    <string name="add_suggestions_back_cd">Back to suggestions</string>
     <string name="add_key_clear_cd">Clear</string>
     <string name="add_key_save">Save</string>
     <string name="add_problem_amount">Enter an amount</string>

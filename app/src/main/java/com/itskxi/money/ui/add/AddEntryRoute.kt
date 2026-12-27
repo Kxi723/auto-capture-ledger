@@ -33,7 +33,7 @@ data class AddEntryActions(
     /** Close without saving (the X button, back gesture or swipe down). */
     val onClose: () -> Unit = {},
     val onSelectType: (TransactionType) -> Unit = {},
-    /** '0'..'9', '.', '+', AmountKeypad.BACKSPACE or AmountKeypad.CLEAR. */
+    /** '0'..'9' or one of the keys of domain.AmountKeypad. */
     val onKey: (Char) -> Unit = {},
     /** A top-level tile or a sub-category chip was tapped. */
     val onSelectCategory: (categoryId: String) -> Unit = {},
@@ -99,7 +99,8 @@ fun AddEntryRoute(
                 }
                 AddEntryEvent.Filled -> showMessage(resources.getString(R.string.ai_check_and_save))
                 is AddEntryEvent.AddedToConfirm -> {
-                    showMessage(resources.getQuantityString(R.plurals.ai_added_pending, event.count, event.count))
+                    val added = resources.getQuantityString(R.plurals.ai_added_pending, event.count, event.count)
+                    showMessage(event.heard?.let { resources.getString(R.string.ai_heard, it, added) } ?: added)
                     close()
                 }
                 is AddEntryEvent.NotRead -> showMessage(resources.getString(event.text()))

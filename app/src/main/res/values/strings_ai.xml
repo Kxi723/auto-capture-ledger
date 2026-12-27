@@ -28,8 +28,16 @@
         <item quantity="one">%1$d entry added. Confirm it in the ledger.</item>
         <item quantity="other">%1$d entries added. Confirm them in the ledger.</item>
     </plurals>
+    <string name="ai_heard">Heard \u201C%1$s\u201D. %2$s</string>
+    <string name="ai_evidence_heard">You said</string>
+    <string name="ai_evidence_why">Why this category</string>
+    <string name="ai_evidence_photo_cd">Receipt photo, tap to enlarge</string>
+    <string name="ai_evidence_play">Play recording</string>
+    <string name="ai_evidence_stop">Stop</string>
+    <string name="ai_evidence_deleted_later">Deleted from this phone once you confirm</string>
+    <string name="ai_set_time_first">Set when it was paid</string>
     <string name="ai_key_title">AI settings</string>
-    <string name="ai_key_about">Uses your own Gemini API key. Receipt photos and recordings go to Google, with your category and account names. With a free key, Google may use them to improve its products. The key stays encrypted on this phone and is never backed up.</string>
+    <string name="ai_key_about">Uses your own Gemini API key. Receipt photos and recordings go to Google, with your category and account names. With a free key, Google may use them to improve its products. Photos and recordings stay on this phone until you confirm the entry. The key stays encrypted on this phone and is never backed up.</string>
     <string name="ai_model">Model</string>
     <string name="ai_model_default">%1$s, recommended</string>
     <string name="ai_model_unlisted">No longer offered by Google</string>
@@ -41,7 +49,7 @@
     <string name="ai_key_checking">Checking</string>
     <string name="ai_key_get">Get a key from Google AI Studio</string>
     <string name="ai_key_remove">Remove key</string>
-    <string name="ai_key_msg_saved">Key saved. The buttons are beside the note.</string>
+    <string name="ai_key_msg_saved">Key saved. The buttons are above the keypad.</string>
     <string name="ai_key_msg_untested">Key saved, but it could not be tested now</string>
     <string name="ai_key_msg_refused">Google does not accept this key. It was not saved.</string>
     <string name="ai_key_msg_removed">Key removed from this phone</string>

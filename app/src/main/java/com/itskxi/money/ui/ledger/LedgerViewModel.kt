@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
+import com.itskxi.money.data.capture.EvidenceEntity
+import com.itskxi.money.data.capture.EvidenceStore
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.FxRates
@@ -16,6 +18,7 @@ import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.data.inMyr
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -114,6 +118,8 @@ class LedgerViewModel(
     private val clock: Clock,
     /** Several months are put together here, off the main thread, so swiping stays smooth. */
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** Photos and recordings of entries to confirm; null where there are none. */
+    private val evidence: EvidenceStore? = null,
 ) : ViewModel() {
 
     private val controls = MutableStateFlow(Controls(month = YearMonth.now(clock)))
@@ -148,9 +154,9 @@ class LedgerViewModel(
         accounts.observeAll(),
         categoryNames,
         ious.observePeople(),
-        combine(combine(preferences.hideAmounts, preferences.countPending, ::Pair), preferences.calendarHintSeen, fxRates.state, ::Triple),
+        combine(combine(preferences.hideAmounts, preferences.countPending, evidence?.observe() ?: flowOf(emptyMap()), ::Triple), preferences.calendarHintSeen, fxRates.state, ::Triple),
     ) { (c, loaded), accountList, cats, people, (show, hintSeen, fx) ->
-        val (hide, countPending) = show
+        val (hide, countPending, proofs) = show
         val personNames = people.associate { it.id to it.name }
         val accountsById = accountList.associate {
             it.id to LedgerAccountUi(it.id, it.name, it.coverImagePath, it.currency)
@@ -161,7 +167,7 @@ class LedgerViewModel(
         val today = LocalDate.now(clock)
         val rowsByMonth = entries.mapNotNull { entry ->
                 val split = if (entry.type == TransactionType.EXPENSE) entry.splitGroupId?.let(splits::get) else null
-                entry.toRow(accountsById, cats, personNames, fx.rateMicros)?.copy(split = split.orEmpty())
+                entry.toRow(accountsById, cats, personNames, fx.rateMicros)?.copy(split = split.orEmpty(), evidence = proofs[entry.id]?.takeIf { entry.status == TransactionStatus.PENDING }?.toUi())
             }
             .filter { c.accountId == null || it.account.id == c.accountId || it.toAccount?.id == c.accountId }
             .groupBy { YearMonth.from(it.occurredAt) }
@@ -233,11 +239,21 @@ class LedgerViewModel(
         viewModelScope.launch { transactions.restore(entryId) }
     }
 
-    /** Confirms one pending entry. */
+    /** Confirms one pending entry; what it was made from is deleted then. One without a time must be edited first. */
     fun confirm(entryId: String) {
         viewModelScope.launch {
-            if (transactions.confirm(entryId)) eventChannel.send(LedgerEvent.Confirmed(1))
+            if (evidence?.of(entryId)?.run { dateMissing || timeMissing } == true) return@launch
+            if (transactions.confirm(entryId)) {
+                evidence?.drop(entryId)
+                eventChannel.send(LedgerEvent.Confirmed(1))
+            }
         }
+    }
+
+    private fun EvidenceEntity.toUi(): LedgerEvidenceUi {
+        val file = evidence?.file(this)?.path
+        val isPhoto = file?.endsWith(".jpg") == true
+        return LedgerEvidenceUi(file.takeIf { isPhoto }, file.takeIf { !isPhoto }, heard, why, whenMissing = dateMissing || timeMissing)
     }
 
     companion object {
@@ -248,7 +264,7 @@ class LedgerViewModel(
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
                 with(app.container) {
-                    LedgerViewModel(transactionRepository, accountRepository, categoryRepository, iouRepository, preferences, fxRates, clock)
+                    LedgerViewModel(transactionRepository, accountRepository, categoryRepository, iouRepository, preferences, fxRates, clock, evidence = evidenceStore)
                 }
             }
         }

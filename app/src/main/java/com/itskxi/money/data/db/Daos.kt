@@ -166,6 +166,13 @@ interface TransactionDao {
     )
     suspend fun pendingCaptured(amountSen: Long, from: LocalDateTime, until: LocalDateTime): List<TransactionEntity>
 
+    /** The category the owner last gave an entry with this [note]; null when there is none. */
+    @Query(
+        "SELECT t.categoryId FROM transactions t JOIN categories c ON c.id = t.categoryId WHERE t.deletedAt IS NULL AND t.status = 'CONFIRMED' " +
+            "AND t.type = :type AND t.note = :note COLLATE NOCASE AND c.archived = 0 AND c.deletedAt IS NULL ORDER BY t.occurredAt DESC LIMIT 1",
+    )
+    suspend fun categoryOfNote(type: TransactionType, note: String): String?
+
     /** What the owner confirmed between [from] and [until], for habits; made by hand or by paying, not by a rule. */
     @Query(
         "SELECT t.categoryId, t.accountId, t.occurredAt FROM transactions t JOIN categories c ON c.id = t.categoryId " +

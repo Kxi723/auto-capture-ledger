@@ -162,6 +162,36 @@ class LedgerScreenshotTest {
     }
 
     @Test
+    fun ledgerDetailVoice() = captureEvidence(
+        "ledger-detail-voice",
+        LedgerEvidenceUi(recordingPath = "voice.aac", heard = "Chicken rice tadi twelve ringgit, pakai e-wallet", why = "a dish is a meal"),
+    )
+
+    @Test
+    fun ledgerDetailReceipt() = captureEvidence("ledger-detail-receipt", LedgerEvidenceUi(photoPath = samplePhoto(3), why = "coffee is a drink", whenMissing = true))
+
+    private fun captureEvidence(name: String, evidence: LedgerEvidenceUi) {
+        compose.setContent {
+            MoneyTheme {
+                Surface(color = MoneyTheme.colors.bgSurface, modifier = Modifier.fillMaxSize()) {
+                    EntryDetailContent(
+                        row = sampleRows().first { it.isPending }.copy(evidence = evidence),
+                        hideAmounts = false,
+                        onConfirm = {},
+                        onEdit = {},
+                        onDelete = {},
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        Thread.sleep(400)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test
     fun ledgerDetailSplit() {
         compose.setContent {
             MoneyTheme {

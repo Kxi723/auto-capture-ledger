@@ -425,6 +425,10 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
     /** Entries of [type] in the [HABIT_DAYS] days before [at], to suggest categories and accounts from. */
     suspend fun habits(type: TransactionType, at: LocalDateTime): List<PastEntry> = dao.habits(type, at.minusDays(HABIT_DAYS), at)
 
+    /** The category the owner last gave an entry with this note; null when there is none. */
+    suspend fun categoryOfNote(type: TransactionType, note: String?): String? =
+        note?.trim()?.takeIf { it.isNotEmpty() }?.let { dao.categoryOfNote(type, it) }
+
     /** Up to [limit] transfer routes the owner uses most, for one-tap chips. */
     suspend fun frequentTransfers(limit: Int = 3): List<TransferShortcut> =
         frequentTransfers(

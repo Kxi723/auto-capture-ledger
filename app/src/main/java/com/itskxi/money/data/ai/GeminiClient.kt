@@ -95,11 +95,13 @@ class GeminiClient(private val ioDispatcher: CoroutineDispatcher = Dispatchers.I
         }
 
         private val ANSWER_FORMAT = JSONObject(
-            """{"mimeType":"APPLICATION_JSON","schema":{"type":"object","required":["entries"],"properties":{"entries":{
-            "type":"array","items":{"type":"object","required":["type","amount"],"properties":{
+            """{"mimeType":"APPLICATION_JSON","schema":{"type":"object","required":["heard","entries"],"propertyOrdering":["heard","entries"],"properties":{
+            "heard":{"type":["string","null"]},"entries":{
+            "type":"array","items":{"type":"object","required":["type","amount","note","why","category"],
+            "propertyOrdering":["type","amount","currency","note","why","category","account","date","time"],"properties":{
             "type":{"type":"string","enum":["expense","income"]},"amount":{"type":"string"},"currency":{"type":"string"},
             "category":{"type":["string","null"]},"account":{"type":["string","null"]},"date":{"type":["string","null"]},
-            "time":{"type":["string","null"]},"note":{"type":["string","null"]}}}}}}}""",
+            "time":{"type":["string","null"]},"note":{"type":["string","null"]},"why":{"type":["string","null"]}}}}}}}""",
         )
 
         /** The words of the first answer, without the model's thoughts. */

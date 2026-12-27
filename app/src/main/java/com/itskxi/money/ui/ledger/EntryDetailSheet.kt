@@ -332,6 +332,8 @@ fun EntryDetailContent(
             )
         }
 
+        row.evidence?.let { EvidenceBlock(it, Modifier.padding(bottom = 14.dp)) }
+
         HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
 
         detailRows.forEachIndexed { index, field ->
@@ -345,8 +347,10 @@ fun EntryDetailContent(
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (row.isPending) {
+                // Without a time it cannot be confirmed yet; the form asks for it.
+                val asksWhen = row.evidence?.whenMissing == true
                 Button(
-                    onClick = onConfirm,
+                    onClick = if (asksWhen) onEdit else onConfirm,
                     shape = RoundedCornerShape(MoneyRadius.Tile),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
@@ -357,13 +361,13 @@ fun EntryDetailContent(
                         .height(ActionButtonHeight),
                 ) {
                     Icon(
-                        imageVector = MoneyIcons.Check,
+                        imageVector = if (asksWhen) MoneyIcons.Clock else MoneyIcons.Check,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = stringResource(R.string.ledger_detail_confirm),
+                        text = stringResource(if (asksWhen) R.string.ai_set_time_first else R.string.ledger_detail_confirm),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )

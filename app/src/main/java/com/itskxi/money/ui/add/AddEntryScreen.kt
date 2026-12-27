@@ -2,6 +2,7 @@ package com.itskxi.money.ui.add
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -12,11 +13,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,7 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -94,15 +95,14 @@ private val ScreenHorizontalPadding = 14.dp
 private val HeaderButtonSize = 48.dp
 private val CloseIconSize = 20.dp
 private val TypeTabMinHeight = 34.dp
-private val AmountCardCornerRadius = 16.dp
 private val CurrencyPillHeight = 34.dp
 private val CurrencyTouchMinSize = 44.dp
 private val CurrencyIconSize = 13.dp
 private val RateEditIconSize = 12.dp
 private val RateRowMinHeight = 32.dp
-private val MetaPillMinHeight = 32.dp
+private val MetaPillMinHeight = 38.dp
 private val MetaIconSize = 14.dp
-private val NoteInputHeight = 40.dp
+private val NoteInputHeight = 38.dp
 private val NoteInputCornerRadius = 12.dp
 private const val TabularNumbers = "tnum"
 private val RateDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
@@ -161,9 +161,6 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
         }
     }
 
-    val accountNames = remember(state.accounts) {
-        state.accounts.associate { it.id to it.name }
-    }
     val problemText = firstProblemMessage(state.problems)
 
     AnimatedVisibility(
@@ -206,48 +203,8 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                 if (state.loading) {
                     Spacer(Modifier.weight(1f))
                 } else {
-                    AmountPanel(
-                        amountSen = state.amountSen,
-                        currency = state.currency,
-                        keypadText = state.keypadText,
-                        showSum = state.showSum,
-                        usesRate = state.usesRate,
-                        converted = state.converted,
-                        rateMicros = state.rateMicros,
-                        rateDate = state.rateDate,
-                        onToggleCurrency = {
-                            focusManager.clearFocus()
-                            actions.onToggleCurrency()
-                        },
-                        onEditRate = {
-                            focusManager.clearFocus()
-                            showRateDialog = true
-                        },
-                    )
-
-                    if (showProblemHint && problemText != null) {
-                        Text(
-                            text = problemText,
-                            fontSize = 12.sp,
-                            color = colors.inkSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(
-                                start = ScreenHorizontalPadding + 4.dp,
-                                end = ScreenHorizontalPadding + 4.dp,
-                                bottom = 6.dp,
-                            ),
-                        )
-                    }
-
                     if (state.accounts.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 text = stringResource(R.string.add_no_accounts),
                                 style = MoneyTheme.type.rowTitle,
@@ -256,92 +213,87 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                             )
                         }
                     } else {
+                        // The cards take what the rest leaves, so a larger phone shows larger cards and never a gap.
+                        if (state.type == TransactionType.TRANSFER) {
+                            TransferCards(
+                                from = state.accounts.firstOrNull { it.id == state.accountId },
+                                to = state.accounts.firstOrNull { it.id == state.toAccountId },
+                                onPickFrom = {
+                                    focusManager.clearFocus()
+                                    accountPickerMode = AccountPickerMode.TransferFrom
+                                },
+                                onPickTo = {
+                                    focusManager.clearFocus()
+                                    accountPickerMode = AccountPickerMode.TransferTo
+                                },
+                                modifier = Modifier.weight(1f).padding(horizontal = ScreenHorizontalPadding + 4.dp),
+                            )
+                        } else {
+                            AccountPager(
+                                accounts = state.accounts,
+                                accountId = state.accountId,
+                                onSelect = actions.onSelectAccount,
+                                onPick = {
+                                    focusManager.clearFocus()
+                                    accountPickerMode = AccountPickerMode.Primary
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
                         Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = ScreenHorizontalPadding)
-                                .padding(bottom = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenHorizontalPadding).padding(bottom = 9.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            AmountPanel(
+                                state = state,
+                                problem = problemText.takeIf { showProblemHint },
+                                onSwapAccounts = {
+                                    focusManager.clearFocus()
+                                    actions.onSwapAccounts()
+                                },
+                                onToggleCurrency = {
+                                    focusManager.clearFocus()
+                                    actions.onToggleCurrency()
+                                },
+                                onEditRate = {
+                                    focusManager.clearFocus()
+                                    showRateDialog = true
+                                },
+                            )
                             if (state.type == TransactionType.TRANSFER) {
-                                TransferPanel(
-                                    fromAccountName = state.accountId?.let { accountNames[it] },
-                                    toAccountName = state.toAccountId?.let { accountNames[it] },
-                                    shortcuts = state.transferShortcuts,
-                                    onPickFrom = {
-                                        focusManager.clearFocus()
-                                        accountPickerMode = AccountPickerMode.TransferFrom
-                                    },
-                                    onPickTo = {
-                                        focusManager.clearFocus()
-                                        accountPickerMode = AccountPickerMode.TransferTo
-                                    },
-                                    onSwapAccounts = {
-                                        focusManager.clearFocus()
-                                        actions.onSwapAccounts()
-                                    },
-                                    onApplyShortcut = { shortcut ->
-                                        focusManager.clearFocus()
-                                        actions.onApplyShortcut(shortcut)
-                                    },
-                                )
-                            } else {
-                                if (state.suggestions.isNotEmpty()) {
-                                    SuggestionRow(
-                                        suggestions = state.suggestions,
-                                        selectedCategoryId = state.selectedCategoryId,
-                                        onSelect = { id ->
-                                            focusManager.clearFocus()
-                                            actions.onSelectCategory(id)
-                                        },
-                                    )
+                                TransferShortcuts(state.transferShortcuts) { shortcut ->
+                                    focusManager.clearFocus()
+                                    actions.onApplyShortcut(shortcut)
                                 }
-                                CategoryGrid(
+                            } else {
+                                CategoryPad(
                                     categories = state.categories,
-                                    selectedTopCategoryId = state.selectedTopCategoryId,
-                                    selectedCategoryId = state.selectedCategoryId,
-                                    onSelectCategory = { id ->
+                                    suggestions = state.suggestions,
+                                    selectedTopId = state.selectedTopCategoryId,
+                                    selectedId = state.selectedCategoryId,
+                                    onSelect = { id ->
                                         focusManager.clearFocus()
                                         actions.onSelectCategory(id)
                                     },
                                 )
                             }
-
-                            MetaRow(
-                                type = state.type,
-                                accountName = state.accountId?.let { accountNames[it] },
-                                accountCurrency = state.accountCurrency,
-                                occurredAt = state.occurredAt,
-                                dateMissing = state.dateMissing,
-                                timeMissing = state.timeMissing,
-                                feeSen = state.feeSen,
-                                onPickAccount = {
-                                    focusManager.clearFocus()
-                                    accountPickerMode = AccountPickerMode.Primary
-                                },
-                                onPickDateTime = {
-                                    focusManager.clearFocus()
-                                    showDateTimePicker = true
-                                },
-                                onEditFee = {
-                                    focusManager.clearFocus()
-                                    showFeeDialog = true
-                                },
-                            )
-
-                            if (state.aiReady && !state.isEdit && state.type != TransactionType.TRANSFER) {
-                                AiRow(
-                                    reading = state.aiReading,
-                                    onReceipt = actions.onReceipt,
-                                    onVoice = actions.onVoice,
-                                    onProblem = actions.onProblem,
-                                ) {
-                                    NoteInput(value = state.note, onValueChange = actions.onSetNote)
-                                }
-                            } else {
-                                NoteInput(value = state.note, onValueChange = actions.onSetNote)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                WhenAndFee(
+                                    state = state,
+                                    onPickDateTime = {
+                                        focusManager.clearFocus()
+                                        showDateTimePicker = true
+                                    },
+                                    onEditFee = {
+                                        focusManager.clearFocus()
+                                        showFeeDialog = true
+                                    },
+                                )
+                                NoteInput(value = state.note, onValueChange = actions.onSetNote, Modifier.weight(1f))
+                            }
+                            if (state.aiReady && !state.isEdit && state.type != TransactionType.TRANSFER && !imeVisible) {
+                                AiRow(reading = state.aiReading, onReceipt = actions.onReceipt, onVoice = actions.onVoice, onProblem = actions.onProblem)
                             }
                         }
                     }
@@ -522,99 +474,85 @@ private fun AddHeader(
     }
 }
 
+/** The account's name, the amount and what it is worked out from, with the currency button and the rate line. */
 @Composable
-private fun AmountPanel(
-    amountSen: Long,
-    currency: String,
-    keypadText: String,
-    showSum: Boolean,
-    usesRate: Boolean,
-    converted: ConvertedAmountUi?,
-    rateMicros: Long?,
-    rateDate: LocalDate?,
-    onToggleCurrency: () -> Unit,
-    onEditRate: () -> Unit,
-) {
+private fun AmountPanel(state: AddEntryUiState, problem: String?, onSwapAccounts: () -> Unit, onToggleCurrency: () -> Unit, onEditRate: () -> Unit) {
     val colors = MoneyTheme.colors
-    val cardShape = RoundedCornerShape(AmountCardCornerRadius)
-    val amountColor = if (amountSen > 0L) colors.inkPrimary else colors.inkMuted
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, bottom = 8.dp)
-            .clip(cardShape)
-            .background(colors.bgSurface)
-            .border(1.dp, colors.borderHairline, cardShape)
-            .padding(start = 14.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 5.dp),
-            ) {
+    val account = state.accounts.firstOrNull { it.id == state.accountId }?.name.takeIf { state.type != TransactionType.TRANSFER }
+    Column(Modifier.fillMaxWidth().padding(start = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = formatMoney(amountSen, currency),
-                    style = MoneyTheme.type.assetsAmount.copy(
-                        fontSize = 26.sp,
-                        letterSpacing = (-0.02).em,
-                        lineHeight = 30.sp,
-                    ),
-                    color = amountColor,
+                    // One line for what matters most now, so that nothing below moves while typing.
+                    text = problem ?: if (state.showSum) AmountKeypad.display(state.keypadText) else account.orEmpty(),
+                    style = MoneyTheme.type.rowMeta.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = if (problem != null) FontWeight.SemiBold else FontWeight.Medium),
+                    color = if (problem != null) colors.danger else colors.inkMuted,
+                    maxLines = 1,
+                    // The end of a long sum is what is being typed.
+                    overflow = if (state.showSum && problem == null) TextOverflow.StartEllipsis else TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = formatMoney(state.amountSen, state.currency),
+                    style = MoneyTheme.type.assetsAmount.copy(fontSize = 31.sp, letterSpacing = (-0.02).em, lineHeight = 37.sp),
+                    color = if (state.amountSen > 0L) colors.inkPrimary else colors.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (showSum) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = AmountKeypad.display(keypadText),
-                        style = MoneyTheme.type.rowMeta.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                        color = colors.inkMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
-
-            CurrencyTogglePill(
-                currency = currency,
-                onClick = onToggleCurrency,
-            )
+            if (state.type == TransactionType.TRANSFER) SwapButton(onSwapAccounts)
+            CurrencyTogglePill(currency = state.currency, onClick = onToggleCurrency)
         }
-
         AnimatedVisibility(
-            visible = usesRate,
-            enter = expandVertically(
-                animationSpec = tween(
-                    durationMillis = MoneyMotion.FAST_MILLIS,
-                    easing = MoneyMotion.Standard,
-                ),
-            ) + fadeIn(animationSpec = tween(durationMillis = MoneyMotion.FAST_MILLIS)),
-            exit = shrinkVertically(
-                animationSpec = tween(
-                    durationMillis = MoneyMotion.FAST_MILLIS,
-                    easing = MoneyMotion.Standard,
-                ),
-            ) + fadeOut(animationSpec = tween(durationMillis = MoneyMotion.FAST_MILLIS)),
+            visible = state.usesRate,
+            enter = expandVertically(tween(MoneyMotion.FAST_MILLIS, easing = MoneyMotion.Standard)) + fadeIn(tween(MoneyMotion.FAST_MILLIS)),
+            exit = shrinkVertically(tween(MoneyMotion.FAST_MILLIS, easing = MoneyMotion.Standard)) + fadeOut(tween(MoneyMotion.FAST_MILLIS)),
         ) {
-            RateInfoRow(
-                converted = converted,
-                rateMicros = rateMicros,
-                rateDate = rateDate,
-                onEditRate = onEditRate,
-                modifier = Modifier.padding(end = 5.dp),
+            RateInfoRow(converted = state.converted, rateMicros = state.rateMicros, rateDate = state.rateDate, onEditRate = onEditRate)
+        }
+    }
+}
+
+/** Turns a transfer around. */
+@Composable
+private fun SwapButton(onClick: () -> Unit) {
+    val colors = MoneyTheme.colors
+    var turns by remember { mutableIntStateOf(0) }
+    val rotation by animateFloatAsState(turns * 180f, tween(MoneyMotion.MEDIUM_MILLIS, easing = MoneyMotion.Standard), label = "swap")
+    IconButton(
+        onClick = {
+            turns++
+            onClick()
+        },
+        modifier = Modifier.size(CurrencyTouchMinSize),
+    ) {
+        Icon(
+            MoneyIcons.Repeat,
+            stringResource(R.string.add_transfer_swap_cd),
+            tint = colors.accentInk,
+            modifier = Modifier.clip(CircleShape).background(colors.bgAccentSoft).padding(9.dp).size(17.dp).graphicsLayer { rotationZ = rotation },
+        )
+    }
+}
+
+/** Transfers the owner makes often, each one tap away. */
+@Composable
+private fun TransferShortcuts(shortcuts: List<TransferShortcutUi>, onApply: (TransferShortcutUi) -> Unit) {
+    if (shortcuts.isEmpty()) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        shortcuts.forEach { shortcut ->
+            MetaPill(
+                text = stringResource(R.string.add_transfer_shortcut, shortcut.fromName, shortcut.toName, formatMoney(shortcut.amountSen, shortcut.currency)),
+                icon = null,
+                highlighted = false,
+                tabular = true,
+                onClick = { onApply(shortcut) },
             )
         }
     }
 }
 
 /**
- * Pill button on the right of the amount card that toggles between MYR and SGD while preserving
+ * Pill button on the right of the amount that toggles between MYR and SGD while preserving
  * a minimum 44dp touch target around the 34dp visual pill.
  *
  * @param currency currently active currency code ("MYR" or "SGD").
@@ -674,7 +612,7 @@ private fun CurrencyTogglePill(
 }
 
 /**
- * Conversion and exchange-rate footer row inside [AmountPanel], shown whenever Singapore dollars
+ * Conversion and exchange-rate row under the amount, shown whenever Singapore dollars
  * are involved in the current entry.
  *
  * @param converted converted amount in the opposite currency, or null when zero or rate is missing.
@@ -790,61 +728,29 @@ private fun RateInfoRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MetaRow(
-    type: TransactionType,
-    accountName: String?,
-    accountCurrency: String,
-    occurredAt: LocalDateTime,
-    dateMissing: Boolean,
-    timeMissing: Boolean,
-    feeSen: Long,
-    onPickAccount: () -> Unit,
-    onPickDateTime: () -> Unit,
-    onEditFee: () -> Unit,
-) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (type != TransactionType.TRANSFER) {
-            MetaPill(
-                text = accountName ?: stringResource(R.string.add_select_account),
-                icon = MoneyIcons.Card,
-                highlighted = false,
-                onClick = onPickAccount,
-            )
-        }
-
+private fun WhenAndFee(state: AddEntryUiState, onPickDateTime: () -> Unit, onEditFee: () -> Unit) {
+    val at = state.occurredAt
+    MetaPill(
+        text = when {
+            state.dateMissing && state.timeMissing -> stringResource(R.string.add_when_both)
+            state.dateMissing -> stringResource(R.string.add_when_date, at.format(TimeOnlyFormatter))
+            state.timeMissing -> stringResource(R.string.add_when_time, at.format(RateDateFormatter))
+            else -> entryDateTimeLabel(at)
+        },
+        icon = MoneyIcons.Clock,
+        highlighted = state.dateMissing || state.timeMissing,
+        tabular = true,
+        onClick = onPickDateTime,
+    )
+    if (state.type == TransactionType.TRANSFER) {
         MetaPill(
-            text = when {
-                dateMissing && timeMissing -> stringResource(R.string.add_when_both)
-                dateMissing -> stringResource(R.string.add_when_date, occurredAt.format(TimeOnlyFormatter))
-                timeMissing -> stringResource(R.string.add_when_time, occurredAt.format(RateDateFormatter))
-                else -> entryDateTimeLabel(occurredAt)
-            },
-            icon = MoneyIcons.Clock,
-            highlighted = dateMissing || timeMissing,
-            tabular = true,
-            onClick = onPickDateTime,
+            text = if (state.feeSen > 0L) stringResource(R.string.add_fee_value, formatMoney(state.feeSen, state.accountCurrency)) else stringResource(R.string.add_fee_add),
+            icon = null,
+            highlighted = state.feeSen > 0L,
+            tabular = state.feeSen > 0L,
+            onClick = onEditFee,
         )
-
-        if (type == TransactionType.TRANSFER) {
-            val feeText = if (feeSen > 0L) {
-                stringResource(R.string.add_fee_value, formatMoney(feeSen, accountCurrency))
-            } else {
-                stringResource(R.string.add_fee_add)
-            }
-            MetaPill(
-                text = feeText,
-                icon = null,
-                highlighted = feeSen > 0L,
-                tabular = feeSen > 0L,
-                onClick = onEditFee,
-            )
-        }
     }
 }
 
@@ -898,6 +804,7 @@ private fun MetaPill(
 private fun NoteInput(
     value: String,
     onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
     val focusManager = LocalFocusManager.current
@@ -922,7 +829,7 @@ private fun NoteInput(
         keyboardActions = KeyboardActions(
             onDone = { focusManager.clearFocus() },
         ),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(NoteInputHeight)
             .clip(shape)
@@ -977,7 +884,7 @@ private fun AddEntryExpensePreview() {
             state = AddEntryUiState(
                 loading = false,
                 type = TransactionType.EXPENSE,
-                keypadText = "12.5+3",
+                keypadText = "1250+300",
                 amountSen = 1_550L,
                 showSum = true,
                 categories = listOf(
@@ -1019,7 +926,7 @@ private fun AddEntryTransferPreview() {
             state = AddEntryUiState(
                 loading = false,
                 type = TransactionType.TRANSFER,
-                keypadText = "50",
+                keypadText = "5000",
                 amountSen = 5_000L,
                 showSum = false,
                 accounts = listOf(
@@ -1050,7 +957,7 @@ private fun AddEntrySgdPreview() {
             state = AddEntryUiState(
                 loading = false,
                 type = TransactionType.EXPENSE,
-                keypadText = "12",
+                keypadText = "1200",
                 amountSen = 1_200L,
                 showSum = false,
                 categories = listOf(

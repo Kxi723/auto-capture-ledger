@@ -95,7 +95,7 @@ class AddEntryCurrencyTest {
     @Test
     fun sgdOnARinggitCardKeepsBothAmounts() = runTest {
         rates.refresh()
-        openWith("12")
+        openWith("1200")
         assertFalse(state { it.amountSen == 1200L }.usesRate)
         viewModel.toggleCurrency()
         val typed = state { it.currency == SGD }
@@ -116,12 +116,12 @@ class AddEntryCurrencyTest {
         // Editing shows what was typed, with the rate of that day.
         viewModel.start(saved.id)
         val edit = state { it.isEdit }
-        assertEquals(listOf<Any?>("12", SGD, 3_300_000L), listOf(edit.keypadText, edit.currency, edit.rateMicros))
+        assertEquals(listOf<Any?>("1200", SGD, 3_300_000L), listOf(edit.keypadText, edit.currency, edit.rateMicros))
     }
 
     @Test
     fun needsARateBeforeTheFirstDownload() = runTest {
-        openWith("12")
+        openWith("1200")
         viewModel.toggleCurrency()
         val blocked = state { it.currency == SGD }
         assertEquals(setOf(EntryProblem.RateMissing), blocked.problems)
@@ -132,7 +132,7 @@ class AddEntryCurrencyTest {
     @Test
     fun currencyFollowsTheAccountUntilTheOwnerChooses() = runTest {
         rates.refresh()
-        openWith("5")
+        openWith("500")
         viewModel.selectAccount(sgCash)
         state { it.currency == SGD }
         viewModel.selectAccount(card)
@@ -149,7 +149,7 @@ class AddEntryCurrencyTest {
     @Test
     fun totalsAreInRinggitEverywhere() = runTest {
         rates.refresh()
-        openWith("12")
+        openWith("1200")
         viewModel.selectAccount(sgCash)
         state { it.accountId == sgCash && it.canSave }
         viewModel.save()

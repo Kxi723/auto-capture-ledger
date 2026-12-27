@@ -30,6 +30,45 @@ data class CaptureEntity(
     val entryId: String? = null,
 )
 
+/**
+ * What an entry read by the AI was made from, until the owner confirms the entry. Added in version 3.
+ *
+ * @property fileName photo or recording in the folder of [EvidenceStore]; several entries can share one.
+ * @property heard what was said, word for word.
+ * @property why the AI's reason for the category.
+ * @property dateMissing the date could not be read, so the entry has a stand-in until the owner sets it.
+ */
+@Entity(tableName = "evidence")
+data class EvidenceEntity(
+    @PrimaryKey val entryId: String,
+    val fileName: String?,
+    val heard: String?,
+    val why: String?,
+    val dateMissing: Boolean,
+    val timeMissing: Boolean,
+)
+
+@Dao
+interface EvidenceDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(evidence: EvidenceEntity)
+
+    @Query("SELECT * FROM evidence")
+    fun observeAll(): Flow<List<EvidenceEntity>>
+
+    @Query("SELECT * FROM evidence")
+    suspend fun all(): List<EvidenceEntity>
+
+    @Query("SELECT * FROM evidence WHERE entryId = :entryId")
+    suspend fun byEntry(entryId: String): EvidenceEntity?
+
+    @Query("UPDATE evidence SET dateMissing = 0, timeMissing = 0 WHERE entryId = :entryId")
+    suspend fun timeIsSet(entryId: String)
+
+    @Query("DELETE FROM evidence WHERE entryId = :entryId")
+    suspend fun delete(entryId: String)
+}
+
 @Dao
 interface CaptureDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -63,13 +102,19 @@ interface CaptureDao {
 }
 
 /**
- * Captured notifications, in a file of their own: they are kept for 30 days only, never go into a
- * backup, and nothing that happens here can touch the ledger.
+ * Captured notifications and what AI entries were made from, in a file of their own: they are kept for a while only,
+ * never go into a backup, and nothing that happens here can touch the ledger.
  */
-@Database(entities = [CaptureEntity::class], version = 2, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(
+    entities = [CaptureEntity::class, EvidenceEntity::class],
+    version = 3,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+)
 @TypeConverters(Converters::class)
 abstract class CaptureDatabase : RoomDatabase() {
     abstract fun captureDao(): CaptureDao
+    abstract fun evidenceDao(): EvidenceDao
 
     companion object {
         /** Also named in res/xml/backup_rules.xml and data_extraction_rules.xml, which leave it out. */
