@@ -7,7 +7,8 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -62,8 +65,11 @@ private val KeypadVerticalPadding = 8.dp
 private val KeyGap = 8.dp
 private val OperatorWidth = 64.dp
 
-/** Shorter swipes are a finger that slipped. */
-private val SwipeDistance = 36.dp
+/** More than the width of a key: anything shorter is a finger that slipped. */
+private val SwipeDistance = 110.dp
+
+/** How many times farther to the side than up or down a swipe goes. */
+private const val LEVEL = 2.5f
 
 /** Height of the keys with the space around them; more room makes them taller, up to the second. */
 internal val KeypadMinHeight = 220.dp
@@ -106,24 +112,13 @@ fun AmountKeypadPad(
     // 0 while the operators are away, 1 when they are in.
     val operators by animateFloatAsState(if (calculating) 1f else 0f, tween(MoneyMotion.FAST_MILLIS, easing = MoneyMotion.Standard), label = "operators")
     val key = (height - KeypadVerticalPadding * 2 - KeyGap * 3) / 4
-    val double = key * 2 + KeyGap
 
     Column(modifier = modifier.fillMaxWidth().background(colors.bgSurface)) {
         HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    var moved = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { moved = 0f },
-                        onDragEnd = { if (abs(moved) > SwipeDistance.toPx()) calculating = !calculating },
-                    ) { change, by ->
-                        change.consume()
-                        moved += by
-                    }
-                }
+                .pointerInput(enabled) { if (enabled) awaitWideSwipes { calculating = !calculating } }
                 .navigationBarsPadding()
                 .padding(horizontal = KeypadHorizontalPadding, vertical = KeypadVerticalPadding),
         ) {
@@ -146,7 +141,7 @@ fun AmountKeypadPad(
                 }
                 KeyColumn {
                     KeypadButton(
-                        height = double,
+                        height = key,
                         background = colors.bgSubtle,
                         pressedBackground = colors.bgAccentSoft,
                         enabled = enabled,
@@ -161,7 +156,7 @@ fun AmountKeypadPad(
                             modifier = Modifier.size(BackspaceIconSize),
                         )
                     }
-                    SaveKey(double, enabled, canSave, onSave, onBlockedSave)
+                    SaveKey(key * 3 + KeyGap * 2, enabled, canSave, onSave, onBlockedSave)
                 }
             }
             if (operators > 0f) {
@@ -179,6 +174,29 @@ fun AmountKeypadPad(
                 }
             }
         }
+    }
+}
+
+/**
+ * Calls [onSwipe] for a long, level swipe. Until it is one the keys keep the finger to themselves, so a tap that slides a
+ * little still types its digit, and typing fast never counts as a swipe.
+ */
+private suspend fun PointerInputScope.awaitWideSwipes(onSwipe: () -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    var swiped = false
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+        if (!change.pressed) {
+            if (swiped) change.consume()
+            break
+        }
+        val moved = change.position - down.position
+        if (!swiped && event.changes.size == 1 && abs(moved.x) > SwipeDistance.toPx() && abs(moved.x) > abs(moved.y) * LEVEL) {
+            swiped = true
+            onSwipe()
+        }
+        if (swiped) change.consume()
     }
 }
 

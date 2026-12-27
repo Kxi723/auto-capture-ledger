@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,31 +48,41 @@ import com.itskxi.money.R
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyTheme
 
-private val TileHeight = 48.dp
-private val TileGap = 5.dp
+private val TileHeight = 50.dp
 private val BarHeight = 38.dp
 
 /** A few categories fit in four columns, the twelve for spending need six. */
 private const val FEW = 8
 
 /**
- * Categories in as little room as they need: every top-level category as a small tile, and below them the parts of the
- * chosen one. The row of parts keeps its place while there are none, so nothing moves on the first tap.
+ * Categories in as little room as they need: every top-level category in one block divided by lines, and below it the
+ * parts of the chosen one. The row of parts keeps its place while there are none, so nothing moves on the first tap.
  */
 @Composable
 internal fun CategoryPad(categories: List<CategoryOption>, selectedTopId: String?, selectedId: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MoneyTheme.colors
     val parts = categories.firstOrNull { it.id == selectedTopId }?.children.orEmpty()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         val columns = if (categories.size <= FEW) 4 else 6
+        val shape = RoundedCornerShape(11.dp)
         // Two rows are always in sight; more categories scroll.
         Column(
-            Modifier.fillMaxWidth().heightIn(max = TileHeight * 2 + TileGap * 2 + 14.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(TileGap),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = TileHeight * 2 + 1.dp + if (categories.size > columns * 2) 14.dp else 0.dp)
+                .clip(shape)
+                .background(colors.bgSurface)
+                .border(1.dp, colors.borderHairline, shape)
+                .verticalScroll(rememberScrollState()),
         ) {
-            categories.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
-                    row.forEach { category -> PadTile(category, category.id == selectedTopId, Modifier.weight(1f)) { onSelect(category.id) } }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            categories.chunked(columns).forEachIndexed { at, row ->
+                if (at > 0) HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    repeat(columns) { column ->
+                        if (column > 0) Box(Modifier.width(1.dp).height(TileHeight).background(colors.borderHairline))
+                        val category = row.getOrNull(column)
+                        if (category == null) Spacer(Modifier.weight(1f)) else PadTile(category, category.id == selectedTopId, Modifier.weight(1f)) { onSelect(category.id) }
+                    }
                 }
             }
         }
@@ -130,20 +141,19 @@ private fun PartsBar(parts: List<CategoryOption>, selectedId: String?, onSelect:
 @Composable
 private fun PadTile(category: CategoryOption, isSelected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MoneyTheme.colors
-    val shape = RoundedCornerShape(11.dp)
-    val content = if (isSelected) colors.accentInk else colors.inkSecondary
+    val content = if (isSelected) colors.onAccent else colors.inkSecondary
     Column(
         modifier = modifier
             .height(TileHeight)
-            .clip(shape)
-            .background(if (isSelected) colors.bgAccentSoft else colors.bgSurface)
-            .border(if (isSelected) 1.5.dp else 1.dp, if (isSelected) colors.accent else colors.borderHairline, shape)
             .semantics {
                 selected = isSelected
                 contentDescription = category.name
             }
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 2.dp),
+            // The chosen one is filled like the chosen part below.
+            .padding(4.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isSelected) colors.accent else Color.Transparent),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {

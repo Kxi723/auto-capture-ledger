@@ -1,11 +1,13 @@
 package com.itskxi.money.ui.add
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,6 +45,18 @@ class KeypadSwipeTest {
         compose.onNodeWithContentDescription("Times").assertIsDisplayed()
         // Swiping types nothing.
         assertEquals("", typed)
+    }
+
+    @Test
+    fun aFingerThatSlipsStillTypes() {
+        // A little within the key, and half a swipe that ends on another one.
+        compose.onNodeWithContentDescription("5").performTouchInput { swipeRight(startX = centerX - 12f, endX = centerX + 12f, durationMillis = 60) }
+        assertEquals("5", typed)
+        compose.onRoot().performTouchInput { swipeRight(startX = 60f, endX = 150f) }
+        // Mostly up or down is no swipe either.
+        compose.onRoot().performTouchInput { swipe(Offset(60f, 30f), Offset(190f, 160f)) }
+        compose.onNodeWithContentDescription("Times").assertDoesNotExist()
+        assertEquals("5", typed)
     }
 
     @Test

@@ -121,7 +121,10 @@ private val NoteInputHeight = 44.dp
 private const val WHEN_SHARE = 0.42f
 
 /** Everything on the page but the card and the keys: tabs, amount, categories, time and the gaps. */
-private val AroundCardAndKeys = 315.dp
+private val AroundCardAndKeys = 322.dp
+
+/** Makes the room under the card look like the room above it, where the amount has some of its own. */
+private val BelowCard = 7.dp
 
 /** The AI buttons with the gap above them. */
 private val AiRowHeight = 50.dp
@@ -296,7 +299,7 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                             }
 
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenHorizontalPadding).padding(bottom = 9.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenHorizontalPadding).padding(top = BelowCard, bottom = 9.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 if (state.type == TransactionType.TRANSFER) {
