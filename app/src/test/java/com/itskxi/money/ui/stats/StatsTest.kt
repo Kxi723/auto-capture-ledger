@@ -134,8 +134,15 @@ class StatsTest {
         assertEquals(listOf("expense.other"), state { it.kind == CategoryKind.EXPENSE }.categories.map { it.id })
         // The bars stay put while a recent month is chosen, and follow an older one.
         assertEquals(december, november.trend.last().month)
+        viewModel.selectMonth(december.minusMonths(5))
+        assertTrue(state { it.month == december.minusMonths(5) }.let { it.trendIsLatest && it.trend.last().month == december })
+        // An older one stands among its neighbours: June between March and August.
         viewModel.selectMonth(december.minusMonths(6))
-        assertEquals(december.minusMonths(6), state { it.month == december.minusMonths(6) }.trend.last().month)
+        val june = state { it.month == december.minusMonths(6) }
+        assertEquals((3..8).map { YearMonth.of(2026, it) }, june.trend.map { it.month })
+        assertEquals(false, june.trendIsLatest)
+        viewModel.selectMonth(december.plusMonths(1))
+        assertEquals(december.plusMonths(1), state { it.month == december.plusMonths(1) }.trend.last().month)
     }
 
     @Test

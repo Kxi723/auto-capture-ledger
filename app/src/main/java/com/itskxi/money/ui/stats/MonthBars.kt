@@ -68,7 +68,7 @@ private const val UnselectedBarAlpha = 0.6f
  *
  * @param trend six months of totals, oldest first.
  * @param selectedMonth currently active month on the Stats screen.
- * @param isCurrentMonth true when [selectedMonth] is the current calendar month.
+ * @param isLatest true when the last of them is the current month.
  * @param hideAmounts true when amounts should be masked.
  * @param onSelectMonth called with the tapped month.
  */
@@ -76,18 +76,20 @@ private const val UnselectedBarAlpha = 0.6f
 fun MonthlyTrendCard(
     trend: List<StatsMonthUi>,
     selectedMonth: YearMonth,
-    isCurrentMonth: Boolean,
+    isLatest: Boolean,
     hideAmounts: Boolean,
     onSelectMonth: (YearMonth) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
     val shape = RoundedCornerShape(MoneyRadius.Card)
-    val lastTrendMonth = trend.lastOrNull()?.month
-    val title = if (lastTrendMonth == null || isCurrentMonth || lastTrendMonth != selectedMonth) {
+    val first = trend.firstOrNull()?.month
+    val last = trend.lastOrNull()?.month
+    val title = if (first == null || last == null || isLatest) {
         stringResource(R.string.stats_trend_title_last)
     } else {
-        stringResource(R.string.stats_trend_title_to, lastTrendMonth.format(MonthYearShortFormatter))
+        val start = if (first.year == last.year) MonthShortFormatter else MonthYearShortFormatter
+        stringResource(R.string.stats_trend_title_range, first.format(start), last.format(MonthYearShortFormatter))
     }
     val chartDescription = stringResource(R.string.stats_trend_chart_cd)
 
@@ -269,7 +271,7 @@ private fun MonthlyTrendCardPreview() {
         MonthlyTrendCard(
             trend = sampleTrend,
             selectedMonth = YearMonth.of(2026, 12),
-            isCurrentMonth = true,
+            isLatest = true,
             hideAmounts = false,
             onSelectMonth = {},
         )

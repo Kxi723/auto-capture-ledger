@@ -170,7 +170,7 @@ private fun StatsPage(
             MonthlyTrendCard(
                 trend = page.trend,
                 selectedMonth = page.month,
-                isCurrentMonth = page.isCurrentMonth,
+                isLatest = page.trendIsLatest,
                 hideAmounts = hideAmounts,
                 onSelectMonth = actions.onSelectMonth,
                 modifier = CardModifier,

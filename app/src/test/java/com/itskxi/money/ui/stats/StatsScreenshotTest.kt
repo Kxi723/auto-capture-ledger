@@ -110,6 +110,7 @@ class StatsScreenshotTest {
                             StatsMonthUi(emptyMonth.minusMonths(back.toLong()))
                         },
                         hideAmounts = false,
+                        trendIsLatest = false,
                     ),
                     actions = StatsActions(),
                 )
@@ -118,6 +119,18 @@ class StatsScreenshotTest {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/stats-empty.png")
     }
+
+    @Test
+    fun statsOlderMonth() = capture(
+        "stats-older",
+        ThemePalette.Light,
+        sampleStatsState().let { s ->
+            s.copy(
+                summary = s.summary.copy(month = YearMonth.of(2026, 6)), isCurrentMonth = false, trendIsLatest = false,
+                trend = s.trend.map { it.copy(month = it.month.minusMonths(4)) },
+            )
+        },
+    )
 
     @Test
     fun statsHidden() {

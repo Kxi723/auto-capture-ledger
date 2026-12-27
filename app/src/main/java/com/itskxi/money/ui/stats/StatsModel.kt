@@ -57,6 +57,9 @@ data class StatsPaceUi(
 /** How many months the bar chart covers. */
 const val STATS_MONTHS = 6
 
+/** How many months after an older one the bar chart goes on. */
+private const val MONTHS_AFTER = 2L
+
 /** How many months before make up the usual pace. */
 internal const val PACE_MONTHS = 3L
 
@@ -88,10 +91,14 @@ private fun TransactionEntity.counted(): Counted? = when {
 
 /**
  * Last month of the charts. It stays on the current month while [chosen] is within the last
- * [STATS_MONTHS] months, so tapping a bar does not move the bars; otherwise it is [chosen].
+ * [STATS_MONTHS] months, so tapping a bar does not move the bars. An older month stands among its neighbours, three
+ * before it and two after; a month still to come is the last one itself.
  */
-internal fun chartEnd(chosen: YearMonth, current: YearMonth): YearMonth =
-    if (chosen <= current && chosen > current.minusMonths(STATS_MONTHS.toLong())) current else chosen
+internal fun chartEnd(chosen: YearMonth, current: YearMonth): YearMonth = when {
+    chosen > current -> chosen
+    chosen > current.minusMonths(STATS_MONTHS.toLong()) -> current
+    else -> chosen.plusMonths(MONTHS_AFTER)
+}
 
 /** Totals of the [STATS_MONTHS] months ending with [last], oldest first; months without entries are 0. */
 internal fun monthTotals(entries: List<TransactionEntity>, last: YearMonth): List<StatsMonthUi> {

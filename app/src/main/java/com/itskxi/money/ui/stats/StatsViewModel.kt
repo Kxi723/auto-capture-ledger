@@ -37,6 +37,8 @@ data class StatsPageUi(
     val trend: List<StatsMonthUi>,
     val pace: StatsPaceUi?,
     val budget: BudgetUi?,
+    /** Whether [trend] ends with the current month. */
+    val trendIsLatest: Boolean = true,
 ) {
     val month: YearMonth get() = summary.month
 
@@ -66,6 +68,8 @@ data class StatsUiState(
     val hideAmounts: Boolean = false,
     /** The months before and after, ready for swiping to them. */
     val nearby: Map<YearMonth, StatsPageUi> = emptyMap(),
+    /** Whether [trend] ends with the current month. */
+    val trendIsLatest: Boolean = true,
 ) {
     val month: YearMonth get() = summary.month
 
@@ -75,7 +79,7 @@ data class StatsUiState(
     /** What to show for [month]; null while it is not loaded. */
     fun page(month: YearMonth): StatsPageUi? = when {
         loading -> null
-        month == this.month -> StatsPageUi(summary, isCurrentMonth, categories, trend, pace, budget)
+        month == this.month -> StatsPageUi(summary, isCurrentMonth, categories, trend, pace, budget, trendIsLatest)
         else -> nearby[month]
     }
 }
@@ -139,6 +143,7 @@ class StatsViewModel(
                 trend = trend,
                 pace = spendingPace(before, month, today),
                 budget = if (month == current) monthBudgets(budgetList, own, cats, month, today).total else null,
+                trendIsLatest = end == current,
             )
         }
         val shown = page(c.month)
@@ -154,6 +159,7 @@ class StatsViewModel(
             budget = shown.budget,
             hideAmounts = hide,
             nearby = (-NEARBY..NEARBY).filter { it != 0L }.map { c.month.plusMonths(it) }.associateWith(::page),
+            trendIsLatest = shown.trendIsLatest,
         )
     }.flowOn(dispatcher).stateIn(
         viewModelScope,

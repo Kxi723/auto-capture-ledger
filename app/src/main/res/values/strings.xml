@@ -329,7 +329,7 @@
     <string name="stats_empty_income">No income in %1$s</string>
     <string name="stats_subcategory_general">General</string>
     <string name="stats_trend_title_last">Last 6 months</string>
-    <string name="stats_trend_title_to">6 months to %1$s</string>
+    <string name="stats_trend_title_range">%1$s to %2$s</string>
     <string name="stats_trend_legend_spent">Spent</string>
     <string name="stats_trend_legend_income">Income</string>
     <string name="stats_trend_chart_cd">Six month spending and income chart</string>
