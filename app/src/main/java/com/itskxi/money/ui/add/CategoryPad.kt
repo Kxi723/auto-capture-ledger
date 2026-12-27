@@ -49,8 +49,12 @@ import com.itskxi.money.ui.theme.MoneyTheme
 private val TileHeight = 50.dp
 private val BarHeight = 38.dp
 
-/** A few categories fit in four columns, the twelve for spending need six. */
-private const val FEW = 8
+/** Two rows of wide tiles: three by two for a few categories, five by two for more, and six only when that saves scrolling. */
+private fun columnsFor(count: Int): Int = when {
+    count <= 6 -> 3
+    count in 11..12 -> 6
+    else -> 5
+}
 
 /**
  * Categories in as little room as they need: every top-level category in one block divided by lines, and below it the
@@ -61,7 +65,7 @@ internal fun CategoryPad(categories: List<CategoryOption>, selectedTopId: String
     val colors = MoneyTheme.colors
     val parts = categories.firstOrNull { it.id == selectedTopId }?.children.orEmpty()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        val columns = if (categories.size <= FEW) 4 else 6
+        val columns = columnsFor(categories.size)
         val shape = RoundedCornerShape(11.dp)
         // Two rows are always in sight; more categories scroll.
         Column(
