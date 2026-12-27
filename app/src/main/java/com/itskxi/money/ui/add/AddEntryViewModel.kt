@@ -34,7 +34,6 @@ import com.itskxi.money.domain.isTimePrinted
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.problems
-import com.itskxi.money.domain.suggestCategories
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -103,8 +102,6 @@ data class AddEntryUiState(
     val showSum: Boolean = false,
     /** Top-level categories for the current tab (empty for Transfer), in grid order. */
     val categories: List<CategoryOption> = emptyList(),
-    /** Categories the owner most likely wants now, best first; empty until there are habits to go by. */
-    val suggestions: List<CategoryOption> = emptyList(),
     /** Highlighted top-level category; its children are the sub-category chips. */
     val selectedTopCategoryId: String? = null,
     /** Category that will be saved: the selected sub-category, or the top-level one. */
@@ -175,7 +172,7 @@ private data class Form(
     val timeMissing: Boolean = false,
     val note: String = "",
     val shortcuts: List<TransferShortcut> = emptyList(),
-    /** Earlier entries, to suggest categories and the account from. */
+    /** Earlier entries, to suggest the account from. */
     val habits: Map<TransactionType, List<PastEntry>> = emptyMap(),
     /** The owner picked the account (or is editing), so choosing a category leaves it alone. */
     val accountChosen: Boolean = false,
@@ -239,9 +236,6 @@ class AddEntryViewModel(
             amountSen = draft.amountSen,
             showSum = AmountKeypad.hasSum(f.keypadText),
             categories = tree,
-            suggestions = suggestCategories(f.habits[f.type].orEmpty(), f.occurredAt).mapNotNull { id ->
-                tree.firstNotNullOfOrNull { top -> if (top.id == id) top else top.children.firstOrNull { it.id == id } }
-            },
             selectedTopCategoryId = f.categoryId?.let { id -> topOf(id, tree) },
             selectedCategoryId = f.categoryId,
             accounts = accountList.map { AccountOption(it.id, it.name, it.currency, it.coverImagePath, it.shape) },

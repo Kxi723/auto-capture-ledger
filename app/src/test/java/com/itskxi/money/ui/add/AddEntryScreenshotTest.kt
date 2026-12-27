@@ -133,7 +133,6 @@ class AddEntryScreenshotTest {
                         accounts = sampleAccounts(),
                         accountId = "acc-savings",
                         toAccountId = "acc-ewallet",
-                        feeSen = 50L,
                         occurredAt = LocalDateTime.of(LocalDate.now(), LocalTime.of(13, 7)),
                         transferShortcuts = listOf(
                             TransferShortcutUi(

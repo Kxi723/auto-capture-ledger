@@ -1,9 +1,7 @@
 package com.itskxi.money.ui.add
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.domain.AccountShape
@@ -24,13 +22,13 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
- * Screenshot test for the add-entry screen with suggested category chips (task 023).
+ * Screenshot tests of the add-entry screen with the AI buttons and card photos.
  * Record with: gradlew recordRoborazziDebug (images go to app/build/outputs/roborazzi).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w384dp-h832dp-xxhdpi")
-class SuggestionScreenshotTest {
+class AddAiScreenshotTest {
 
     @get:Rule
     val compose = createComposeRule()
@@ -42,12 +40,6 @@ class SuggestionScreenshotTest {
         amountSen = 1_350L,
         showSum = true,
         categories = sampleExpenseCategories(),
-        suggestions = listOf(
-            CategoryOption("expense.food.meals", "Meals", "food"),
-            CategoryOption("expense.food.drinks", "Drinks", "food"),
-            CategoryOption("expense.transport.parking", "Parking", "transport"),
-            CategoryOption("expense.shopping.online", "Online", "shopping"),
-        ),
         aiReady = true,
         selectedTopCategoryId = "expense.food",
         selectedCategoryId = "expense.food.meals",
@@ -70,15 +62,19 @@ class SuggestionScreenshotTest {
     /** As large as the owner's phone. */
     @Test
     @Config(qualifiers = "w360dp-h780dp-xxhdpi")
-    fun addSuggestions() = capture("add-suggestions", ThemePalette.Light, state())
+    fun addAi() = capture("add-ai", ThemePalette.Light, state())
 
     @Test
     @Config(qualifiers = "w360dp-h780dp-xxhdpi")
     fun addDark() = capture("add-dark", ThemePalette.Dark, state())
 
-    /** After tapping a tile the chips are its parts. */
+    /** Before anything is chosen the row of parts keeps its place. */
     @Test
-    fun addParts() = capture("add-parts", ThemePalette.Light, state()) { compose.onNodeWithContentDescription("Food & Drinks").performClick() }
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    fun addAiEmpty() = capture(
+        "add-ai-empty", ThemePalette.Light,
+        state().copy(keypadText = "", amountSen = 0, showSum = false, selectedTopCategoryId = null, selectedCategoryId = null),
+    )
 
     @Test
     fun addReading() = capture("add-reading", ThemePalette.Light, state().copy(aiReading = AiInput.Voice))

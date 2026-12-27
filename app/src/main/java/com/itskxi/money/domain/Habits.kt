@@ -29,12 +29,6 @@ private fun LocalDateTime.isWeekend() = dayOfWeek == DayOfWeek.SATURDAY || dayOf
 private fun ranked(past: List<PastEntry>, at: LocalDateTime, key: (PastEntry) -> String): List<Pair<String, Double>> =
     past.groupBy(key).map { (id, uses) -> id to uses.sumOf { weight(it, at) } }.sortedByDescending { it.second }
 
-/** Categories most likely wanted at [at], best first. A single past use is not a habit yet. */
-fun suggestCategories(past: List<PastEntry>, at: LocalDateTime, limit: Int = 4): List<String> {
-    val uses = past.groupingBy { it.categoryId }.eachCount()
-    return ranked(past, at) { it.categoryId }.filter { uses.getValue(it.first) > 1 }.take(limit).map { it.first }
-}
-
 /** The one category that stands out for a payment from [accountId] at [at], or null when none does. */
 fun guessCategory(past: List<PastEntry>, at: LocalDateTime, accountId: String): String? =
     standout(past.filter { it.accountId == accountId }, at, share = 0.4) { it.categoryId }

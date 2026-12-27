@@ -15,22 +15,21 @@ class HabitsTest {
 
     @Test
     fun theTimeOfDayDecides() {
-        assertEquals(listOf("lunch", "fuel"), suggestCategories(past, noon))
-        assertEquals(listOf("fuel", "lunch"), suggestCategories(past, noon.withHour(21)))
-        assertEquals(listOf("lunch"), suggestCategories(past, noon, limit = 1))
-        assertEquals(emptyList<String>(), suggestCategories(emptyList(), noon))
+        assertEquals("wallet", guessAccount(past, noon))
+        assertEquals("bank", guessAccount(past, noon.withHour(21)))
+        assertNull(guessAccount(emptyList(), noon))
     }
 
     @Test
     fun midnightIsNotAWall() {
-        val supper = daily("supper", "wallet", 23, 1..5) + daily("lunch", "wallet", 12, 1..5)
-        assertEquals("supper", suggestCategories(supper, noon.withHour(0)).first())
+        val supper = daily("supper", "wallet", 23, 1..5) + daily("lunch", "bank", 12, 1..5)
+        assertEquals("wallet", guessAccount(supper, noon.withHour(0)))
     }
 
     @Test
     fun recentHabitsWin() {
-        val changed = daily("old", "a", 12, 60..80) + daily("new", "a", 12, 1..8)
-        assertEquals("new", suggestCategories(changed, noon).first())
+        val changed = daily("lunch", "old", 12, 60..80) + daily("lunch", "new", 12, 1..8)
+        assertEquals("new", guessAccount(changed, noon))
     }
 
     @Test

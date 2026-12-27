@@ -16,25 +16,57 @@ import kotlin.math.abs
 /** Recently shown card photos, so coming back to the page does not decode them again. */
 private val coverCache = LruCache<String, ImageBitmap>(16)
 
-/** What [showsLogoInMiddle] found, per photo that was shown. */
-private val middleLogos = ConcurrentHashMap<String, Boolean>()
+/** A logo alone on a card of one plain colour. */
+data class LoneLogo(
+    /** Where it is, as parts of the photo's width and height. */
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    /** Colour of the card around it, as an Android colour. */
+    val around: Int,
+)
 
-/** True when the photo at [path] has its logo in the middle under a plain top. False until the photo is loaded. */
-fun hasLogoInMiddle(path: String?): Boolean = path != null && middleLogos[path] == true
+/** What [findLoneLogo] found, per photo that was shown. */
+private val loneLogos = ConcurrentHashMap<String, LoneLogo>()
 
-/** Compares how much there is to see in the top and in the middle of [photo], on a small copy of it. */
-internal fun showsLogoInMiddle(photo: Bitmap): Boolean {
-    val small = Bitmap.createScaledBitmap(photo, 64, 40, true)
-    fun detail(rows: IntRange): Int = rows.sumOf { y ->
-        (4 until 60).sumOf { x ->
-            val a = small.getPixel(x, y)
-            val b = small.getPixel(x + 1, y)
-            (0..16 step 8).sumOf { abs((a shr it and 0xFF) - (b shr it and 0xFF)) }
-        }
+/** The logo of a photo that is nothing but a logo on one colour, else null. Null until the photo is loaded. */
+fun loneLogoOf(path: String?): LoneLogo? = path?.let(loneLogos::get)
+
+/** Looks for a [LoneLogo] on a small copy of [photo]. */
+internal fun findLoneLogo(photo: Bitmap): LoneLogo? {
+    val small = Bitmap.createScaledBitmap(photo, SMALL_WIDTH, SMALL_HEIGHT, true)
+    fun channel(color: Int, shift: Int) = color shr shift and 0xFF
+    fun differs(a: Int, b: Int, by: Int) = (0..16 step 8).sumOf { abs(channel(a, it) - channel(b, it)) } > by
+
+    // The outermost pixels may hold the edge of a photographed card, so the frame lies a little further in.
+    val columns = FRAME until SMALL_WIDTH - FRAME
+    val rows = FRAME until SMALL_HEIGHT - FRAME
+    val frame = columns.flatMap { listOf(small.getPixel(it, rows.first), small.getPixel(it, rows.last)) } +
+        rows.flatMap { listOf(small.getPixel(columns.first, it), small.getPixel(columns.last, it)) }
+    val around = (0..16 step 8).fold(0xFF shl 24) { color, shift -> color or (frame.sumOf { channel(it, shift) } / frame.size shl shift) }
+    if (frame.any { differs(it, around, 40) }) return null
+
+    var left = SMALL_WIDTH
+    var right = -1
+    var top = SMALL_HEIGHT
+    var bottom = -1
+    for (y in rows) for (x in columns) if (differs(small.getPixel(x, y), around, 60)) {
+        left = minOf(left, x)
+        right = maxOf(right, x)
+        top = minOf(top, y)
+        bottom = maxOf(bottom, y)
     }
-    // Both bands are ten rows high. The outermost rows may hold the edge of a photographed card.
-    return detail(2..11) * 5 < detail(15..24)
+    if (right < 0) return null
+    // One pixel more on each side for soft edges.
+    val logo = LoneLogo((left - 1f) / SMALL_WIDTH, (top - 1f) / SMALL_HEIGHT, (right + 2f) / SMALL_WIDTH, (bottom + 2f) / SMALL_HEIGHT, around)
+    // A mark near the top is in sight as it is.
+    return logo.takeIf { it.top > 0.2f }
 }
+
+private const val SMALL_WIDTH = 96
+private const val SMALL_HEIGHT = 60
+private const val FRAME = 3
 
 /**
  * The account's card photo, decoded off the main thread.
@@ -50,7 +82,7 @@ fun rememberCoverBitmap(path: String?): ImageBitmap? {
         value = when {
             path == null -> null
             cached != null -> cached
-            else -> withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path)?.also { middleLogos[path] = showsLogoInMiddle(it) }?.asImageBitmap() }
+            else -> withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path)?.also { photo -> findLoneLogo(photo)?.let { loneLogos[path] = it } }?.asImageBitmap() }
                 ?.also { coverCache.put(path, it) }
         }
     }

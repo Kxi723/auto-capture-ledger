@@ -17,5 +17,4 @@
     </plurals>
     <string name="export_entries_empty">No entries in this period</string>
     <string name="export_action">Export</string>
-    <string name="add_suggestions_cd">Suggested categories</string>
 </resources>

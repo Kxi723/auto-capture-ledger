@@ -2,7 +2,7 @@
 <resources>
     <!-- Splitting a bill (task 024). -->
     <string name="split_title">Split bill</string>
-    <string name="split_paid_back">Someone paid me back</string>
+    <string name="split_paid_back">Paid back</string>
     <string name="split_with">Split with</string>
     <string name="split_person_amount">%1$s, %2$s</string>
     <string name="split_total">Total paid</string>

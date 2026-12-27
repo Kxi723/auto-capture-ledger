@@ -33,8 +33,11 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -46,13 +49,16 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.itskxi.money.R
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.accounts.DefaultCardSkin
-import com.itskxi.money.ui.accounts.hasLogoInMiddle
+import com.itskxi.money.ui.accounts.LoneLogo
+import com.itskxi.money.ui.accounts.loneLogoOf
 import com.itskxi.money.ui.accounts.rememberCoverBitmap
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
@@ -62,6 +68,7 @@ import com.itskxi.money.ui.theme.MoneyTheme
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.tan
 
 private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
@@ -73,6 +80,9 @@ private val CardTop = 2.dp
 private val AmountRoom = 113.dp
 private val TransferBackTop = 1.dp
 private val TransferFrontTop = 18.dp
+
+/** How much lower the front card is where the logo of the other one lies. */
+private val TransferFrontDrop = 14.dp
 private val PendingSideGap = 4.dp
 private val PendingRunEdgeGap = 5.dp
 private val PendingBetweenHalfGap = 3.dp
@@ -90,9 +100,12 @@ private const val CARD_WORDS_END = 0.20f
 private const val CARD_AFTER_WORDS_AT = 0.46f
 private const val CARD_END_STRENGTH = 0.50f
 
-/** Where a logo in the middle of a card has its centre and its top, as parts of the card's height. */
-private const val MIDDLE_LOGO_CENTER = 0.43f
-private const val MIDDLE_LOGO_TOP = 0.27f
+/** Where a lone logo is drawn across the card, past most words, and how wide it can be. */
+private const val LOGO_CENTER_X = 0.62f
+private const val LOGO_MAX_WIDTH = 0.5f
+
+/** How much of the height in sight a lone logo takes. */
+private const val LOGO_HEIGHT = 0.8f
 private const val MaxMergedGroupRows = 3
 
 /**
@@ -416,7 +429,7 @@ private fun SingleMiniCardBackground(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.cardLayer()) {
-        TiltedCard(account, CardTop, MoneySize.ROW_CARD_TILT_DEGREES, rowsHeight = MoneySize.LedgerRow * rowCount)
+        TiltedCard(account, CardTop, MoneySize.ROW_CARD_TILT_DEGREES, inSight = MoneySize.LedgerRow * rowCount - CardTop)
     }
 }
 
@@ -428,31 +441,27 @@ private fun TransferFanCardsBackground(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.cardLayer()) {
-        TiltedCard(fromAccount, TransferBackTop, TRANSFER_BACK_TILT_DEGREES)
+        TiltedCard(fromAccount, TransferBackTop, TRANSFER_BACK_TILT_DEGREES, inSight = (if (toAccount == null) MoneySize.LedgerRow else TransferFrontTop + TransferFrontDrop) - TransferBackTop)
         if (toAccount != null) {
-            TiltedCard(toAccount, TransferFrontTop, MoneySize.ROW_CARD_TILT_DEGREES, edge = MoneyTheme.colors.onAccent)
+            TiltedCard(toAccount, TransferFrontTop, MoneySize.ROW_CARD_TILT_DEGREES, inSight = MoneySize.LedgerRow - TransferFrontTop, edge = MoneyTheme.colors.onAccent)
         }
     }
 }
 
 /**
  * The face of [account]'s card without its name, which the row says already. It is as wide as the amounts allow and
- * shows its upper part, where most cards carry their mark. When the mark is in the middle, the picture moves up inside
- * the card, so that the mark lies halfway down what [rowsHeight] shows of it, or at the top of a card without one.
+ * shows its upper part, where most cards carry their mark. When the photo is a logo alone on one colour, the logo is
+ * drawn small enough to be whole in what is [inSight] of the card, counted from its top on the left.
  */
 @Composable
-private fun TiltedCard(account: LedgerAccountUi, top: Dp, tilt: Float, rowsHeight: Dp? = null, edge: Color? = null) {
+private fun TiltedCard(account: LedgerAccountUi, top: Dp, tilt: Float, inSight: Dp, edge: Color? = null) {
     val photo = rememberCoverBitmap(account.coverImagePath)
+    val logo = if (photo != null) loneLogoOf(account.coverImagePath) else null
     val shape = RoundedCornerShape(MoneyRadius.Tile)
     val width = LocalConfiguration.current.screenWidthDp.dp - AmountRoom
     val height = width / MoneySize.CARD_ASPECT_RATIO
-    val middle = photo != null && hasLogoInMiddle(account.coverImagePath)
-    val drop = width / 2 * tan(Math.toRadians(tilt.toDouble())).toFloat()
-    val pictureUp = when {
-        !middle -> 0.dp
-        rowsHeight == null -> height * MIDDLE_LOGO_TOP
-        else -> (height * MIDDLE_LOGO_CENTER - (rowsHeight - top - drop) / 2).coerceAtLeast(0.dp)
-    }
+    // The card slopes down to the right, so less of it is in sight there.
+    val room = inSight - width * LOGO_CENTER_X * tan(Math.toRadians(tilt.toDouble())).toFloat()
     Box(
         Modifier
             .wrapContentSize(align = Alignment.TopStart, unbounded = true)
@@ -463,13 +472,26 @@ private fun TiltedCard(account: LedgerAccountUi, top: Dp, tilt: Float, rowsHeigh
                 transformOrigin = TransformOrigin(0f, 0f)
             }
             .clip(shape)
-            .drawBehind { if (photo == null) drawRect(DefaultCardSkin.brush(size.width, size.height)) }
+            .drawBehind {
+                if (photo == null) drawRect(DefaultCardSkin.brush(size.width, size.height))
+                if (photo != null && logo != null) drawLoneLogo(photo, logo, room.toPx().coerceAtMost(size.height))
+            }
             .then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier),
     ) {
-        if (photo != null) {
-            Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().offset(y = -pictureUp))
-        }
+        if (photo != null && logo == null) Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
+}
+
+/** The colour of the card and its whole logo, in the middle of the top [room] pixels. */
+private fun DrawScope.drawLoneLogo(photo: ImageBitmap, logo: LoneLogo, room: Float) {
+    drawRect(Color(logo.around))
+    val from = IntOffset((logo.left * photo.width).toInt(), (logo.top * photo.height).toInt())
+    val part = IntSize(((logo.right - logo.left) * photo.width).toInt(), ((logo.bottom - logo.top) * photo.height).toInt())
+    // Never larger than on the card itself.
+    val scale = minOf(room * LOGO_HEIGHT / part.height, size.width * LOGO_MAX_WIDTH / part.width, size.width / photo.width)
+    val shown = IntSize((part.width * scale).roundToInt(), (part.height * scale).roundToInt())
+    val at = IntOffset((size.width * LOGO_CENTER_X - shown.width / 2f).roundToInt(), ((room - shown.height) / 2f).roundToInt())
+    drawImage(photo, from, part, at, shown, filterQuality = FilterQuality.High)
 }
 
 /**

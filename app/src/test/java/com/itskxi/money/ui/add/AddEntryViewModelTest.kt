@@ -127,15 +127,15 @@ class AddEntryViewModelTest {
     }
 
     @Test
-    fun habitsSuggestCategoriesAndTheAccount() = runTest {
+    fun habitsSuggestTheAccountOnly() = runTest {
         val now = LocalDateTime.of(2026, 12, 20, 13, 7)
         for (week in 1L..4L) {
             ledger.add(EntryDraft(TransactionType.EXPENSE, 900, "expense.food.meals", bank, occurredAt = now.minusWeeks(week)))
             ledger.add(EntryDraft(TransactionType.EXPENSE, 6000, "expense.transport.fuel", wallet, occurredAt = now.minusWeeks(week).withHour(21)))
         }
         viewModel.start()
-        val state = awaitState { !it.loading && it.suggestions.isNotEmpty() && it.accounts.size == 2 }
-        assertEquals(listOf("Meals", "Fuel"), state.suggestions.map { it.name })
+        val state = awaitState { !it.loading && it.categories.isNotEmpty() && it.accounts.size == 2 }
+        assertNull(state.selectedCategoryId)
         assertEquals(bank, state.accountId)
 
         viewModel.selectCategory("expense.transport")

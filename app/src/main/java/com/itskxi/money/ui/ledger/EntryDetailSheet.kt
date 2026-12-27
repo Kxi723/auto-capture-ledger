@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,7 +28,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -132,7 +133,7 @@ fun EntryDetailSheet(
  * @param onEdit called when Edit is tapped on an editable entry.
  * @param onDelete called when Delete is tapped.
  * @param onSplit called when Split bill is tapped on an expense.
- * @param onPaidBack called when Someone paid me back is tapped on income.
+ * @param onPaidBack called when Paid back is tapped on income.
  */
 @Composable
 fun EntryDetailContent(
@@ -374,52 +375,27 @@ fun EntryDetailContent(
                 }
             }
 
-            if (canEdit) {
-                OutlinedButton(
-                    onClick = onEdit,
-                    shape = RoundedCornerShape(MoneyRadius.Tile),
-                    border = BorderStroke(1.dp, colors.borderStrong),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(ActionButtonHeight),
-                ) {
-                    Text(
-                        text = stringResource(R.string.ledger_detail_edit),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.accentInk,
-                    )
-                }
-            }
-
-            if (row.canSplit || row.canBePaidBack) {
-                TextButton(
-                    onClick = if (row.canSplit) onSplit else onPaidBack,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(if (row.canSplit) R.string.split_title else R.string.split_paid_back),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.accentInk,
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                TextButton(onClick = onDelete) {
-                    Text(
-                        text = stringResource(R.string.ledger_detail_delete),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.danger,
-                    )
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canEdit) DetailAction(R.string.ledger_detail_edit, colors.accentInk, onEdit)
+                if (row.canSplit) DetailAction(R.string.split_title, colors.accentInk, onSplit)
+                if (row.canBePaidBack) DetailAction(R.string.split_paid_back, colors.accentInk, onPaidBack)
+                DetailAction(R.string.ledger_detail_delete, colors.danger, onDelete)
             }
         }
+    }
+}
+
+/** One of the buttons that share a line. */
+@Composable
+private fun RowScope.DetailAction(label: Int, color: Color, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(MoneyRadius.Tile),
+        border = BorderStroke(1.dp, MoneyTheme.colors.borderStrong),
+        contentPadding = PaddingValues(horizontal = 6.dp),
+        modifier = Modifier.weight(1f).height(ActionButtonHeight),
+    ) {
+        Text(stringResource(label), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
 }
 

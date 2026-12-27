@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,8 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,43 +51,13 @@ private val ChipHeight = 34.dp
 private const val FEW = 8
 
 /**
- * Categories in as little room as they need: a row of chips, then every top-level category as a small tile.
- *
- * The chips are what the owner likely wants now. After tapping a tile they are the parts of that category, with a
- * way back.
+ * Categories in as little room as they need: every top-level category as a small tile, and below them the parts of the
+ * chosen one. The row of parts keeps its place while there are none, so nothing moves on the first tap.
  */
 @Composable
-internal fun CategoryPad(
-    categories: List<CategoryOption>,
-    suggestions: List<CategoryOption>,
-    selectedTopId: String?,
-    selectedId: String?,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // A category that is not among the suggestions, such as that of an edited entry, shows its parts at once.
-    var showsParts by remember(categories, suggestions.isEmpty()) { mutableStateOf(suggestions.isEmpty() || (selectedId != null && suggestions.none { it.id == selectedId })) }
-    val parts = if (showsParts) categories.firstOrNull { it.id == selectedTopId }?.children else null
-
+internal fun CategoryPad(categories: List<CategoryOption>, selectedTopId: String?, selectedId: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    val parts = categories.firstOrNull { it.id == selectedTopId }?.children.orEmpty()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        key(parts != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(ChipHeight).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (parts != null) {
-                    if (suggestions.isNotEmpty()) BackChip { showsParts = false }
-                    parts.forEach { PadChip(it.name, null, it.id == selectedId) { onSelect(it.id) } }
-                } else {
-                    suggestions.forEach { option ->
-                        // Tapping the chosen one again must not turn it into its top-level category.
-                        PadChip(option.name, option.iconKey, option.id == selectedId) { if (option.id != selectedId) onSelect(option.id) }
-                    }
-                }
-            }
-        }
-
         val columns = if (categories.size <= FEW) 4 else 6
         // Two rows are always in sight; more categories scroll.
         Column(
@@ -99,14 +66,23 @@ internal fun CategoryPad(
         ) {
             categories.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
-                    row.forEach { category ->
-                        PadTile(category, category.id == selectedTopId, Modifier.weight(1f)) {
-                            showsParts = true
-                            onSelect(category.id)
-                        }
-                    }
+                    row.forEach { category -> PadTile(category, category.id == selectedTopId, Modifier.weight(1f)) { onSelect(category.id) } }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
+            }
+        }
+
+        // Each category starts at the beginning of its own parts.
+        key(selectedTopId) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(ChipHeight).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selectedTopId == null) {
+                    Text(stringResource(R.string.add_problem_category), fontSize = 12.5.sp, color = MoneyTheme.colors.inkMuted, modifier = Modifier.padding(start = 4.dp))
+                }
+                parts.forEach { PadChip(it.name, it.id == selectedId) { onSelect(it.id) } }
             }
         }
     }
@@ -152,7 +128,7 @@ private val ShortNames = mapOf(
 )
 
 @Composable
-private fun PadChip(name: String, iconKey: String?, isSelected: Boolean, onClick: () -> Unit) {
+private fun PadChip(name: String, isSelected: Boolean, onClick: () -> Unit) {
     val colors = MoneyTheme.colors
     val content = if (isSelected) colors.onAccent else colors.accentInk
     Row(
@@ -164,21 +140,7 @@ private fun PadChip(name: String, iconKey: String?, isSelected: Boolean, onClick
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        if (iconKey != null) Icon(MoneyIcons.byKey(iconKey), contentDescription = null, tint = content, modifier = Modifier.size(15.dp))
         Text(name, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = content, maxLines = 1, softWrap = false)
-    }
-}
-
-/** From the parts of a category back to the suggestions. */
-@Composable
-private fun BackChip(onClick: () -> Unit) {
-    val colors = MoneyTheme.colors
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.size(ChipHeight).clip(CircleShape).background(colors.bgSubtle).clickable(role = Role.Button, onClick = onClick),
-    ) {
-        Icon(MoneyIcons.ChevronLeft, stringResource(R.string.add_suggestions_back_cd), tint = colors.inkSecondary, modifier = Modifier.size(17.dp))
     }
 }

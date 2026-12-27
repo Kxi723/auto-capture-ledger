@@ -71,7 +71,6 @@
     <string name="add_transfer_swap_cd">Swap accounts</string>
     <string name="add_transfer_shortcut">%1$s to %2$s %3$s</string>
     <string name="add_select_account">Select account</string>
-    <string name="add_fee_add">Add fee</string>
     <string name="add_fee_value">Fee %1$s</string>
     <string name="add_fee_dialog_title">Transfer fee</string>
     <string name="add_fee_amount_error">Enter an amount like 0.50</string>
@@ -94,7 +93,6 @@
     <string name="add_key_times_cd">Times</string>
     <string name="add_key_divide_cd">Divided by</string>
     <string name="add_key_equals_cd">Equals</string>
-    <string name="add_suggestions_back_cd">Back to suggestions</string>
     <string name="add_key_clear_cd">Clear</string>
     <string name="add_key_save">Save</string>
     <string name="add_problem_amount">Enter an amount</string>

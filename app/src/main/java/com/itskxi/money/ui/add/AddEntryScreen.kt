@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +56,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -70,6 +73,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -86,10 +90,12 @@ import com.itskxi.money.ui.ai.AiRow
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneyTheme
+import kotlinx.coroutines.flow.drop
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val ScreenHorizontalPadding = 14.dp
 private val HeaderButtonSize = 48.dp
@@ -102,7 +108,7 @@ private val RateEditIconSize = 12.dp
 private val RateRowMinHeight = 32.dp
 private val MetaPillMinHeight = 38.dp
 private val MetaIconSize = 14.dp
-private val NoteInputHeight = 38.dp
+private val NoteInputHeight = 44.dp
 private val NoteInputCornerRadius = 12.dp
 private const val TabularNumbers = "tnum"
 private val RateDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
@@ -128,7 +134,14 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
     val colors = MoneyTheme.colors
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val keyboard = WindowInsets.ime
+    // How far below the note the page goes on. The page stays as it is when the phone's keyboard comes and only
+    // slides up if the note would be hidden; laying it out anew for every step of the keyboard made it jump.
+    var page by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var belowNote by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    LaunchedEffect(keyboard, density) {
+        snapshotFlow { keyboard.getBottom(density) > 0 }.drop(1).collect { if (!it) focusManager.clearFocus() }
+    }
 
     // Previews render a single frame without running transitions, so start visible there.
     val isPreview = LocalInspectionMode.current
@@ -188,8 +201,9 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .imePadding(),
+                    .offset { IntOffset(0, -(keyboard.getBottom(this) - belowNote).coerceAtLeast(0)) }
+                    .onGloballyPositioned { page = it }
+                    .statusBarsPadding(),
             ) {
                 AddHeader(
                     selectedType = state.type,
@@ -213,6 +227,23 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                             )
                         }
                     } else {
+                        AmountPanel(
+                            state = state,
+                            problem = problemText.takeIf { showProblemHint },
+                            onSwapAccounts = {
+                                focusManager.clearFocus()
+                                actions.onSwapAccounts()
+                            },
+                            onToggleCurrency = {
+                                focusManager.clearFocus()
+                                actions.onToggleCurrency()
+                            },
+                            modifier = Modifier.padding(horizontal = ScreenHorizontalPadding),
+                            onEditRate = {
+                                focusManager.clearFocus()
+                                showRateDialog = true
+                            },
+                        )
                         // The cards take what the rest leaves, so a larger phone shows larger cards and never a gap.
                         if (state.type == TransactionType.TRANSFER) {
                             TransferCards(
@@ -245,23 +276,11 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                             modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenHorizontalPadding).padding(bottom = 9.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            AmountPanel(
-                                state = state,
-                                problem = problemText.takeIf { showProblemHint },
-                                onSwapAccounts = {
-                                    focusManager.clearFocus()
-                                    actions.onSwapAccounts()
-                                },
-                                onToggleCurrency = {
-                                    focusManager.clearFocus()
-                                    actions.onToggleCurrency()
-                                },
-                                onEditRate = {
-                                    focusManager.clearFocus()
-                                    showRateDialog = true
-                                },
-                            )
                             if (state.type == TransactionType.TRANSFER) {
+                                // Transfers have no fee any more; one from before keeps its own in sight.
+                                if (state.feeSen > 0L) {
+                                    MetaPill(stringResource(R.string.add_fee_value, formatMoney(state.feeSen, state.accountCurrency)), icon = null, highlighted = true, tabular = true, onClick = { showFeeDialog = true })
+                                }
                                 TransferShortcuts(state.transferShortcuts) { shortcut ->
                                     focusManager.clearFocus()
                                     actions.onApplyShortcut(shortcut)
@@ -269,7 +288,6 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                             } else {
                                 CategoryPad(
                                     categories = state.categories,
-                                    suggestions = state.suggestions,
                                     selectedTopId = state.selectedTopCategoryId,
                                     selectedId = state.selectedCategoryId,
                                     onSelect = { id ->
@@ -278,36 +296,32 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
                                     },
                                 )
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                WhenAndFee(
-                                    state = state,
-                                    onPickDateTime = {
-                                        focusManager.clearFocus()
-                                        showDateTimePicker = true
-                                    },
-                                    onEditFee = {
-                                        focusManager.clearFocus()
-                                        showFeeDialog = true
-                                    },
-                                )
+                            Row(
+                                modifier = Modifier.onGloballyPositioned { note ->
+                                    page?.takeIf { it.isAttached }?.let { belowNote = (it.size.height - it.localPositionOf(note).y - note.size.height).roundToInt() }
+                                },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                WhenButton(state, Modifier.weight(1f)) {
+                                    focusManager.clearFocus()
+                                    showDateTimePicker = true
+                                }
                                 NoteInput(value = state.note, onValueChange = actions.onSetNote, Modifier.weight(1f))
                             }
-                            if (state.aiReady && !state.isEdit && state.type != TransactionType.TRANSFER && !imeVisible) {
+                            if (state.aiReady && !state.isEdit && state.type != TransactionType.TRANSFER) {
                                 AiRow(reading = state.aiReading, onReceipt = actions.onReceipt, onVoice = actions.onVoice, onProblem = actions.onProblem)
                             }
                         }
                     }
 
-                    // Hide the custom number pad while the system keyboard is open for note typing.
-                    if (!imeVisible) {
-                        AmountKeypadPad(
-                            enabled = state.accounts.isNotEmpty(),
-                            canSave = state.canSave,
-                            onKey = actions.onKey,
-                            onSave = actions.onSave,
-                            onBlockedSave = { showProblemHint = true },
-                        )
-                    }
+                    AmountKeypadPad(
+                        enabled = state.accounts.isNotEmpty(),
+                        canSave = state.canSave,
+                        onKey = actions.onKey,
+                        onSave = actions.onSave,
+                        onBlockedSave = { showProblemHint = true },
+                    )
                 }
             }
         }
@@ -476,10 +490,10 @@ private fun AddHeader(
 
 /** The account's name, the amount and what it is worked out from, with the currency button and the rate line. */
 @Composable
-private fun AmountPanel(state: AddEntryUiState, problem: String?, onSwapAccounts: () -> Unit, onToggleCurrency: () -> Unit, onEditRate: () -> Unit) {
+private fun AmountPanel(state: AddEntryUiState, problem: String?, onSwapAccounts: () -> Unit, onToggleCurrency: () -> Unit, onEditRate: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
     val account = state.accounts.firstOrNull { it.id == state.accountId }?.name.takeIf { state.type != TransactionType.TRANSFER }
-    Column(Modifier.fillMaxWidth().padding(start = 4.dp)) {
+    Column(modifier.fillMaxWidth().padding(start = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -728,28 +742,36 @@ private fun RateInfoRow(
     }
 }
 
+/** When it was paid; as large as the note, because it is changed more often. */
 @Composable
-private fun WhenAndFee(state: AddEntryUiState, onPickDateTime: () -> Unit, onEditFee: () -> Unit) {
+private fun WhenButton(state: AddEntryUiState, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colors = MoneyTheme.colors
     val at = state.occurredAt
-    MetaPill(
-        text = when {
-            state.dateMissing && state.timeMissing -> stringResource(R.string.add_when_both)
-            state.dateMissing -> stringResource(R.string.add_when_date, at.format(TimeOnlyFormatter))
-            state.timeMissing -> stringResource(R.string.add_when_time, at.format(RateDateFormatter))
-            else -> entryDateTimeLabel(at)
-        },
-        icon = MoneyIcons.Clock,
-        highlighted = state.dateMissing || state.timeMissing,
-        tabular = true,
-        onClick = onPickDateTime,
-    )
-    if (state.type == TransactionType.TRANSFER) {
-        MetaPill(
-            text = if (state.feeSen > 0L) stringResource(R.string.add_fee_value, formatMoney(state.feeSen, state.accountCurrency)) else stringResource(R.string.add_fee_add),
-            icon = null,
-            highlighted = state.feeSen > 0L,
-            tabular = state.feeSen > 0L,
-            onClick = onEditFee,
+    val asks = state.dateMissing || state.timeMissing
+    val shape = RoundedCornerShape(NoteInputCornerRadius)
+    Row(
+        modifier = modifier
+            .height(NoteInputHeight)
+            .clip(shape)
+            .background(if (asks) colors.bgAccentSoft else colors.bgSurface)
+            .border(1.dp, if (asks) colors.borderStrong else colors.borderHairline, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(MoneyIcons.Clock, contentDescription = null, tint = if (asks) colors.accentInk else colors.inkSecondary, modifier = Modifier.size(17.dp))
+        Text(
+            text = when {
+                state.dateMissing && state.timeMissing -> stringResource(R.string.add_when_both)
+                state.dateMissing -> stringResource(R.string.add_when_date, at.format(TimeOnlyFormatter))
+                state.timeMissing -> stringResource(R.string.add_when_time, at.format(RateDateFormatter))
+                else -> entryDateTimeLabel(at)
+            },
+            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TabularNumbers),
+            color = if (asks) colors.accentInk else colors.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

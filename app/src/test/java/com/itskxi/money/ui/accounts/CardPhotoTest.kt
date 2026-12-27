@@ -1,6 +1,7 @@
 package com.itskxi.money.ui.accounts
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -18,7 +19,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -66,16 +68,21 @@ class CardPhotoTest {
     }
 
     @Test
-    fun aLogoInTheMiddleIsFound() {
+    fun aLogoAloneOnOneColourIsFound() {
         fun card(vararg textAt: Float): Bitmap = Bitmap.createBitmap(793, 500, Bitmap.Config.ARGB_8888).also { bitmap ->
             val canvas = Canvas(bitmap)
             canvas.drawColor(0xFF2F6FBF.toInt())
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 90f }
             textAt.forEach { canvas.drawText("SAMPLE", 200f, it, paint) }
         }
-        assertTrue(showsLogoInMiddle(card(270f)))
-        assertFalse(showsLogoInMiddle(card(110f)))
-        assertFalse(showsLogoInMiddle(card(110f, 270f)))
-        assertFalse(showsLogoInMiddle(card()))
+        val logo = findLoneLogo(card(270f))!!
+        assertEquals(0xFF2F6FBF.toInt(), logo.around)
+        // Letters 65 pixels high above the line at 270, from 200 to the right.
+        assertTrue(logo.top in 0.35f..0.42f && logo.bottom in 0.53f..0.6f && logo.left in 0.22f..0.27f)
+        // A mark at the top, more than a mark, or nothing at all.
+        assertNull(findLoneLogo(card(90f)))
+        assertNull(findLoneLogo(card(90f, 270f)))
+        assertNull(findLoneLogo(card()))
+        assertNull(findLoneLogo(BitmapFactory.decodeFile(photo().path)))
     }
 }
