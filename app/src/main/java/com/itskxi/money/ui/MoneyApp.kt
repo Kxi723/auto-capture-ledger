@@ -113,7 +113,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
     // Entry being edited in the add sheet, or null when adding a new one.
     var editEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var addType by rememberSaveable { mutableStateOf(TransactionType.EXPENSE) }
-    // Accounts of a transfer started by dropping one card on another.
+    // Account a new entry starts with: the one whose ledger is open, or those of a transfer started by dropping one card on another.
     var addFromId by rememberSaveable { mutableStateOf<String?>(null) }
     var addToId by rememberSaveable { mutableStateOf<String?>(null) }
     // Account chosen by tapping its card on the Accounts tab; the Ledger shows only its entries.
@@ -164,7 +164,10 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                         fromAccounts = false
                         tab = it
                     },
-                    onAdd = { openAddSheet(null, TransactionType.EXPENSE) },
+                    onAdd = {
+                        openAddSheet(null, TransactionType.EXPENSE)
+                        if (tab == MainTab.Ledger) addFromId = ledgerAccountId
+                    },
                 )
             },
         ) { padding ->

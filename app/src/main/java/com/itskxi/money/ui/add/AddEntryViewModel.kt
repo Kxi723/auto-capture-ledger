@@ -364,7 +364,7 @@ class AddEntryViewModel(
                     type = type,
                     toAccountId = if (type == TransactionType.TRANSFER) toId?.takeIf { it in active } ?: active.firstOrNull { it != account } else null,
                     accountId = account,
-                    accountChosen = fromId != null,
+                    accountChosen = fromId != null && account == fromId,
                     currency = if (fxRates.state.value.singaporeMode) SGD else currencyOf(account),
                     occurredAt = now,
                     shortcuts = shortcuts,

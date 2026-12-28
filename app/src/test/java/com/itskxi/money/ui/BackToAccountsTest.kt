@@ -1,9 +1,12 @@
 package com.itskxi.money.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,6 +17,7 @@ import com.itskxi.money.MoneyApplication
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,12 +27,13 @@ import org.robolectric.annotation.GraphicsMode
 /** The app's own [MoneyApplication]; on the JVM nothing else starts the scheduler of the daily backup. */
 class TestApplication : MoneyApplication() {
     override fun onCreate() {
-        WorkManager.initialize(this, Configuration.Builder().build())
+        // It outlives the first test of a class.
+        if (!WorkManager.isInitialized()) WorkManager.initialize(this, Configuration.Builder().build())
         super.onCreate()
     }
 }
 
-/** The whole app, with its own database: from a card to its ledger and back. */
+/** The whole app, with its own database: from a card to its ledger, adding to it, and back. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -63,5 +68,35 @@ class BackToAccountsTest {
         back()
         compose.waitForIdle()
         compose.onNodeWithText("Total assets").assertDoesNotExist()
+    }
+
+    /** Opens the add sheet and tells whether [name] is the card in the middle; it closes again. */
+    private fun assertAddsTo(name: String) {
+        compose.onNodeWithContentDescription("Add transaction").performClick()
+        compose.waitUntilAtLeastOneExists(hasContentDescription(name), 10_000)
+        compose.waitForIdle()
+        val card = compose.onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
+        assertEquals(192f, (card.left.value + card.right.value) / 2, 2f)
+        back()
+        compose.waitUntilDoesNotExist(hasContentDescription(name), 10_000)
+    }
+
+    @Test
+    fun addingFromTheLedgerOfAnAccountStartsWithIt() {
+        val accounts = (compose.activity.application as MoneyApplication).container.accountRepository
+        runBlocking { listOf("One", "Two", "Three").forEach { accounts.create(AccountDraft(it, AccountType.BANK, "bank")) } }
+        assertAddsTo("One")
+
+        compose.onNodeWithText("Accounts").performClick()
+        waitFor("Two")
+        text("Two").performClick()
+        compose.waitForIdle()
+        text("Two").performClick()
+        compose.waitUntilDoesNotExist(hasText("Total assets"), 10_000)
+        assertAddsTo("Two")
+
+        // Elsewhere the ledger that was open does not matter.
+        compose.onNodeWithText("Stats").performClick()
+        assertAddsTo("One")
     }
 }

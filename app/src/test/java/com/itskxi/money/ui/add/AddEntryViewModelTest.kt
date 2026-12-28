@@ -181,6 +181,18 @@ class AddEntryViewModelTest {
     }
 
     @Test
+    fun theGivenAccountStaysThroughACategoryAndCanBeChanged() = runTest {
+        val now = LocalDateTime.of(2026, 12, 20, 13, 7)
+        for (week in 1L..4L) ledger.add(EntryDraft(TransactionType.EXPENSE, 900, "expense.food.meals", wallet, occurredAt = now.minusWeeks(week)))
+        viewModel.start(fromId = bank)
+        awaitState { !it.loading && it.accountId == bank }
+        viewModel.selectCategory("expense.food.meals")
+        assertEquals(bank, awaitState { it.selectedCategoryId == "expense.food.meals" }.accountId)
+        viewModel.selectAccount(wallet)
+        awaitState { it.accountId == wallet }
+    }
+
+    @Test
     fun transferTabPicksAnotherAccountAndSwaps() = runTest {
         viewModel.start()
         awaitState { !it.loading && it.accounts.size == 2 }
