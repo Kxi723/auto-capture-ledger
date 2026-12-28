@@ -204,8 +204,8 @@ fun AccountPickerSheet(
 }
 
 /**
- * Two-step date and time picker: opens a Material 3 [DatePickerDialog] first (blocking dates
- * after today), then a 24-hour [TimePicker] dialog. Calls [onConfirm] only after both steps are
+ * Two-step date and time picker: opens a Material 3 [DatePickerDialog] first (dates after
+ * today only with [futureAllowed]), then a 24-hour [TimePicker] dialog. Calls [onConfirm] only after both steps are
  * confirmed.
  *
  * @param initialDateTime starting date and time to preselect.
@@ -213,6 +213,7 @@ fun AccountPickerSheet(
  * @param onDismiss called when either step is cancelled.
  * @param dateMissing true to preselect no date.
  * @param timeMissing true to start the clock at 12:00; when the date is known, only the time is asked.
+ * @param futureAllowed true to take dates up to a year ahead, for money paid or received early.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -222,9 +223,10 @@ fun EntryDateTimePicker(
     onDismiss: () -> Unit,
     dateMissing: Boolean = false,
     timeMissing: Boolean = false,
+    futureAllowed: Boolean = false,
 ) {
     val colors = MoneyTheme.colors
-    val today = remember { LocalDate.now() }
+    val lastDay = remember(futureAllowed) { LocalDate.now().plusYears(if (futureAllowed) 1 else 0) }
     val effectiveInitial = remember(initialDateTime) {
         if (initialDateTime == LocalDateTime.MIN) {
             LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
@@ -237,23 +239,17 @@ fun EntryDateTimePicker(
 
     val dateStep = pickedDate
     if (dateStep == null) {
-        val todayEpochDay = remember(today) { today.toEpochDay() }
-        val initialDateMillis = remember(effectiveInitial, today) {
-            val clamped = if (effectiveInitial.toLocalDate().isAfter(today)) {
-                today
-            } else {
-                effectiveInitial.toLocalDate()
-            }
-            clamped.toEpochDay() * MILLIS_PER_DAY
+        val initialDateMillis = remember(effectiveInitial, lastDay) {
+            minOf(effectiveInitial.toLocalDate(), lastDay).toEpochDay() * MILLIS_PER_DAY
         }
         val datePickerState = rememberDatePickerState(
             initialSelectedDateMillis = initialDateMillis.takeUnless { dateMissing },
             selectableDates = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                    Math.floorDiv(utcTimeMillis, MILLIS_PER_DAY) <= todayEpochDay
+                    Math.floorDiv(utcTimeMillis, MILLIS_PER_DAY) <= lastDay.toEpochDay()
 
                 override fun isSelectableYear(year: Int): Boolean =
-                    year <= today.year
+                    year <= lastDay.year
             },
         )
         DatePickerDialog(

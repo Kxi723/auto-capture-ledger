@@ -462,8 +462,8 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
     private suspend fun otherParts(entry: TransactionEntity): List<TransactionEntity> =
         entry.splitGroupId?.let { dao.inSplitGroup(it) }.orEmpty().filter { it.id != entry.id }
 
-    /** Account of the newest entry of [type], to preselect in the add sheet; null if none. */
-    suspend fun lastAccountId(type: TransactionType): String? = dao.lastAccountId(type)
+    /** Account of the newest entry of [type] that has happened, to preselect in the add sheet; null if none. */
+    suspend fun lastAccountId(type: TransactionType): String? = dao.lastAccountId(type, LocalDateTime.now(clock))
 
     /** Entries of [type] in the [HABIT_DAYS] days before [at], to suggest categories and accounts from. */
     suspend fun habits(type: TransactionType, at: LocalDateTime): List<PastEntry> = dao.habits(type, at.minusDays(HABIT_DAYS), at)

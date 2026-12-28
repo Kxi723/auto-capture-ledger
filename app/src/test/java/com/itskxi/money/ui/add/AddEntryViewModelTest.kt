@@ -170,6 +170,17 @@ class AddEntryViewModelTest {
     }
 
     @Test
+    fun anEntryForNextMonthCountsInTheBalanceNow() = runTest {
+        val next = LocalDateTime.of(2027, 1, 1, 9, 0)
+        ledger.add(EntryDraft(TransactionType.EXPENSE, 500, "expense.other", wallet, occurredAt = LocalDateTime.of(2026, 12, 19, 9, 0)))
+        ledger.add(EntryDraft(TransactionType.EXPENSE, 4000, "expense.other", bank, occurredAt = next))
+
+        assertEquals(96000L, accounts.balances()[bank])
+        // It has not happened yet, so it is not the account used last.
+        assertEquals(wallet, ledger.lastAccountId(TransactionType.EXPENSE))
+    }
+
+    @Test
     fun transferTabPicksAnotherAccountAndSwaps() = runTest {
         viewModel.start()
         awaitState { !it.loading && it.accounts.size == 2 }

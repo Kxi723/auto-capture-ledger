@@ -390,6 +390,8 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
             initialDateTime = state.occurredAt,
             dateMissing = state.dateMissing,
             timeMissing = state.timeMissing,
+            // What was read from a receipt has happened already.
+            futureAllowed = !state.dateMissing && !state.timeMissing,
             onConfirm = { chosen ->
                 actions.onSetOccurredAt(chosen)
                 showDateTimePicker = false
