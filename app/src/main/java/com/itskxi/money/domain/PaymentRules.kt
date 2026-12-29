@@ -8,6 +8,10 @@ enum class RuleResult {
 
     /** Never recorded. */
     IGNORE,
+    ;
+
+    /** Money that came from or went to someone. */
+    val isPayment: Boolean get() = this == EXPENSE || this == INCOME
 }
 
 /**
@@ -32,17 +36,34 @@ data class RuleOutcome(val result: RuleResult, val accountId: String? = null, va
     }
 }
 
-/** A rule of the owner: notifications of the app [packageName] that contain [words] are recorded as [outcome]. */
-data class PaymentRule(val id: String, val packageName: String, val words: String, val outcome: RuleOutcome) {
+/**
+ * A rule of the owner: notifications of the app [packageName] that contain [words] are recorded as [outcome].
+ *
+ * @property name where they name who sent the money or who was paid.
+ * @property card where they name the card that paid, so every card can have its own account.
+ */
+data class PaymentRule(
+    val id: String,
+    val packageName: String,
+    val words: String,
+    val outcome: RuleOutcome,
+    val name: WordPlace? = null,
+    val card: WordPlace? = null,
+) {
     fun matches(packageName: String, title: String, text: String): Boolean =
         packageName == this.packageName && words.squeezed().length >= RULE_WORDS_MIN && noticeWords(title, text).contains(words.squeezed(), ignoreCase = true)
 }
 
 /** The messages the app knows by itself. The owner can change what each becomes. */
-enum class BuiltInRule(val app: PaymentApp, val usual: RuleResult) {
-    TNG_PAID(PaymentApp.TNG, RuleResult.EXPENSE),
-    TNG_SENT(PaymentApp.TNG, RuleResult.EXPENSE),
-    TNG_RECEIVED(PaymentApp.TNG, RuleResult.INCOME),
+enum class BuiltInRule(
+    val app: PaymentApp,
+    val usual: RuleResult,
+    /** The words it goes by, which the owner can change when the app words it differently; null when it has none of its own. */
+    val words: String? = null,
+) {
+    TNG_PAID(PaymentApp.TNG, RuleResult.EXPENSE, "You have paid"),
+    TNG_SENT(PaymentApp.TNG, RuleResult.EXPENSE, "has been successfully transferred to"),
+    TNG_RECEIVED(PaymentApp.TNG, RuleResult.INCOME, "has transferred"),
 
     /** Received from the owner's own name. */
     TNG_OWN(PaymentApp.TNG, RuleResult.TRANSFER),
@@ -54,8 +75,13 @@ enum class BuiltInRule(val app: PaymentApp, val usual: RuleResult) {
  *
  * @property own the owner's rules. They come before the built-in ones, and of two that fit, the one with more words.
  * @property changed built-in rules the owner changed.
+ * @property words the owner's words for built-in rules, instead of the sentence the app knows.
  */
-data class PaymentRules(val own: List<PaymentRule> = emptyList(), val changed: Map<BuiltInRule, RuleOutcome> = emptyMap()) {
+data class PaymentRules(
+    val own: List<PaymentRule> = emptyList(),
+    val changed: Map<BuiltInRule, RuleOutcome> = emptyMap(),
+    val words: Map<BuiltInRule, String> = emptyMap(),
+) {
     fun ownFor(packageName: String, title: String, text: String): PaymentRule? =
         own.filter { it.matches(packageName, title, text) }.maxByOrNull { it.words.squeezed().length }
 }
@@ -84,15 +110,24 @@ fun readNotice(packageName: String, title: String, text: String, rules: PaymentR
     // Before every rule: these are never kept.
     if (looksLikeSecurityCode("$title $text")) return NoticeReading.Nothing
     val app = PaymentApp.of(packageName)
-    val known = app?.let { readPaymentNotice(it, title, text) }
+    val words = rules.words.filterValues { it.squeezed().length >= RULE_WORDS_MIN }
+    val sentence = app?.let { readPaymentNotice(it, title, text, reworded = words.keys) }
     // Nothing is known about any other message, so a rule does not make it safe to keep either.
-    if (known == null && mayHoldCode("$title $text")) return NoticeReading.Nothing
+    if (sentence == null && mayHoldCode("$title $text")) return NoticeReading.Nothing
+    val known = sentence ?: app?.let { readReworded(it, title, text, words) }
     rules.ownFor(packageName, title, text)?.let { rule ->
         if (rule.outcome.result == RuleResult.IGNORE) return NoticeReading.Ignored
-        if (known != null) return NoticeReading.Payment(known.by(rule.outcome), null)
+        val name = rule.name?.find(title, text)
+        fun PaymentNotice.byRule(): PaymentNotice {
+            val notice = by(rule.outcome).let { if (name == null) it else it.copy(person = name) }
+            // Only a name the owner pointed out can turn income into their own money.
+            val own = name != null && notice.kind == PaymentKind.RECEIVED && isOwner(name)
+            return if (own) notice.copy(kind = PaymentKind.RELOAD) else notice
+        }
+        if (known != null) return NoticeReading.Payment(known.byRule(), null)
         val amount = noticeAmount(title, text) ?: return NoticeReading.Unread
-        val card = title.trim().takeIf { app == PaymentApp.SAMSUNG_WALLET && it.isNotEmpty() }
-        return NoticeReading.Payment(PaymentNotice(PaymentKind.PAID, amount.minor, card = card, currency = amount.currency).by(rule.outcome), null)
+        val card = if (app == PaymentApp.SAMSUNG_WALLET) title.trim().ifEmpty { null } else rule.card?.find(title, text)
+        return NoticeReading.Payment(PaymentNotice(PaymentKind.PAID, amount.minor, card = card, currency = amount.currency).byRule(), null)
     }
     if (known == null) return if ("$title$text".isBlank()) NoticeReading.Nothing else NoticeReading.Unread
     val rule = when {
@@ -111,8 +146,30 @@ private fun PaymentNotice.by(outcome: RuleOutcome) = copy(
         RuleResult.TRANSFER -> PaymentKind.RELOAD
         else -> if (kind.isIncoming) PaymentKind.PAID else kind
     },
+    // Whoever was paid did not send the money, and the other way round.
+    person = person.takeIf { kind.isIncoming == (outcome.result == RuleResult.INCOME) },
     outcome = outcome,
 )
+
+/** Reads a message by the owner's [words] for a built-in rule. It still has to name an amount, and money that came back or did not move is left out. */
+private fun readReworded(app: PaymentApp, title: String, text: String, words: Map<BuiltInRule, String>): PaymentNotice? {
+    val all = noticeWords(title, text)
+    if (moneyDidNotMove(all)) return null
+    // Of two that fit, the one with more words, as with the owner's own rules.
+    val (rule, found) = words.mapValues { it.value.squeezed() }.filter { (rule, words) -> rule.app == app && all.contains(words, ignoreCase = true) }
+        .maxByOrNull { it.value.length } ?: return null
+    val amount = noticeAmount(title, text) ?: return null
+    val line = text.squeezed()
+    val (kind, person) = when (rule) {
+        BuiltInRule.TNG_RECEIVED -> PaymentKind.RECEIVED to line.take(maxOf(0, line.indexOf(found, ignoreCase = true))).cleanName()
+        BuiltInRule.TNG_SENT -> PaymentKind.SENT to payeeIn(line)
+        else -> PaymentKind.PAID to payeeIn(line)
+    }
+    return PaymentNotice(kind, amount.minor, person, currency = amount.currency ?: MYR)
+}
+
+/** "to KOPI STALL" up to the end of the sentence. */
+private fun payeeIn(line: String) = PAYEE.find(line)?.groupValues?.get(1)?.let(::firstSentence)?.cleanName()
 
 /** Stricter than [looksLikeSecurityCode], for messages that are kept although nothing is known about them. */
 private fun mayHoldCode(text: String) = CODE_HINT.containsMatchIn(text) && CODE_NUMBER.containsMatchIn(text)
@@ -161,8 +218,6 @@ private fun String.firstWords() = if (length <= CHOICE_MAX) this else take(CHOIC
 
 private fun noticeWords(title: String, text: String) = "$title $text".squeezed()
 
-private fun String.squeezed() = trim().replace(SPACES, " ")
-
 /** Shorter words would fit nearly every notification. */
 const val RULE_WORDS_MIN = 3
 const val RULE_WORDS_MAX = 80
@@ -170,7 +225,7 @@ private const val CHOICE_MAX = 40
 
 private val CODE_HINT = Regex("""\b(codes?|kod|pin|token|login|log in)\b|码|碼""", RegexOption.IGNORE_CASE)
 private val CODE_NUMBER = Regex("""(?<![\d.,])\d{3}[ -]?\d{1,5}(?![\d.,]\d|\d)""")
-private val SPACES = Regex("\\s+")
+private val PAYEE = Regex("""\b(?:to|for) (\S.*)$""", RegexOption.IGNORE_CASE)
 private val WORD_BREAK = Regex("""[!\n]|\.(?=\s|$)""")
 private const val DIGITS = """(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?![\d,]*\d|\.\d)"""
 

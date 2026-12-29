@@ -4,6 +4,7 @@ import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.NoticeReading
+import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.PaymentNotice
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.PaymentRules
@@ -53,9 +54,12 @@ class CaptureRepository(
         return readNotice(capture.packageName, capture.title, capture.text, ruleStore.rules.value, recorder.accounts::isOwner)
     }
 
-    /** What paid: a card, the eWallet itself, or an app the owner added. */
-    fun source(capture: CaptureEntity, notice: PaymentNotice): PaymentSource =
-        apps.of(capture.packageName)?.let(PaymentSource::app) ?: notice.card?.let(PaymentSource::card) ?: PaymentSource.Tng
+    /** What paid: a card, the eWallet itself, or an app the app knows nothing about. */
+    fun source(capture: CaptureEntity, notice: PaymentNotice): PaymentSource = when (PaymentApp.of(capture.packageName)) {
+        PaymentApp.TNG -> PaymentSource.Tng
+        PaymentApp.SAMSUNG_WALLET -> notice.card?.let(PaymentSource::card)
+        null -> null
+    } ?: PaymentSource.app(apps.of(capture.packageName) ?: CaptureApp(capture.packageName, capture.packageName), notice.card)
 
     /** The notification that entry [entryId] was made from, while it is still kept. */
     suspend fun ofEntry(entryId: String): CaptureEntity? = maker(entryId) ?: dao.ofEntry(entryId).firstOrNull()
@@ -137,13 +141,13 @@ class CaptureRepository(
      */
     suspend fun saveRule(rule: PaymentRule, entryId: String? = null): Int = change(entryId) { ruleStore.save(rule) }
 
-    /** Changes a built-in rule, or puts it back with null; see [saveRule]. */
-    suspend fun changeBuiltIn(rule: BuiltInRule, outcome: RuleOutcome?, entryId: String? = null): Int = change(entryId) { ruleStore.change(rule, outcome) }
+    /** Changes a built-in rule and the words it goes by, or puts either back with null; see [saveRule]. */
+    suspend fun changeBuiltIn(rule: BuiltInRule, outcome: RuleOutcome?, words: String? = null): Int = change(null) { ruleStore.change(rule, outcome, words) }
 
     /** Forgets what no rule fitted. */
     suspend fun clearUnread() = mutex.withLock { unread.clear() }
 
-    /** Stops reading an app the owner added: its rules and its unread notifications go, its entries stay. */
+    /** Stops reading an app: its rules and its unread notifications go, its entries stay. */
     suspend fun removeApp(packageName: String) = mutex.withLock {
         apps.remove(packageName)
         ruleStore.deleteOf(packageName)

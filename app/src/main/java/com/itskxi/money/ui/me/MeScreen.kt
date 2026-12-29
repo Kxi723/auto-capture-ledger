@@ -135,7 +135,7 @@ fun MeRoute(
     val update by updater.state.collectAsStateWithLifecycle()
     val version = remember(context) {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        resources.getString(R.string.me_version, resources.getString(R.string.app_name), info.versionName.orEmpty(), info.longVersionCode)
+        resources.getString(R.string.me_version, resources.getString(R.string.app_name), info.versionName.orEmpty())
     }
 
     val aiOn by container.aiKey.isSet.collectAsStateWithLifecycle()

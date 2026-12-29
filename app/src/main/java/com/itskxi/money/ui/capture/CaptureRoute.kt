@@ -37,6 +37,7 @@ data class CaptureActions(
     /** Returns the source to choose an account for. */
     val onAddApp: (CaptureApp) -> String = { "" },
     val onRemoveApp: (packageName: String) -> Unit = {},
+    val onNotesPayees: (Boolean) -> Unit = {},
 )
 
 /** The Auto-add payments page wired to its [CaptureViewModel]. It takes the place of the Me tab's content. */
@@ -70,6 +71,7 @@ fun CaptureRoute(
             onOpenRules = { rulesOpen = true },
             onAddApp = viewModel::addApp,
             onRemoveApp = viewModel::removeApp,
+            onNotesPayees = viewModel::setNotesPayees,
         )
     }
     if (rulesOpen) {

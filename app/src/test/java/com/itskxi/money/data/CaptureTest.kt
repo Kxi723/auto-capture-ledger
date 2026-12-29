@@ -27,6 +27,7 @@ import com.itskxi.money.domain.PaymentKind
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
+import com.itskxi.money.domain.WordPlace
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.PaymentApp
@@ -503,9 +504,13 @@ class CaptureTest {
         prefs.edit().putString("payment_rules", """{"own":[{"result":"IGNORE","id":"1","app":"TNG","words":"off today"}],"changed":{}}""").commit()
         assertEquals(listOf(rule("off today", RuleOutcome(RuleResult.IGNORE), "1")), PaymentRuleStore(prefs).rules.value.own)
         val stored = CaptureApps(prefs).also { it.add(bankApp); it.add(bankApp); it.add(CaptureApp(tng, "TnG")) }
-        assertEquals(listOf(bankApp), CaptureApps(prefs).added.value)
+        val known = PaymentApp.entries.map { CaptureApp(it.packageName, it.label) }
+        assertEquals(known + bankApp, CaptureApps(prefs).chosen.value)
         stored.remove(bankApp.packageName)
-        assertEquals(emptyList<CaptureApp>(), CaptureApps(prefs).added.value)
+        stored.remove(tng)
+        assertEquals(known.drop(1), CaptureApps(prefs).chosen.value)
+        // Once decided, it stays that way whatever the phone says later.
+        assertEquals(known.drop(1), CaptureApps(prefs, isUpdate = false).chosen.value)
     }
 
     @Test
@@ -530,5 +535,101 @@ class CaptureTest {
             .setStyle(Notification.BigTextStyle().bigText("RM 5.00 at Kopi Stall on 20/12/2026")).build()
         assertEquals("RM 5.00 at Kopi Stall on 20/12/2026", big.words().second)
         assertEquals("" to "", Notification.Builder(context, "c").build().words())
+    }
+
+    private fun prefs() = context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+
+    @Test
+    fun aNewPhoneStartsWithoutAppsAndAnOldOneKeepsThem() {
+        val fresh = prefs()
+        assertEquals(emptyList<CaptureApp>(), CaptureApps(fresh, isUpdate = false).chosen.value)
+        // The next version finds a decision, not an update from before.
+        assertEquals(emptyList<CaptureApp>(), CaptureApps(fresh, isUpdate = true).chosen.value)
+
+        val old = prefs()
+        old.edit().putString("payment_apps", """[{"package":"com.example.bank","label":"Sample Bank"}]""").commit()
+        assertEquals(listOf(tng, card, "com.example.bank"), CaptureApps(old, isUpdate = false).chosen.value.map { it.packageName })
+    }
+
+    @Test
+    fun aBuiltInAppCanBeTakenOffAndAddedAgain() = runTest {
+        val (wallet, _) = setUpAccounts()
+        captures.changeBuiltIn(BuiltInRule.TNG_PAID, RuleOutcome(RuleResult.IGNORE))
+        captures.removeApp(tng)
+        captures.capture(tng, "Payment", paid("4.50"), noon)
+        assertEquals(0, entries().size + unread().size)
+        apps.add(CaptureApp(tng, "TnG eWallet"))
+        captures.capture(tng, "Payment", paid("4.50"), noon.plusMinutes(1))
+        assertEquals(listOf(wallet to 450L), entries().map { it.accountId to it.amountSen })
+    }
+
+    @Test
+    fun aRuleReadsNamesAndCardsOfAnyApp() = runTest {
+        val (_, bank) = setUpAccounts()
+        val visa = accounts.create(AccountDraft("Holiday money", AccountType.CREDIT_CARD, "bank", last4 = "4321"))
+        val app = CaptureApp("com.example.bank", "Sample Bank").also(apps::add)
+        choices.choose(PaymentSource.app(app).key, bank)
+        choices.choose(CaptureAccounts.OWN_BANK, visa)
+        choices.setOwnName("ALEX SAMPLE TAN")
+        val received = "RM50.00 received from MEI LING on 3 Jan"
+        val from = WordPlace.of("", received, false, 3, 4)
+        captures.saveRule(PaymentRule("in", app.packageName, "received from", RuleOutcome(RuleResult.INCOME), name = from))
+        captures.capture(app.packageName, "", received, noon)
+        captures.capture(app.packageName, "", "RM70.00 received from ALEX SAMPLE TAN on 4 Jan", noon.plusMinutes(5))
+
+        val spent = "RM9.00 spent at KOPI STALL with card 1111"
+        captures.saveRule(PaymentRule("out", app.packageName, "spent at", RuleOutcome(RuleResult.EXPENSE), WordPlace.of("", spent, false, 3, 4), WordPlace.of("", spent, false, 7, 7)))
+        captures.capture(app.packageName, "", "RM8.00 spent at TEH HOUSE with card 4321", noon.plusMinutes(10))
+        choices.setNotesPayees(true)
+        captures.capture(app.packageName, "", "RM6.00 spent at TEH HOUSE with card 4321", noon.plusMinutes(20))
+        // An unknown card waits for its account.
+        captures.capture(app.packageName, "", spent, noon.plusMinutes(30))
+
+        assertEquals(
+            listOf(
+                listOf(TransactionType.INCOME, bank, null, "From MEI LING"),
+                listOf(TransactionType.TRANSFER, visa, bank, null),
+                listOf(TransactionType.EXPENSE, visa, null, null),
+                listOf(TransactionType.EXPENSE, visa, null, "TEH HOUSE"),
+            ),
+            entries().map { listOf(it.type, it.accountId, it.toAccountId, it.note) },
+        )
+        val unknown = PaymentSource.app(app, "1111")
+        assertEquals(1, captures.observe().first().count { it.entryId == null })
+        choices.choose(unknown.key, bank)
+        assertEquals(1, captures.recordWaiting(unknown))
+    }
+
+    @Test
+    fun banksAreFoundByTheirOtherName() = runTest {
+        suspend fun fits(account: String, card: String): Boolean {
+            val id = accounts.create(AccountDraft(account, AccountType.BANK, "bank"))
+            val found = choices.accountFor(PaymentSource.card(card), money.accountDao().observeActive().first())?.id == id
+            accounts.archive(id)
+            return found
+        }
+        assertTrue(fits("Maybank savings", "MBB Debit Card"))
+        assertTrue(fits("UOB One", "United Overseas Bank Card"))
+        assertTrue(fits("Public Bank", "PBB Visa"))
+        assertTrue(fits("HLB", "Hong Leong Debit Card"))
+        assertFalse(fits("Maybank", "CIMB Debit Card"))
+        // Another card of the same bank waits for its own account.
+        val sample = CaptureApp("com.example.bank", "Maybank")
+        accounts.create(AccountDraft("Maybank savings", AccountType.BANK, "bank", last4 = "1111"))
+        assertEquals(null, choices.accountFor(PaymentSource.app(sample, "4321"), money.accountDao().observeActive().first()))
+        assertEquals("1111", choices.accountFor(PaymentSource.app(sample, "1111"), money.accountDao().observeActive().first())?.last4)
+        assertFalse(fits("Cash", "Sample Visa Card"))
+    }
+
+    @Test
+    fun namesPlacesAndWordsAreRemembered() {
+        val prefs = prefs()
+        val first = PaymentRuleStore(prefs)
+        first.save(PaymentRule("a", tng, "cashback", RuleOutcome(RuleResult.INCOME), WordPlace(false, "from", ""), WordPlace(true, "", "card")))
+        first.change(BuiltInRule.TNG_PAID, null, "Payment made")
+        assertEquals(first.rules.value, PaymentRuleStore(prefs).rules.value)
+        assertEquals("Payment made", first.rules.value.words[BuiltInRule.TNG_PAID])
+        first.deleteOf(tng)
+        assertEquals(com.itskxi.money.domain.PaymentRules(), PaymentRuleStore(prefs).rules.value)
     }
 }

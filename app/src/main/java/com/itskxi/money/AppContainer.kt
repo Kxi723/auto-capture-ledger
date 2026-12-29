@@ -59,6 +59,8 @@ class AppContainer(
     evidenceDirectory: File,
     val textFinder: TextFinder,
     captureSettings: SharedPreferences,
+    /** Whether an older version of the app was on this phone. */
+    isUpdate: () -> Boolean = { true },
     val budgetAlerts: BudgetAlerts,
     val aiKey: AiKey,
     aiModel: AiModel = GeminiClient(),
@@ -81,7 +83,7 @@ class AppContainer(
     val budgetRepository by lazy { BudgetRepository(database, clock) }
     val captureAccounts by lazy { CaptureAccounts(captureSettings) }
     val paymentRecorder by lazy { PaymentRecorder(database, transactionRepository, captureAccounts) { fxRates.state.value.rateMicros } }
-    val captureApps by lazy { CaptureApps(captureSettings) }
+    val captureApps by lazy { CaptureApps(captureSettings, isUpdate()) }
     val paymentRules by lazy { PaymentRuleStore(captureSettings) }
     private val captures by lazy { captureDatabase() }
     val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, transactionRepository, paymentRules, captureApps, clock) }
@@ -108,6 +110,7 @@ class AppContainer(
             textFinder = OnDeviceTextFinder(context.applicationContext),
             captureSettings = context.applicationContext
                 .getSharedPreferences(CaptureAccounts.FILE_NAME, Context.MODE_PRIVATE),
+            isUpdate = { context.packageManager.getPackageInfo(context.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime } },
             budgetAlerts = BudgetAlerts.create(context),
             aiKey = AiKey.create(context),
             backupSettings = SharedPrefsBackupSettings(context),

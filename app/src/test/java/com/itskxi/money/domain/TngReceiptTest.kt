@@ -33,7 +33,7 @@ class TngReceiptTest {
         add(label("Transaction No.", 1376)); add(value(number, 1376))
     }
 
-    private val expected = TngReceipt(1890, PaymentKind.PAID, null, LocalDateTime.of(2026, 12, 20, 13, 7), "T000011112222")
+    private val expected = TngReceipt(1890, PaymentKind.PAID, "Kopi Stall Sdn Bhd", LocalDateTime.of(2026, 12, 20, 13, 7), "T000011112222")
 
     @Test
     fun readsAPayment() {

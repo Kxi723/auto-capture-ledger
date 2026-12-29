@@ -8,6 +8,7 @@ import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.capture.CaptureAccounts
+import com.itskxi.money.data.capture.CaptureApp
 import com.itskxi.money.data.capture.CaptureApps
 import com.itskxi.money.data.capture.CaptureDatabase
 import com.itskxi.money.data.capture.CaptureRepository
@@ -21,6 +22,7 @@ import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
+import com.itskxi.money.domain.WordPlace
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.closeAfter
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,7 @@ class RulesViewModelTest {
     private lateinit var viewModel: RulesViewModel
     private lateinit var wallet: String
     private lateinit var bank: String
+    private lateinit var apps: CaptureApps
 
     private fun prefs() = context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
 
@@ -73,7 +76,7 @@ class RulesViewModelTest {
         wallet = accounts.create(AccountDraft("TnG", AccountType.EWALLET, "bank"))
         bank = accounts.create(AccountDraft("Savings", AccountType.BANK, "bank"))
         val choices = CaptureAccounts(prefs()).also { it.choose(CaptureAccounts.OWN_BANK, bank) }
-        val apps = CaptureApps(prefs())
+        apps = CaptureApps(prefs())
         val recorder = PaymentRecorder(money, ledger, choices)
         captures = CaptureRepository(db, recorder, ledger, PaymentRuleStore(prefs()), apps, clock)
         viewModel = RulesViewModel(captures, choices, recorder, accounts, categories, apps)
@@ -179,5 +182,56 @@ class RulesViewModelTest {
         viewModel.remove()
         viewModel.events.first()
         assertTrue(captures.rules.value.changed.isEmpty())
+    }
+
+    @Test
+    fun aBuiltInRuleTakesOtherWordsAndGivesThemBack() = runTest {
+        viewModel.edit(BuiltInRule.TNG_PAID)
+        assertEquals("You have paid", form().words)
+        viewModel.setWords("ab")
+        assertFalse(form().canSave)
+        viewModel.setWords("Payment made")
+        viewModel.save()
+        viewModel.events.first()
+        assertEquals(mapOf(BuiltInRule.TNG_PAID to "Payment made"), captures.rules.value.words)
+        assertTrue(captures.rules.value.changed.isEmpty())
+        viewModel.edit(BuiltInRule.TNG_PAID)
+        assertEquals("Payment made" to true, form().let { it.words to it.changed })
+        viewModel.remove()
+        viewModel.events.first()
+        assertTrue(captures.rules.value.words.isEmpty())
+    }
+
+    @Test
+    fun namesAndCardsArePointedOutInTheNotification() = runTest {
+        val app = CaptureApp("com.example.bank", "Sample Bank").also(apps::add)
+        captures.capture(app.packageName, "", "RM5.00 sent by ALEX with card 4321", noon)
+        viewModel.makeFrom(viewModel.state.first { it.unread.isNotEmpty() }.unread.single())
+        val sample = form().sample!!
+        assertTrue(form().asksCard)
+        viewModel.setCard(WordPlace.of("", sample.text, false, 6, 6))
+        viewModel.setName(WordPlace.of("", sample.text, false, 3, 3))
+        // Neither stays in the words, or the rule would fit only this one.
+        assertEquals("sent by", form().words)
+        assertEquals("4321" to "ALEX", form().let { it.found(it.card) to it.found(it.name) })
+        // An account for every card makes the card matter no more.
+        viewModel.setAccount(bank)
+        assertFalse(form().asksCard)
+        viewModel.setResult(RuleResult.INCOME)
+        viewModel.save()
+        viewModel.events.first()
+        val rule = captures.rules.value.own.single()
+        assertEquals("sent by" to null, rule.name?.before to rule.card)
+        assertEquals("From ALEX", entry().note)
+        viewModel.edit(rule)
+        assertEquals(rule.name, form().name)
+    }
+
+    @Test
+    fun aNewRuleStartsWithAnAppThatIsRead() = runTest {
+        captures.removeApp(tng)
+        viewModel.state.first { tng !in it.apps && !it.loading }
+        viewModel.newRule()
+        assertEquals(PaymentApp.SAMSUNG_WALLET.packageName, form().packageName)
     }
 }

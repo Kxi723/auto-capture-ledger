@@ -16,7 +16,7 @@ data class OcrLine(val text: String, val left: Int, val top: Int, val right: Int
 data class TngReceipt(
     val amountSen: Long,
     val kind: PaymentKind,
-    /** Who the money came from; null for every other kind. */
+    /** Who the money came from, or the shop that was paid; null for every other kind. */
     val person: String?,
     val paidAt: LocalDateTime,
     /** The eWallet's own number for this payment: the same page always gives the same one. */
@@ -65,7 +65,7 @@ fun readTngDetails(lines: List<OcrLine>): TngResult {
         RELOAD_TYPE.containsMatchIn(type) && sign == "+" -> PaymentKind.RELOAD
         else -> return TngResult.OtherKind
     }
-    val person = if (kind == PaymentKind.RECEIVED) rows[Label.From]?.trim() ?: return TngResult.Unreadable else null
+    val person = if (kind == PaymentKind.RECEIVED) rows[Label.From]?.trim() ?: return TngResult.Unreadable else if (kind == PaymentKind.PAID) rows[Label.Merchant]?.trim() else null
     val sen = parseAmountSen(amount.groupValues[2])?.takeIf { it > 0 } ?: return TngResult.Unreadable
     val id = number?.uppercase() ?: when (kind) {
         // These pages are not known well, but the exact second and amount tell them apart just as surely.

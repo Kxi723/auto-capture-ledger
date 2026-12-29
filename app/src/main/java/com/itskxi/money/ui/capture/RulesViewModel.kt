@@ -25,6 +25,7 @@ import com.itskxi.money.domain.RULE_WORDS_MAX
 import com.itskxi.money.domain.RULE_WORDS_MIN
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
+import com.itskxi.money.domain.WordPlace
 import com.itskxi.money.domain.noticeAmount
 import com.itskxi.money.domain.ruleWordChoices
 import com.itskxi.money.ui.add.AccountOption
@@ -59,6 +60,8 @@ data class RulesUiState(
     val accounts: List<AccountOption> = emptyList(),
     val expenseCategories: List<CategoryOption> = emptyList(),
     val incomeCategories: List<CategoryOption> = emptyList(),
+    /** Shops and people who were paid are noted, so a rule can say where their name is. */
+    val notesPayees: Boolean = false,
 ) {
     /** True when [outcome] names an account that was archived, so its payments wait. */
     fun lacksAccount(outcome: RuleOutcome): Boolean = outcome.accountIds.any { id -> accounts.none { it.id == id } }
@@ -68,7 +71,7 @@ data class RulesUiState(
  * The rule being written.
  *
  * @property id the rule being edited; null for a new one.
- * @property builtIn the built-in rule being changed; its words are fixed.
+ * @property builtIn the built-in rule being changed.
  * @property changed whether [builtIn] was changed before, so it can be put back.
  * @property sample the notification it is made from.
  * @property entryId the ledger entry it is made from.
@@ -77,9 +80,11 @@ data class RuleForm(
     val id: String? = null,
     val builtIn: BuiltInRule? = null,
     val changed: Boolean = false,
-    val packageName: String = PaymentApp.TNG.packageName,
+    val packageName: String = "",
     val words: String = "",
     val outcome: RuleOutcome = RuleOutcome(RuleResult.EXPENSE),
+    val name: WordPlace? = null,
+    val card: WordPlace? = null,
     val sample: RuleSampleUi? = null,
     val entryId: String? = null,
 ) {
@@ -90,7 +95,17 @@ data class RuleForm(
     /** Without an amount there is nothing to record, only something to ignore. */
     val lacksAmount: Boolean get() = sample != null && sampleAmount == null && outcome.result != RuleResult.IGNORE
     val wordChoices: List<String> get() = sample?.let { ruleWordChoices(it.title, it.text) }.orEmpty()
-    val canSave: Boolean get() = outcome.isComplete && !lacksAmount && (builtIn != null || (words.trim().length >= RULE_WORDS_MIN && fitsSample != false))
+    val canSave: Boolean
+        get() = outcome.isComplete && !lacksAmount && when {
+            builtIn != null -> builtIn.words == null || words.trim().length >= RULE_WORDS_MIN
+            else -> packageName.isNotEmpty() && words.trim().length >= RULE_WORDS_MIN && fitsSample != false
+        }
+
+    /** Samsung Wallet always names the card, and an account of the rule makes it matter no more. */
+    val asksCard: Boolean get() = builtIn == null && outcome.result.isPayment && outcome.accountId == null && PaymentApp.of(packageName) == null
+
+    /** Null when nothing is read, or without a [sample] to read it from. */
+    fun found(place: WordPlace?): String? = sample?.let { place?.find(it.title, it.text) }
 }
 
 sealed interface RuleEvent {
@@ -120,17 +135,18 @@ class RulesViewModel(
     val events: Flow<RuleEvent> = eventChannel.receiveAsFlow()
 
     val state: StateFlow<RulesUiState> = combine(
-        combine(captures.rules, apps.added, ::Pair),
+        combine(captures.rules, apps.chosen, captureAccounts.chosen, ::Triple),
         captures.observeUnread(),
         accounts.observeActive(),
         categories.observe(CategoryKind.EXPENSE),
         categories.observe(CategoryKind.INCOME),
-    ) { (rules, added), unread, accountList, expense, income ->
+    ) { (rules, chosen), unread, accountList, expense, income ->
         RulesUiState(
             loading = false,
             rules = rules,
             unread = unread.map { RuleSampleUi(it.id, it.packageName, it.title, it.text, it.postedAt) },
-            apps = PaymentApp.entries.associate { it.packageName to it.label } + added.associate { it.packageName to it.label },
+            apps = chosen.associate { it.packageName to it.label },
+            notesPayees = captureAccounts.notesPayees,
             accounts = accountList.map { AccountOption(it.id, it.name, it.currency) },
             expenseCategories = categoryTree(expense),
             incomeCategories = categoryTree(income),
@@ -142,7 +158,7 @@ class RulesViewModel(
     }
 
     fun newRule() {
-        mutableForm.value = RuleForm()
+        mutableForm.value = RuleForm(packageName = state.value.apps.keys.firstOrNull().orEmpty())
     }
 
     fun edit(rule: PaymentRule) {
@@ -151,10 +167,11 @@ class RulesViewModel(
 
     fun edit(rule: BuiltInRule) {
         val changed = captures.rules.value.changed[rule]
+        val words = captures.rules.value.words[rule]
         viewModelScope.launch {
             // Shows what the app does by itself, so a transfer names its accounts.
             val usual = if (rule == BuiltInRule.TNG_OWN && changed == null) ownTransfer() else RuleOutcome(rule.usual)
-            mutableForm.value = RuleForm(builtIn = rule, changed = changed != null, packageName = rule.app.packageName, outcome = changed ?: usual).withoutArchived()
+            mutableForm.value = RuleForm(builtIn = rule, changed = changed != null || words != null, packageName = rule.app.packageName, words = words ?: rule.words.orEmpty(), outcome = changed ?: usual).withoutArchived()
         }
     }
 
@@ -201,6 +218,10 @@ class RulesViewModel(
 
     fun setCategory(id: String?) = mutableForm.update { it?.copy(outcome = it.outcome.copy(categoryId = id)) }
 
+    fun setName(place: WordPlace?) = mutableForm.update { it?.copy(name = place)?.withoutInWords(place) }
+
+    fun setCard(place: WordPlace?) = mutableForm.update { it?.copy(card = place)?.withoutInWords(place) }
+
     fun close() {
         mutableForm.value = null
     }
@@ -211,9 +232,13 @@ class RulesViewModel(
         viewModelScope.launch {
             val outcome = form.outcome.tidy()
             val added = if (form.builtIn != null) {
-                captures.changeBuiltIn(form.builtIn, outcome.takeUnless { it == RuleOutcome(form.builtIn.usual) }, form.entryId)
+                captures.changeBuiltIn(
+                    form.builtIn,
+                    outcome.takeUnless { it == RuleOutcome(form.builtIn.usual) },
+                    form.words.trim().takeUnless { form.builtIn.words == null || it.equals(form.builtIn.words, ignoreCase = true) },
+                )
             } else {
-                captures.saveRule(PaymentRule(form.id ?: UUID.randomUUID().toString(), form.packageName, form.words.trim(), outcome), form.entryId)
+                captures.saveRule(PaymentRule(form.id ?: UUID.randomUUID().toString(), form.packageName, form.words.trim(), outcome, form.name.takeIf { outcome.result.isPayment }, form.card.takeIf { form.asksCard }), form.entryId)
             }
             eventChannel.send(RuleEvent.Saved(added))
         }
@@ -243,12 +268,19 @@ class RulesViewModel(
         return RuleOutcome(RuleResult.TRANSFER, wallet?.let { recorder.ownBank(it) }, wallet)
     }
 
-    private fun PaymentRule.toForm() = RuleForm(id = id, packageName = packageName, words = words, outcome = outcome)
+    private fun PaymentRule.toForm() = RuleForm(id = id, packageName = packageName, words = words, outcome = outcome, name = name, card = card)
 
     /** An account that is gone has to be chosen again, not saved again. */
     private suspend fun RuleForm.withoutArchived(): RuleForm {
         val active = accounts.observeActive().first().map { it.id }
         return copy(outcome = outcome.copy(accountId = outcome.accountId?.takeIf { it in active }, toAccountId = outcome.toAccountId?.takeIf { it in active }))
+    }
+
+    /** A name or card differs every time, so the words of the rule must not include it. */
+    private fun RuleForm.withoutInWords(place: WordPlace?): RuleForm {
+        val value = found(place)?.takeIf { words.contains(it, ignoreCase = true) } ?: return this
+        val pieces = words.split(value, ignoreCase = true).map(String::trim).filter { it.length >= RULE_WORDS_MIN }
+        return copy(words = pieces.firstOrNull { piece -> piece.none(Char::isDigit) } ?: pieces.firstOrNull() ?: words)
     }
 
     private fun RuleForm.withFirstWords() = copy(words = wordChoices.firstOrNull().orEmpty())

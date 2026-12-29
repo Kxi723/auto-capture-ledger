@@ -46,6 +46,7 @@ import com.itskxi.money.R
 import com.itskxi.money.domain.NoticeAmount
 import com.itskxi.money.domain.RULE_WORDS_MIN
 import com.itskxi.money.domain.RuleResult
+import com.itskxi.money.domain.WordPlace
 import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.ui.add.AccountPickerSheet
 import com.itskxi.money.ui.add.CategoryOption
@@ -68,6 +69,8 @@ data class RuleFormActions(
     val onAccount: (String?) -> Unit = {},
     val onToAccount: (String?) -> Unit = {},
     val onCategory: (String?) -> Unit = {},
+    val onName: (WordPlace?) -> Unit = {},
+    val onCard: (WordPlace?) -> Unit = {},
     val onSave: () -> Unit = {},
     /** Deletes the rule, or puts a built-in one back. */
     val onRemove: () -> Unit = {},
@@ -82,7 +85,7 @@ internal fun RuleSheet(viewModel: RulesViewModel, state: RulesUiState, onDismiss
     val actions = remember(viewModel) {
         RuleFormActions(
             viewModel::setApp, viewModel::setWords, viewModel::setResult, viewModel::setAccount, viewModel::setToAccount,
-            viewModel::setCategory, viewModel::save, viewModel::remove,
+            viewModel::setCategory, viewModel::setName, viewModel::setCard, viewModel::save, viewModel::remove,
         )
     }
     ModalBottomSheet(
@@ -95,7 +98,7 @@ internal fun RuleSheet(viewModel: RulesViewModel, state: RulesUiState, onDismiss
     ) { RuleFormContent(form, state, actions) }
 }
 
-private enum class RulePicker { Account, ToAccount, Category }
+private enum class RulePicker { Account, ToAccount, Category, Name, Card }
 
 /** Body of the rule sheet, without the sheet, so screenshot tests can show it. */
 @Composable
@@ -120,14 +123,17 @@ fun RuleFormContent(form: RuleForm, state: RulesUiState, actions: RuleFormAction
             else -> stringResource(R.string.rules_new_title)
         }
         Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary)
-        form.builtIn?.let { Text(stringResource(it.pattern), fontSize = 13.5.sp, lineHeight = 18.sp, color = colors.inkSecondary) }
+        form.builtIn?.let {
+            Text(stringResource(it.pattern), fontSize = 13.5.sp, lineHeight = 18.sp, color = colors.inkSecondary)
+            if (it.words != null) RuleWords(form, R.string.rules_words_built_in, actions.onWords)
+        }
         form.sample?.let { SampleBlock(it, state.apps[it.packageName].orEmpty(), form.sampleAmount) }
         if (form.builtIn == null) {
             if (form.sample == null) {
                 FieldLabel(R.string.rules_app)
                 Chips(state.apps.keys.toList(), form.packageName, { state.apps[it].orEmpty() }, actions.onApp)
             }
-            RuleWords(form, actions.onWords)
+            RuleWords(form, R.string.rules_words_hint, actions.onWords)
         }
         FieldLabel(R.string.rules_record_as)
         SegmentedRow(RuleResult.entries, result, { stringResource(it.label) }, actions.onResult)
@@ -149,6 +155,12 @@ fun RuleFormContent(form: RuleForm, state: RulesUiState, actions: RuleFormAction
                     onClick = { picker = RulePicker.Category },
                     trailingAction = category?.let { { ClearButton { actions.onCategory(null) } } },
                 )
+                if (form.builtIn == null) {
+                    if (result == RuleResult.INCOME || state.notesPayees) {
+                        PlaceRow(if (result == RuleResult.INCOME) R.string.rules_sender else R.string.rules_payee, form.name, form, { actions.onName(null) }) { picker = RulePicker.Name }
+                    }
+                    if (form.asksCard) PlaceRow(R.string.rules_card, form.card, form, { actions.onCard(null) }) { picker = RulePicker.Card }
+                }
             }
         }
         if (form.lacksAmount) {
@@ -175,8 +187,40 @@ fun RuleFormContent(form: RuleForm, state: RulesUiState, actions: RuleFormAction
             )
         }
         RulePicker.Category -> CategoryPickerSheet(categories, form.outcome.categoryId, actions.onCategory, onDismiss = { picker = null })
+        RulePicker.Name, RulePicker.Card -> form.sample?.let { sample ->
+            val card = picker == RulePicker.Card
+            WordPickerSheet(
+                title = stringResource(if (card) R.string.rules_card else if (result == RuleResult.INCOME) R.string.rules_sender else R.string.rules_payee),
+                sample = sample,
+                onPick = { place ->
+                    picker = null
+                    if (card) actions.onCard(place) else actions.onName(place)
+                },
+                onDismiss = { picker = null },
+            )
+        }
         null -> Unit
     }
+}
+
+/** Where the notification names someone or a card. Without a notification to tap in, it can only be cleared. */
+@Composable
+private fun PlaceRow(label: Int, place: WordPlace?, form: RuleForm, onClear: () -> Unit, onClick: () -> Unit) {
+    if (place == null && form.sample == null) return
+    val value = when {
+        place == null -> stringResource(R.string.rules_place_none)
+        form.sample == null -> stringResource(R.string.rules_place_set)
+        else -> form.found(place) ?: stringResource(R.string.rules_place_missing)
+    }
+    FormSelectorRow(
+        icon = if (label == R.string.rules_card) MoneyIcons.Card else MoneyIcons.Tag,
+        label = stringResource(label),
+        value = value,
+        isPlaceholder = place == null,
+        enabled = form.sample != null,
+        onClick = onClick,
+        trailingAction = place?.let { { ClearButton(onClear) } },
+    )
 }
 
 /** The notification, word for word, and the amount that would be recorded. */
@@ -199,7 +243,7 @@ private fun SampleBlock(sample: RuleSampleUi, app: String, amount: NoticeAmount?
 
 /** The words a notification must contain; tapping a piece of the sample fills them in. */
 @Composable
-private fun RuleWords(form: RuleForm, onWords: (String) -> Unit) {
+private fun RuleWords(form: RuleForm, hint: Int, onWords: (String) -> Unit) {
     val colors = MoneyTheme.colors
     val wrong = form.words.isNotBlank() && form.fitsSample == false
     FieldLabel(R.string.rules_words)
@@ -209,7 +253,7 @@ private fun RuleWords(form: RuleForm, onWords: (String) -> Unit) {
         maxLines = 3,
         isError = wrong,
         placeholder = { Text(stringResource(R.string.rules_words_example), color = colors.inkMuted) },
-        supportingText = { Text(stringResource(if (wrong) R.string.rules_words_wrong else R.string.rules_words_hint, RULE_WORDS_MIN)) },
+        supportingText = { Text(stringResource(if (wrong) R.string.rules_words_wrong else hint, RULE_WORDS_MIN)) },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth(),
     )

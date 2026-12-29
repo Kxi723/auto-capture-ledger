@@ -14,6 +14,7 @@ import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.PaymentRecorder
 import com.itskxi.money.data.capture.PaymentSource
 import com.itskxi.money.data.capture.accountFor
+import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.ui.add.AccountOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,10 +47,12 @@ data class CaptureUiState(
     val ownName: String = "",
     /** Account the owner's own transfers to the eWallet come from; null when it has to be chosen. */
     val ownBankId: String? = null,
-    /** The eWallet, the added apps, then every card seen in Samsung Wallet. */
+    /** The chosen apps, then every card seen in one of them. */
     val sources: List<PaymentSourceUi> = emptyList(),
-    /** Apps the owner added to the built-in ones. */
+    /** Apps that are read. */
     val apps: List<CaptureApp> = emptyList(),
+    /** Shops and people who were paid are noted too. */
+    val notesPayees: Boolean = false,
     /** Notifications of the last week that no rule fits. */
     val unread: Int = 0,
     /** A rule names an archived account, so its payments wait. */
@@ -78,20 +81,30 @@ class CaptureViewModel(
         captures.observe(),
         allowed,
         accounts.observeActive(),
-        combine(captureAccounts.chosen, combine(captures.rules, captureApps.added, ::Pair), captures.observeUnread(), ::Triple),
+        combine(captureAccounts.chosen, combine(captures.rules, captureApps.chosen, ::Pair), captures.observeUnread(), ::Triple),
     ) { rows, allowed, accountList, (chosen, rulesAndApps, unread) ->
         val (rules, apps) = rulesAndApps
         val seen = rows.mapNotNull { row -> captures.notice(row)?.let { captures.source(row, it) to (row.entryId == null) } }
+        // Samsung Wallet has no money of its own, only cards.
+        val payers = apps.mapNotNull { app ->
+            when (PaymentApp.of(app.packageName)) {
+                PaymentApp.TNG -> PaymentSource.Tng
+                PaymentApp.SAMSUNG_WALLET -> null
+                null -> PaymentSource.app(app)
+            }
+        }
+        val wallet = if (PaymentSource.Tng in payers) accountFor(PaymentSource.Tng, accountList, chosen[PaymentSource.Tng.key]) else null
         CaptureUiState(
             loading = false,
+            notesPayees = captureAccounts.notesPayees,
             allowed = allowed,
             unread = unread.size,
             ruleLacksAccount = (rules.own.map { it.outcome } + rules.changed.values).any { rule -> rule.accountIds.any { id -> accountList.none { it.id == id } } },
             apps = apps,
             ownName = chosen[CaptureAccounts.OWN_NAME].orEmpty(),
-            ownBankId = accountFor(PaymentSource.Tng, accountList, chosen[PaymentSource.Tng.key])?.let { recorder.ownBank(it.id) },
+            ownBankId = wallet?.let { recorder.ownBank(it.id) } ?: chosen[CaptureAccounts.OWN_BANK]?.takeIf { id -> accountList.any { it.id == id } },
             accounts = accountList.map { AccountOption(it.id, it.name, it.currency) },
-            sources = (listOf(PaymentSource.Tng) + apps.map(PaymentSource::app) + seen.map { it.first }).distinctBy { it.key }.map { source ->
+            sources = (payers + seen.map { it.first }).distinctBy { it.key }.map { source ->
                 val account = accountFor(source, accountList, chosen[source.key])?.id
                 val waiting = if (account != null) 0 else seen.count { (from, open) -> open && from.key == source.key }
                 PaymentSourceUi(source.key, source.label, account, waiting, source.anyCurrency)
@@ -118,11 +131,18 @@ class CaptureViewModel(
         }
     }
 
-    /** Starts reading an app. @return the source to choose an account for. */
+    /** Starts reading an app. @return the source to choose an account for; empty when its cards come later. */
     fun addApp(app: CaptureApp): String {
-        captureApps.add(app)
-        return PaymentSource.app(app).key
+        val known = PaymentApp.of(app.packageName)
+        captureApps.add(if (known == null) app else CaptureApp(known.packageName, known.label))
+        return when (known) {
+            PaymentApp.TNG -> PaymentSource.Tng.key
+            PaymentApp.SAMSUNG_WALLET -> ""
+            null -> PaymentSource.app(app).key
+        }
     }
+
+    fun setNotesPayees(on: Boolean) = captureAccounts.setNotesPayees(on)
 
     /** Stops reading it; its rules go too. */
     fun removeApp(packageName: String) {
@@ -142,7 +162,7 @@ class CaptureViewModel(
 
     private fun addWaiting(onAdded: (Int) -> Unit) {
         viewModelScope.launch {
-            val added = captures.recordWaiting(PaymentSource.Tng)
+            val added = captures.recordWaiting()
             if (added > 0) onAdded(added)
         }
     }

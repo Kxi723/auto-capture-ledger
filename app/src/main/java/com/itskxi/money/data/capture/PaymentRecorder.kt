@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.first
 import java.time.Duration
 import java.time.LocalDateTime
 
-/** Something that pays: the eWallet's balance, one card in Samsung Wallet, or an app the owner added. */
+/** Something that pays: the eWallet's balance, one card in Samsung Wallet, or another app or one of its cards. */
 data class PaymentSource(
     /** Name of the setting that remembers its account. */
     val key: String,
@@ -42,7 +42,8 @@ data class PaymentSource(
 
         fun card(name: String) = PaymentSource("card:${name.lowercase()}", name)
 
-        fun app(app: CaptureApp) = PaymentSource(APP + app.packageName, app.label)
+        fun app(app: CaptureApp, card: String? = null) =
+            if (card == null) PaymentSource(APP + app.packageName, app.label) else PaymentSource("$APP${app.packageName}:${card.lowercase()}", "${app.label} $card")
     }
 }
 
@@ -71,6 +72,15 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
         return own.isNotEmpty() && own == person.orEmpty().lettersOnly()
     }
 
+    /** Also note who was paid, not only who sent money. */
+    val notesPayees: Boolean get() = state.value[NOTE_PAYEES] == YES
+
+    fun setNotesPayees(on: Boolean) {
+        val value = if (on) YES else "no"
+        prefs.edit { putString(NOTE_PAYEES, value) }
+        state.value += NOTE_PAYEES to value
+    }
+
     private fun String.lettersOnly() = lowercase().filter { it.isLetter() }
 
     fun accountFor(source: PaymentSource, accounts: List<AccountEntity>): AccountEntity? =
@@ -84,6 +94,9 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
 
         /** Key of the account the owner's own transfers come from; unset means the usual one. */
         const val OWN_BANK = "own_bank"
+
+        private const val NOTE_PAYEES = "note_payees"
+        private const val YES = "yes"
     }
 }
 
@@ -94,9 +107,17 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
 fun accountFor(source: PaymentSource, accounts: List<AccountEntity>, chosenId: String?): AccountEntity? {
     val usable = accounts.filter { source.anyCurrency || it.currency == MYR }
     usable.firstOrNull { it.id == chosenId }?.let { return it }
-    val name = if (source == PaymentSource.Tng) TNG_NAMES else cardNames(source.label) ?: return null
-    return usable.filter { name.containsMatchIn(it.name) }.singleOrNull()
+    if (source == PaymentSource.Tng) return usable.filter { TNG_NAMES.containsMatchIn(it.name) }.singleOrNull()
+    // "Card ending 4321" of an app is the account with those last digits.
+    val digits = if (source.anyCurrency) LAST_DIGITS.find(source.label)?.value else null
+    if (digits != null) usable.filter { it.last4 == digits }.singleOrNull()?.let { return it }
+    // An account with other digits is another card of the same bank.
+    val named = usable.filter { digits == null || it.last4 == null }
+    fun only(name: Regex?) = name?.let { named.filter { account -> it.containsMatchIn(account.name) }.singleOrNull() }
+    return only(cardNames(source.label)) ?: only(bankNames(source.label))
 }
+
+private val LAST_DIGITS = Regex("""(?<!\d)\d{4}$""")
 
 private val TNG_NAMES = Regex("""\btng\b|touch\s*['\u2019]?\s*n\s*['\u2019]?\s*go""", RegexOption.IGNORE_CASE)
 private val CARD_WORDS = setOf("debit", "credit", "card", "visa", "mastercard", "master", "platinum", "gold", "bank", "the", "connect", "app", "mobile", "malaysia", "singapore", "sg", "my", "pay")
@@ -112,6 +133,28 @@ private fun cardNames(card: String): Regex? {
     if (words.isEmpty()) return null
     return Regex(words.joinToString("|", """\b(""", """)\b"""), RegexOption.IGNORE_CASE)
 }
+
+/** Banks that go by two names. The first ones are written as they are, the others as patterns. */
+private val BANKS = listOf(
+    listOf("maybank", "malayan banking", "mbb", "mae"),
+    listOf("public bank", "pbb", "pbe"),
+    listOf("hong leong", "hlb"),
+    listOf("ambank", "am bank"),
+    listOf("bank islam", "bimb"),
+    listOf("bank rakyat", "bkrm"),
+    listOf("bank simpanan nasional", "bsn"),
+    listOf("alliance bank", "abmb"),
+    listOf("standard chartered", "scb", "sc"),
+    listOf("united overseas", "uob"),
+    listOf("oversea chinese", "ocbc"),
+    listOf("american express", "amex"),
+    listOf("bank central asia", "bca"),
+    listOf("bank negara indonesia", "bni"),
+    listOf("bank rakyat indonesia", "bri"),
+).map { names -> Regex(names.joinToString("|", """\b(""", """)\b""") { it.replace(" ", """[\s-]*""") }, RegexOption.IGNORE_CASE) }
+
+/** Every name of the bank a card is from; null when it is not one of [BANKS]. */
+private fun bankNames(card: String): Regex? = BANKS.firstOrNull { it.containsMatchIn(card) }
 
 /** A payment that was read from a notification or a screenshot. */
 data class CapturedPayment(
@@ -200,18 +243,17 @@ class PaymentRecorder(
         val type = payment.kind.type
         // A reload comes from the account that usually fills this one; without a usual one, nothing is guessed.
         val from = if (payment.kind == PaymentKind.RELOAD) {
-            (if (outcome == null) ownBank(account.id) else chosen(outcome.accountId)?.id) ?: return@withTransaction RecordResult.NoAccount
+            (if (outcome?.result == RuleResult.TRANSFER) chosen(outcome.accountId)?.id else ownBank(account.id)) ?: return@withTransaction RecordResult.NoAccount
         } else {
             null
         }
-        val note = paymentNote(payment.kind, payment.person)?.take(ENTRY_NOTE_MAX)
+        val note = paymentNote(payment.kind, payment.person, accounts.notesPayees)?.take(ENTRY_NOTE_MAX)
         val category = if (payment.kind == PaymentKind.RELOAD) {
             null
-        } else if (payment.kind == PaymentKind.PAID) {
-            guessCategory(transactions.habits(type, payment.at), payment.at, account.id)
         } else {
-            // The same person goes where the owner put them last time.
+            // The same person or shop goes where the owner put them last time.
             note?.let { dao.categoryOfNote(type, it) }
+                ?: if (payment.kind == PaymentKind.PAID) guessCategory(transactions.habits(type, payment.at), payment.at, account.id) else null
         }
         val wanted = outcome?.categoryId?.takeIf { usableCategory(it, type) }
         transactions.addPending(

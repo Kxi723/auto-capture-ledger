@@ -22,6 +22,8 @@ open class MoneyApplication : Application() {
         container.applicationScope.launch {
             container.categoryRepository.seedDefaultsIfEmpty()
         }
+        // Decides once whether this phone is new, before an update can make it look like an old one.
+        container.applicationScope.launch(Dispatchers.IO) { container.captureApps }
         container.applicationScope.launch { container.evidenceStore.clean() }
         container.applicationScope.launch(Dispatchers.IO) { ReceiptPhoto.deleteOld(this@MoneyApplication) }
         // Budget alerts and the widget follow every change, also those made while the app is not open.

@@ -14,7 +14,7 @@
     <string name="share_added">Added %1$s. Confirm it in the ledger.</string>
     <string name="share_added_similar">Added %1$s. A similar entry is already there, please check.</string>
     <string name="share_already_there">This payment is already in your ledger</string>
-    <string name="share_no_account">Choose your TnG account first, in Me, Auto-add payments</string>
+    <string name="share_no_account">Add TnG and its account first, in Me, Auto-add payments</string>
     <string name="share_other_kind">This kind of page cannot be read. Nothing was added.</string>
     <string name="share_not_successful">This payment did not go through. Nothing was added.</string>
     <string name="share_unreadable">Could not read this. Share the TnG Details page, all of it.</string>
@@ -35,7 +35,10 @@
     <string name="capture_own_name_set">Add</string>
     <string name="capture_own_name_hint">As your bank writes it. It stays on this phone.</string>
     <string name="capture_own_bank">From account</string>
-    <string name="capture_own_hint">Money you send to your eWallet is added as a transfer, not as income.</string>
+    <string name="capture_own_hint">Money you send to yourself is added as a transfer, not as income.</string>
+    <string name="payees_group">Notes</string>
+    <string name="payees_title">Note who you paid</string>
+    <string name="payees_hint">The shop or person goes into the note of the entry. Who sent you money is always noted.</string>
 
     <!-- What a notification has to say to be added. -->
     <string name="rules_group">What is added</string>
@@ -59,6 +62,7 @@
     <string name="rules_no_amount">There is no amount in it to record. You can only ignore notifications like this.</string>
     <string name="apps_title">Apps</string>
     <string name="apps_hint">What an added app says appears under Rules, where you decide what it becomes.</string>
+    <string name="apps_hint_empty">Add the apps that tell you about your payments, such as your bank or eWallet.</string>
     <string name="apps_add">Add an app</string>
     <string name="apps_add_hint">Every notification of the app stays on this phone for 7 days, except those with a one time code. Better not choose chat or message apps.</string>
     <string name="apps_search">Search</string>
@@ -88,6 +92,16 @@
     <string name="rules_words">When the notification contains</string>
     <string name="rules_words_example">For example cashback</string>
     <string name="rules_words_hint">At least %1$d letters. Capital letters do not matter.</string>
+    <string name="rules_words_built_in">Change this only when the app words it differently now. At least %1$d letters.</string>
+    <string name="rules_sender">Who sent it</string>
+    <string name="rules_payee">Who was paid</string>
+    <string name="rules_card">Card or account</string>
+    <string name="rules_place_none">Not read</string>
+    <string name="rules_place_set">Read from the notification</string>
+    <string name="rules_place_missing">Not found in this one</string>
+    <string name="rules_place_hint">Tap the first word, then the last one. Later notifications are read in the same place.</string>
+    <string name="rules_place_wrong">These words cannot be found again. Try others.</string>
+    <string name="rules_place_use">Use these words</string>
     <string name="rules_words_wrong">These words are not in the notification above</string>
     <string name="rules_record_as">Record it as</string>
     <string name="rules_account">Account</string>

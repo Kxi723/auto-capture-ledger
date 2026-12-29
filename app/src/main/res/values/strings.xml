@@ -247,7 +247,7 @@
     <string name="update_msg_latest">You have the newest version</string>
     <string name="update_msg_check_failed">Could not check for updates. Try again later.</string>
     <string name="update_msg_download_failed">Could not download the update. Try again later.</string>
-    <string name="me_version">%1$s %2$s (%3$d)</string>
+    <string name="me_version">%1$s %2$s</string>
     <string name="me_notice_dismiss_cd">Dismiss</string>
     <string name="backup_other_apps">From another app</string>
     <string name="me_on">On</string>

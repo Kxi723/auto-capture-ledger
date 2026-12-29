@@ -117,4 +117,38 @@ class PaymentRulesTest {
         assertEquals(RuleOutcome(RuleResult.EXPENSE, "a", null, "c"), RuleOutcome(RuleResult.EXPENSE, "a", "b", "c").tidy())
         assertEquals(RuleOutcome(RuleResult.IGNORE), RuleOutcome(RuleResult.IGNORE, "a", "b", "c").tidy())
     }
+
+    private fun reworded(text: String, words: Map<BuiltInRule, String>, title: String = "TnG", owner: String? = null) =
+        readNotice(PaymentApp.TNG.packageName, title, text, PaymentRules(words = words)) { it != null && it == owner }
+
+    @Test
+    fun aBuiltInRuleCanGoByOtherWords() {
+        val words = mapOf(BuiltInRule.TNG_PAID to "Payment made", BuiltInRule.TNG_RECEIVED to "sent you")
+        val paid = reworded("Payment made: RM12.50 to KOPI STALL", words) as NoticeReading.Payment
+        assertEquals(PaymentNotice(PaymentKind.PAID, 1250, "KOPI STALL"), paid.notice)
+        assertEquals(BuiltInRule.TNG_PAID, paid.rule)
+        assertEquals(PaymentNotice(PaymentKind.RECEIVED, 500, "ALEX TAN"), (reworded("ALEX TAN sent you RM 5.00", words) as NoticeReading.Payment).notice)
+        assertEquals(BuiltInRule.TNG_OWN, (reworded("ALEX TAN sent you RM 5.00", words, owner = "ALEX TAN") as NoticeReading.Payment).rule)
+        // The old sentence of those does not count any more, but that of the others does.
+        assertEquals(NoticeReading.Unread, reworded("You have paid RM12.50 to KOPI STALL", words))
+        assertEquals(PaymentKind.SENT, kind(reworded("RM 20.00 has been successfully transferred to ALEX.", words)))
+        // Capital letters do not matter, and of two that fit the longer one counts.
+        val two = mapOf(BuiltInRule.TNG_SENT to "transferred", BuiltInRule.TNG_RECEIVED to "Transferred To You")
+        assertEquals(PaymentNotice(PaymentKind.RECEIVED, 5000, "ALEX"), (reworded("ALEX transferred to you RM 50.00", two) as NoticeReading.Payment).notice)
+        assertEquals(PaymentKind.PAID, kind(reworded("You have paid RM12.50 to KOPI STALL", mapOf(BuiltInRule.TNG_PAID to " a "))))
+        // Nothing else gets easier.
+        assertEquals(NoticeReading.Unread, reworded("Payment made: RM12.50 to KOPI STALL was refunded", words))
+        assertEquals(NoticeReading.Unread, reworded("Payment made", words))
+        assertEquals(NoticeReading.Nothing, reworded("Payment made: RM12.50. Your code is 4821", words))
+    }
+
+    @Test
+    fun onlyAPointedOutNameTurnsIncomeIntoOwnMoney() {
+        val words = "ALEX TAN has transferred RM 45.00 to you."
+        val rule = rule("has transferred", RuleResult.INCOME)
+        assertEquals(PaymentKind.RECEIVED, kind(read(words, rule, owner = "ALEX TAN")))
+        assertEquals(PaymentKind.RELOAD, kind(read(words, rule.copy(name = WordPlace(false, "", "has transferred")), owner = "ALEX TAN")))
+        // Who was paid is not who sent it.
+        assertNull((read("You have paid RM5.00 to KOPI STALL", rule("You have paid", RuleResult.INCOME)) as NoticeReading.Payment).notice.person)
+    }
 }

@@ -146,11 +146,12 @@ fun RulesScreen(state: RulesUiState, actions: RulesActions, modifier: Modifier =
                     }
                 }
             }
-            HintedGroup(R.string.rules_built_in, R.string.rules_built_in_hint) {
-                BuiltInRule.entries.forEachIndexed { index, rule ->
+            val builtIn = BuiltInRule.entries.filter { it.app.packageName in state.apps }
+            if (builtIn.isNotEmpty()) HintedGroup(R.string.rules_built_in, R.string.rules_built_in_hint) {
+                builtIn.forEachIndexed { index, rule ->
                     if (index > 0) RowDivider(start = false)
                     val result = state.rules.changed[rule]?.result ?: rule.usual
-                    RuleRow(stringResource(rule.label), stringResource(rule.pattern), stringResource(result.label), muted = result == RuleResult.IGNORE, lacksAccount = state.rules.changed[rule]?.let(state::lacksAccount) == true) { actions.onEditBuiltIn(rule) }
+                    RuleRow(stringResource(rule.label), state.rules.words[rule] ?: stringResource(rule.pattern), stringResource(result.label), muted = result == RuleResult.IGNORE, lacksAccount = state.rules.changed[rule]?.let(state::lacksAccount) == true) { actions.onEditBuiltIn(rule) }
                 }
             }
         }

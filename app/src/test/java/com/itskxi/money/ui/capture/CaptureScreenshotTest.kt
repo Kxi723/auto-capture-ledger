@@ -15,6 +15,7 @@ import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.PaymentRules
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
+import com.itskxi.money.domain.WordPlace
 import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.ui.add.CategoryOption
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -49,7 +50,7 @@ class CaptureScreenshotTest {
         ownName = "ALEX SAMPLE TAN",
         ownBankId = "acc-1",
         unread = 2,
-        apps = listOf(CaptureApp("com.example.bank", "Sample Bank")),
+        apps = PaymentApp.entries.map { CaptureApp(it.packageName, it.label) } + CaptureApp("com.example.bank", "Sample Bank"),
         accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
         sources = listOf(
             PaymentSourceUi("tng_account", "TnG eWallet", "acc-2"),
@@ -110,7 +111,7 @@ class CaptureScreenshotTest {
     )
 
     @Test
-    fun ruleNew() = shootForm("rules-new", RuleForm())
+    fun ruleNew() = shootForm("rules-new", RuleForm(packageName = tng))
 
     @Test
     fun ruleWithoutAnAmount() = shootForm("rules-no-amount", RuleForm(packageName = "com.example.bank", sample = RuleSampleUi("c", "com.example.bank", "News", "The branch is closed on Friday", LocalDateTime.of(2026, 12, 20, 13, 7)), words = "News"))
@@ -123,7 +124,30 @@ class CaptureScreenshotTest {
     }
 
     @Test
-    fun ruleBuiltIn() = shootForm("rules-built-in", RuleForm(builtIn = BuiltInRule.TNG_SENT, changed = true, outcome = RuleOutcome(RuleResult.IGNORE)))
+    fun ruleBuiltIn() = shootForm("rules-built-in", RuleForm(builtIn = BuiltInRule.TNG_SENT, changed = true, words = "has been transferred to", outcome = RuleOutcome(RuleResult.IGNORE)))
+
+    private val spent = RuleSampleUi("d", "com.example.bank", "Sample Bank", "RM12.50 spent at KOPI STALL with card 4321 on 20 Dec", LocalDateTime.of(2026, 12, 20, 13, 7))
+
+    @Test
+    fun ruleWithACard() = shootForm(
+        "rules-card",
+        RuleForm(packageName = spent.packageName, sample = spent, words = "spent at", card = WordPlace.of("", spent.text, false, 7, 7)),
+    )
+
+    @Test
+    fun ruleWithASender() {
+        val sample = spent.copy(text = "RM50.00 received from ALEX SAMPLE on 20 Dec")
+        shootForm("rules-sender", RuleForm(packageName = sample.packageName, sample = sample, words = "received from", outcome = RuleOutcome(RuleResult.INCOME), name = WordPlace.of("", sample.text, false, 3, 4)), ThemePalette.Dark)
+    }
+
+    @Test
+    fun wordPicker() {
+        compose.setContent { MoneyTheme { Surface(color = MoneyTheme.colors.bgSurface) { WordPickerContent("Who was paid", spent, {}, Modifier.padding(top = 20.dp), WordRange(false, 3, 4)) } } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/rules-words.png")
+    }
+
+    @Test
+    fun captureWithoutApps() = shoot("capture-empty", ThemePalette.Light, CaptureUiState(loading = false, allowed = true, accounts = sample.accounts))
 
     @Test
     fun captureOff() = shoot("capture-off", ThemePalette.Light, CaptureUiState(loading = false))
