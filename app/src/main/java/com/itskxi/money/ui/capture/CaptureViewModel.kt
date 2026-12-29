@@ -12,7 +12,6 @@ import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.PaymentRecorder
 import com.itskxi.money.data.capture.PaymentSource
 import com.itskxi.money.data.capture.accountFor
-import com.itskxi.money.data.capture.notice
 import com.itskxi.money.data.capture.source
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.ui.add.AccountOption
@@ -47,6 +46,8 @@ data class CaptureUiState(
     val ownBankId: String? = null,
     /** The eWallet, then every card seen in Samsung Wallet. */
     val sources: List<PaymentSourceUi> = emptyList(),
+    /** Notifications of the last week that no rule fits. */
+    val unread: Int = 0,
 )
 
 /** State and actions behind the Auto-add payments page, opened from the Me tab. */
@@ -70,12 +71,13 @@ class CaptureViewModel(
         captures.observe(),
         allowed,
         accounts.observeActive(),
-        captureAccounts.chosen,
-    ) { rows, allowed, accountList, chosen ->
-        val seen = rows.mapNotNull { row -> row.notice()?.let { it.source to (row.entryId == null) } }
+        combine(captureAccounts.chosen, captures.rules, captures.observeUnread(), ::Triple),
+    ) { rows, allowed, accountList, (chosen, _, unread) ->
+        val seen = rows.mapNotNull { row -> captures.notice(row)?.let { it.source to (row.entryId == null) } }
         CaptureUiState(
             loading = false,
             allowed = allowed,
+            unread = unread.size,
             ownName = chosen[CaptureAccounts.OWN_NAME].orEmpty(),
             ownBankId = accountFor(PaymentSource.Tng, accountList, chosen[PaymentSource.Tng.key])?.let { recorder.ownBank(it.id) },
             accounts = accountList.filter { it.currency == MYR }.map { AccountOption(it.id, it.name) },

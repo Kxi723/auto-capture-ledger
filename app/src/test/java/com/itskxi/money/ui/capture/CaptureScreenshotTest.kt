@@ -1,10 +1,21 @@
 package com.itskxi.money.ui.capture
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.unit.dp
+import com.itskxi.money.domain.BuiltInRule
+import com.itskxi.money.domain.PaymentApp
+import com.itskxi.money.domain.PaymentRule
+import com.itskxi.money.domain.PaymentRules
+import com.itskxi.money.domain.RuleOutcome
+import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.ui.add.AccountOption
+import com.itskxi.money.ui.add.CategoryOption
 import com.itskxi.money.ui.theme.MoneyTheme
 import com.itskxi.money.ui.theme.ThemePalette
 import org.junit.Rule
@@ -12,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDateTime
 
 /**
  * Screenshot tests for the Auto-add payments page.
@@ -35,12 +47,65 @@ class CaptureScreenshotTest {
         allowed = true,
         ownName = "ALEX SAMPLE TAN",
         ownBankId = "acc-1",
+        unread = 2,
         accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
         sources = listOf(
             PaymentSourceUi("tng_account", "TnG eWallet", "acc-2"),
             PaymentSourceUi("card:sample debit card", "Sample Debit Card", null, waiting = 2),
         ),
     )
+
+    private val rules = RulesUiState(
+        loading = false,
+        rules = PaymentRules(
+            own = listOf(
+                PaymentRule("1", PaymentApp.TNG, "cashback", RuleOutcome(RuleResult.INCOME, categoryId = "cash")),
+                PaymentRule("2", PaymentApp.SAMSUNG_WALLET, "SAMPLE RELOAD CENTRE", RuleOutcome(RuleResult.TRANSFER, "acc-1", "acc-2")),
+            ),
+            changed = mapOf(BuiltInRule.TNG_SENT to RuleOutcome(RuleResult.IGNORE)),
+        ),
+        unread = listOf(
+            RuleSampleUi("a", PaymentApp.TNG, "Refund", "Your payment of RM12.50 to KOPI STALL was refunded.", LocalDateTime.of(2026, 12, 20, 13, 7)),
+            RuleSampleUi("b", PaymentApp.TNG, "TnG eWallet", "Enjoy RM5.00 off when you pay today", LocalDateTime.of(2026, 12, 19, 9, 0)),
+        ),
+        accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
+        incomeCategories = listOf(CategoryOption("cash", "Cashback & Rewards", "cashback")),
+    )
+
+    private fun shootForm(name: String, form: RuleForm, palette: ThemePalette = ThemePalette.Light) {
+        compose.setContent { MoneyTheme(palette) { Surface(color = MoneyTheme.colors.bgSurface) { RuleFormContent(form, rules, RuleFormActions(), Modifier.padding(top = 20.dp)) } } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    private fun shootRules(name: String, palette: ThemePalette) {
+        compose.setContent { MoneyTheme(palette) { RulesScreen(rules, RulesActions()) } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test
+    fun rulesList() = shootRules("rules-list", ThemePalette.Light)
+
+    @Test
+    fun rulesListDark() = shootRules("rules-list-dark", ThemePalette.Dark)
+
+    @Test
+    fun ruleFromAMessage() = shootForm(
+        "rules-from-message",
+        RuleForm(sample = rules.unread[0], words = "was refunded", outcome = RuleOutcome(RuleResult.INCOME, categoryId = "cash"), entryId = "e"),
+    )
+
+    @Test
+    fun ruleForATransferWithWrongWords() = shootForm(
+        "rules-transfer",
+        RuleForm(id = "2", sample = rules.unread[0], words = "reload", outcome = RuleOutcome(RuleResult.TRANSFER, "acc-1")),
+        ThemePalette.Dark,
+    )
+
+    @Test
+    fun ruleNew() = shootForm("rules-new", RuleForm())
+
+    @Test
+    fun ruleBuiltIn() = shootForm("rules-built-in", RuleForm(builtIn = BuiltInRule.TNG_SENT, changed = true, outcome = RuleOutcome(RuleResult.IGNORE)))
 
     @Test
     fun captureOff() = shoot("capture-off", ThemePalette.Light, CaptureUiState(loading = false))

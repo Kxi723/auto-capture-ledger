@@ -1,0 +1,153 @@
+package com.itskxi.money.ui.capture
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.data.AccountRepository
+import com.itskxi.money.data.CategoryRepository
+import com.itskxi.money.data.TransactionRepository
+import com.itskxi.money.data.capture.CaptureAccounts
+import com.itskxi.money.data.capture.CaptureDatabase
+import com.itskxi.money.data.capture.CaptureRepository
+import com.itskxi.money.data.capture.PaymentRecorder
+import com.itskxi.money.data.capture.PaymentRuleStore
+import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.domain.AccountDraft
+import com.itskxi.money.domain.AccountType
+import com.itskxi.money.domain.BuiltInRule
+import com.itskxi.money.domain.PaymentApp
+import com.itskxi.money.domain.RuleOutcome
+import com.itskxi.money.domain.RuleResult
+import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.ui.closeAfter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.util.UUID
+
+/** Writing rules, from a notification, an entry and the list. Every message here is made up. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class RulesViewModelTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val clock: Clock = Clock.fixed(Instant.parse("2026-12-20T04:00:00Z"), ZoneOffset.ofHours(8))
+    private val noon = LocalDateTime.of(2026, 12, 20, 12, 0)
+    private val tng = PaymentApp.TNG.packageName
+    private lateinit var db: CaptureDatabase
+    private lateinit var money: MoneyDatabase
+    private lateinit var ledger: TransactionRepository
+    private lateinit var captures: CaptureRepository
+    private lateinit var viewModel: RulesViewModel
+    private lateinit var wallet: String
+    private lateinit var bank: String
+
+    private fun prefs() = context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+
+    @Before
+    fun setUp() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        db = Room.inMemoryDatabaseBuilder(context, CaptureDatabase::class.java).allowMainThreadQueries().build()
+        money = Room.inMemoryDatabaseBuilder(context, MoneyDatabase::class.java).allowMainThreadQueries().build()
+        ledger = TransactionRepository(money, clock)
+        val categories = CategoryRepository(money, clock).also { it.seedDefaultsIfEmpty() }
+        val accounts = AccountRepository(money, clock)
+        wallet = accounts.create(AccountDraft("TnG", AccountType.EWALLET, "bank"))
+        bank = accounts.create(AccountDraft("Savings", AccountType.BANK, "bank"))
+        val choices = CaptureAccounts(prefs()).also { it.choose(CaptureAccounts.OWN_BANK, bank) }
+        val recorder = PaymentRecorder(money, ledger, choices)
+        captures = CaptureRepository(db, recorder, ledger, PaymentRuleStore(prefs()), clock)
+        viewModel = RulesViewModel(captures, choices, recorder, accounts, categories)
+    }
+
+    @After
+    fun tearDown() {
+        money.closeAfter(viewModel)
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun form() = viewModel.form.first { it != null }!!
+
+    private suspend fun entry() = ledger.observeAllActive().first().single()
+
+    @Test
+    fun anUnreadNotificationBecomesARule() = runTest {
+        captures.capture(tng, "Cashback", "You got RM0.30 cashback", noon)
+        viewModel.makeFrom(viewModel.state.first { it.unread.isNotEmpty() }.unread.single())
+        assertEquals(listOf("cashback", 30L, true), form().let { listOf(it.words, it.sampleAmountSen, it.canSave) })
+        viewModel.setWords("something else")
+        assertFalse(form().canSave)
+        viewModel.setWords("You got")
+        viewModel.setResult(RuleResult.TRANSFER)
+        assertFalse(form().canSave)
+        viewModel.setCategory("expense.food")
+        viewModel.setResult(RuleResult.INCOME)
+        assertNull(form().outcome.categoryId)
+        viewModel.save()
+        assertEquals(RuleEvent.Saved(1), viewModel.events.first())
+        assertNull(viewModel.form.value)
+        assertEquals(TransactionType.INCOME to 30L, entry().let { it.type to it.amountSen })
+    }
+
+    @Test
+    fun anEntryOpensItsNotificationAndThenItsRule() = runTest {
+        captures.capture(tng, "Payment", "You have paid RM12.50 to KOPI STALL", noon)
+        val id = entry().id
+        viewModel.openEntry(id)
+        assertEquals(listOf("to KOPI STALL", RuleResult.EXPENSE, id), form().let { listOf(it.words, it.outcome.result, it.entryId) })
+        viewModel.setResult(RuleResult.TRANSFER)
+        viewModel.setAccount(wallet)
+        viewModel.setToAccount(bank)
+        viewModel.save()
+        assertEquals(RuleEvent.Saved(0), viewModel.events.first())
+        assertEquals(TransactionType.TRANSFER to bank, entry().let { it.type to it.toAccountId })
+
+        // The rule that read it opens, not a second one.
+        viewModel.openEntry(id)
+        assertEquals(captures.rules.value.own.single().id, form().id)
+        viewModel.remove()
+        assertEquals(RuleEvent.Deleted, viewModel.events.first())
+        assertTrue(captures.rules.value.own.isEmpty())
+
+        viewModel.openEntry("capture-gone")
+        assertEquals(RuleEvent.NoMessage, viewModel.events.first())
+    }
+
+    @Test
+    fun builtInRulesShowWhatTheyDoAndGoBack() = runTest {
+        viewModel.edit(BuiltInRule.TNG_OWN)
+        assertEquals(RuleOutcome(RuleResult.TRANSFER, bank, wallet), form().outcome)
+        viewModel.close()
+        viewModel.edit(BuiltInRule.TNG_PAID)
+        viewModel.save()
+        viewModel.events.first()
+        // Saved without a change it stays the built-in one.
+        assertTrue(captures.rules.value.changed.isEmpty())
+        viewModel.edit(BuiltInRule.TNG_PAID)
+        viewModel.setResult(RuleResult.IGNORE)
+        viewModel.save()
+        viewModel.events.first()
+        viewModel.edit(BuiltInRule.TNG_PAID)
+        assertTrue(form().changed)
+        viewModel.remove()
+        viewModel.events.first()
+        assertTrue(captures.rules.value.changed.isEmpty())
+    }
+}

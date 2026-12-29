@@ -11,6 +11,7 @@ import com.itskxi.money.data.capture.CaptureEntity
 import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.CapturedPayment
 import com.itskxi.money.data.capture.PaymentRecorder
+import com.itskxi.money.data.capture.PaymentRuleStore
 import com.itskxi.money.data.capture.PaymentSource
 import com.itskxi.money.data.capture.RecordResult
 import com.itskxi.money.data.capture.words
@@ -19,7 +20,11 @@ import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntrySource
+import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.PaymentKind
+import com.itskxi.money.domain.PaymentRule
+import com.itskxi.money.domain.RuleOutcome
+import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.PaymentApp
@@ -51,6 +56,7 @@ class CaptureTest {
     private lateinit var ledger: TransactionRepository
     private lateinit var accounts: AccountRepository
     private lateinit var choices: CaptureAccounts
+    private lateinit var rules: PaymentRuleStore
     private lateinit var captures: CaptureRepository
 
     @Before
@@ -60,7 +66,8 @@ class CaptureTest {
         ledger = TransactionRepository(money, clock)
         accounts = AccountRepository(money, clock)
         choices = CaptureAccounts(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
-        captures = CaptureRepository(db, PaymentRecorder(money, ledger, choices), clock)
+        rules = PaymentRuleStore(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
+        captures = CaptureRepository(db, PaymentRecorder(money, ledger, choices), ledger, rules, clock)
     }
 
     @After
@@ -256,6 +263,120 @@ class CaptureTest {
         assertEquals(listOf(bank to 890L), entries().map { it.accountId to it.amountSen })
         assertEquals(0, captures.recordWaiting(other))
         assertEquals(1, captures.observe().first().count { it.entryId == null })
+    }
+
+    private suspend fun unread() = captures.observeUnread().first().map { it.text }
+
+    private fun rule(words: String, outcome: RuleOutcome, id: String = "r") = PaymentRule(id, PaymentApp.TNG, words, outcome)
+
+    @Test
+    fun keepsWhatItCannotReadForAWeek() = runTest {
+        setUpAccounts()
+        captures.capture(tng, "Promo", "Enjoy RM5.00 off today", noon.minusDays(8))
+        captures.capture(tng, "Cashback", "You got RM0.30 cashback", noon.minusDays(6))
+        captures.capture(tng, "Cashback", "You got RM0.30 cashback", noon.minusDays(5))
+        captures.capture(tng, "Hello", "No amount here", noon)
+        captures.capture(tng, "Code", "Your TAC for RM5.00 is 123456", noon)
+        captures.capture("com.example.chat", "Alex", "You got RM9.00 cashback", noon)
+        captures.deleteOld()
+        assertEquals(listOf("You got RM0.30 cashback"), unread())
+        assertEquals(noon.minusDays(5), captures.observeUnread().first().single().postedAt)
+        assertEquals(0, entries().size)
+    }
+
+    @Test
+    fun aRuleAddsWhatWasMissedAndWhatComesNext() = runTest {
+        val (wallet, _) = setUpAccounts()
+        captures.capture(tng, "Cashback", "You got RM0.30 cashback", noon.minusDays(2))
+        captures.capture(tng, "Promo", "Enjoy RM5.00 off today", noon.minusDays(1))
+        assertEquals(1, captures.saveRule(rule("cashback", RuleOutcome(RuleResult.INCOME, categoryId = "income.cashback"))))
+        assertEquals(listOf("Enjoy RM5.00 off today"), unread())
+        captures.capture(tng, "Cashback", "You got RM 1 cashback", noon)
+        assertEquals(
+            listOf(listOf(TransactionType.INCOME, 30L, wallet, "income.cashback"), listOf(TransactionType.INCOME, 100L, wallet, "income.cashback")),
+            entries().map { listOf(it.type, it.amountSen, it.accountId, it.categoryId) },
+        )
+        assertTrue(entries().all { it.status == TransactionStatus.PENDING })
+        assertEquals(0, captures.saveRule(rule("off today", RuleOutcome(RuleResult.IGNORE), "i")))
+        assertEquals(emptyList<String>(), unread())
+        captures.capture(tng, "Promo", "Enjoy RM6.00 off today", noon)
+        assertEquals(emptyList<String>(), unread())
+        assertEquals(2, entries().size)
+    }
+
+    @Test
+    fun aRuleMadeFromAnEntryMakesItAgain() = runTest {
+        val (wallet, bank) = setUpAccounts()
+        captures.capture(tng, "Payment", "You have paid RM20.00 to RELOAD SAMPLE", noon)
+        val id = entries().single().id
+        captures.saveRule(rule("RELOAD SAMPLE", RuleOutcome(RuleResult.TRANSFER, wallet, bank)), id)
+        val moved = entries().single()
+        assertEquals(listOf(id, TransactionType.TRANSFER, wallet, bank, 2000L), listOf(moved.id, moved.type, moved.accountId, moved.toAccountId, moved.amountSen))
+        assertEquals(TransactionStatus.PENDING, moved.status)
+
+        captures.saveRule(rule("RELOAD SAMPLE", RuleOutcome(RuleResult.IGNORE)), id)
+        assertEquals(0, entries().size)
+        assertEquals(emptyList<String>(), kept())
+    }
+
+    @Test
+    fun aConfirmedEntryStaysAsItIs() = runTest {
+        setUpAccounts()
+        captures.capture(tng, "Payment", paid("20.00"), noon)
+        val id = entries().single().id
+        ledger.confirm(id)
+        captures.saveRule(rule("KOPI STALL", RuleOutcome(RuleResult.IGNORE)), id)
+        assertEquals(listOf(id), entries().map { it.id })
+        captures.capture(tng, "Payment", paid("21.00"), noon.plusHours(1))
+        assertEquals(1, entries().size)
+    }
+
+    @Test
+    fun anEntryStaysWhenTheNewRuleHasNoAccount() = runTest {
+        val (wallet, _) = setUpAccounts()
+        captures.capture(tng, "Payment", paid("20.00"), noon)
+        val before = entries().single()
+        captures.saveRule(rule("KOPI STALL", RuleOutcome(RuleResult.TRANSFER, wallet, "gone")), before.id)
+        assertEquals(before.type to before.accountId, entries().single().let { it.type to it.accountId })
+    }
+
+    @Test
+    fun builtInRulesCanBeChangedAndPutBack() = runTest {
+        val (wallet, bank) = setUpAccounts()
+        captures.changeBuiltIn(BuiltInRule.TNG_SENT, RuleOutcome(RuleResult.TRANSFER, wallet, bank))
+        captures.changeBuiltIn(BuiltInRule.WALLET_PAID, RuleOutcome(RuleResult.IGNORE))
+        captures.capture(tng, "", "RM 20.00 has been successfully transferred to TAN SAMPLE NAME.", noon)
+        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP RM8.90", noon)
+        assertEquals(listOf(TransactionType.TRANSFER to bank), entries().map { it.type to it.toAccountId })
+        captures.changeBuiltIn(BuiltInRule.WALLET_PAID, null)
+        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP RM8.90", noon.plusMinutes(1))
+        assertEquals(TransactionType.EXPENSE to bank, entries().last().let { it.type to it.accountId })
+    }
+
+    @Test
+    fun aRuleForATransferMeetsTheOtherNotificationOfIt() = runTest {
+        val (wallet, bank) = setUpAccounts()
+        choices.setOwnName("Alex Sample Tan")
+        choices.choose(CaptureAccounts.OWN_BANK, bank)
+        captures.saveRule(PaymentRule("w", PaymentApp.SAMSUNG_WALLET, "TOPUP SAMPLE", RuleOutcome(RuleResult.TRANSFER, bank, wallet)))
+        captures.capture(card, "HLB Debit Card", "TOPUP SAMPLE RM45.00", noon)
+        captures.capture(tng, "", "ALEX SAMPLE TAN has transferred RM 45.00 to you.", noon.plusSeconds(40))
+        // Two notifications of one kind are two payments, as everywhere; the owner sees both and deletes one.
+        assertEquals(List(2) { listOf(TransactionType.TRANSFER, bank, wallet) }, entries().map { listOf(it.type, it.accountId, it.toAccountId) })
+    }
+
+    @Test
+    fun rulesAreRemembered() {
+        val prefs = context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+        val first = PaymentRuleStore(prefs)
+        first.save(rule("cashback", RuleOutcome(RuleResult.INCOME, "a", null, "c")))
+        first.save(rule("CASHBACK", RuleOutcome(RuleResult.EXPENSE), "newer"))
+        first.change(BuiltInRule.TNG_PAID, RuleOutcome(RuleResult.IGNORE))
+        assertEquals(first.rules.value, PaymentRuleStore(prefs).rules.value)
+        assertEquals(listOf("newer"), first.rules.value.own.map { it.id })
+        first.delete("newer")
+        first.change(BuiltInRule.TNG_PAID, null)
+        assertEquals(com.itskxi.money.domain.PaymentRules(), PaymentRuleStore(prefs).rules.value)
     }
 
     @Test

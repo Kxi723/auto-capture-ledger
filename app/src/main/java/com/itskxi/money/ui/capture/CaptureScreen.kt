@@ -49,6 +49,7 @@ import com.itskxi.money.R
 import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.ui.add.AccountPickerSheet
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.me.PageRow
 import com.itskxi.money.ui.me.SettingsGroup
 import com.itskxi.money.ui.me.SettingsHeader
 import com.itskxi.money.ui.theme.MoneyRadius
@@ -75,6 +76,10 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 CaptureStatusCard(state.allowed, actions.onOpenAccessSettings)
+                SettingsGroup(stringResource(R.string.rules_group)) {
+                    val unread = if (state.unread > 0) pluralStringResource(R.plurals.rules_unread_count, state.unread, state.unread) else null
+                    PageRow(MoneyIcons.Settings, stringResource(R.string.rules_title), unread, onClick = actions.onOpenRules)
+                }
                 if (state.accounts.isNotEmpty()) {
                     PaymentAccounts(state.accounts, state.sources, onChoose = { chooseAccountFor = it })
                     OwnTransfers(state, onEditName = { editName = true }, onChooseBank = { chooseBank = true })

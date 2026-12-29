@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.R
+import com.itskxi.money.ui.capture.EntryRuleRoute
 import com.itskxi.money.ui.split.PaidBackRoute
 import com.itskxi.money.ui.split.SplitRoute
 import java.time.LocalDate
@@ -43,6 +44,8 @@ data class LedgerActions(
     val onSplit: (entryId: String) -> Unit = {},
     /** "Someone paid me back" in the detail sheet of income. */
     val onPaidBack: (entryId: String) -> Unit = {},
+    /** "Change rule" in the detail sheet of an entry made from a notification. */
+    val onChangeRule: (entryId: String) -> Unit = {},
     /** Tapping a calendar day; the selected day again, or null (the ✕ on the day chip), shows the month. */
     val onSelectDay: (LocalDate?) -> Unit = {},
     /** The pull-down calendar was opened. */
@@ -89,6 +92,8 @@ fun LedgerRoute(
 
     var splittingId by rememberSaveable { mutableStateOf<String?>(null) }
     var paidBackId by rememberSaveable { mutableStateOf<String?>(null) }
+    var ruleOfId by rememberSaveable { mutableStateOf<String?>(null) }
+    ruleOfId?.let { EntryRuleRoute(it, onClose = { ruleOfId = null }, onMessage = onMessage) }
     splittingId?.let { SplitRoute(it, state.hideAmounts, onClose = { splittingId = null }, onMessage = onMessage) }
     paidBackId?.let { PaidBackRoute(it, state.hideAmounts, onClose = { paidBackId = null }, onMessage = onMessage) }
 
@@ -104,6 +109,7 @@ fun LedgerRoute(
             onConfirm = viewModel::confirm,
             onSplit = { splittingId = it },
             onPaidBack = { paidBackId = it },
+            onChangeRule = { ruleOfId = it },
             onSelectDay = viewModel::selectDay,
             onCalendarOpened = viewModel::calendarOpened,
         )

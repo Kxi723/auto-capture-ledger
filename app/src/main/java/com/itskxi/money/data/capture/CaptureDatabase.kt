@@ -48,6 +48,37 @@ data class EvidenceEntity(
     val timeMissing: Boolean,
 )
 
+/** A notification of a payment app that has an amount but fits no rule. Kept a week, to make a rule from. Added in version 4. */
+@Entity(tableName = "unread", indices = [Index("postedAt")])
+data class UnreadEntity(
+    @PrimaryKey val id: String,
+    val packageName: String,
+    val title: String,
+    val text: String,
+    val postedAt: LocalDateTime,
+)
+
+@Dao
+interface UnreadDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(unread: UnreadEntity)
+
+    @Query("SELECT * FROM unread ORDER BY postedAt DESC, id")
+    fun observeAll(): Flow<List<UnreadEntity>>
+
+    @Query("SELECT * FROM unread ORDER BY postedAt, id")
+    suspend fun all(): List<UnreadEntity>
+
+    @Query("DELETE FROM unread WHERE packageName = :packageName AND title = :title AND text = :text")
+    suspend fun deleteSame(packageName: String, title: String, text: String)
+
+    @Query("DELETE FROM unread WHERE postedAt < :before")
+    suspend fun deleteBefore(before: LocalDateTime)
+
+    @Query("DELETE FROM unread WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
 @Dao
 interface EvidenceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -91,6 +122,9 @@ interface CaptureDao {
     @Query("UPDATE captures SET entryId = :entryId WHERE id = :id")
     suspend fun setEntry(id: String, entryId: String)
 
+    @Query("SELECT * FROM captures WHERE entryId = :entryId ORDER BY postedAt LIMIT 1")
+    suspend fun byEntry(entryId: String): CaptureEntity?
+
     @Query("SELECT entryId FROM captures WHERE entryId IS NOT NULL")
     suspend fun entryIds(): List<String>
 
@@ -106,15 +140,16 @@ interface CaptureDao {
  * never go into a backup, and nothing that happens here can touch the ledger.
  */
 @Database(
-    entities = [CaptureEntity::class, EvidenceEntity::class],
-    version = 3,
+    entities = [CaptureEntity::class, EvidenceEntity::class, UnreadEntity::class],
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 @TypeConverters(Converters::class)
 abstract class CaptureDatabase : RoomDatabase() {
     abstract fun captureDao(): CaptureDao
     abstract fun evidenceDao(): EvidenceDao
+    abstract fun unreadDao(): UnreadDao
 
     companion object {
         /** Also named in res/xml/backup_rules.xml and data_extraction_rules.xml, which leave it out. */

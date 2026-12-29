@@ -631,7 +631,7 @@ fun RecurringFormContent(
 }
 
 @Composable
-private fun <T> SegmentedRow(
+internal fun <T> SegmentedRow(
     options: List<T>,
     selected: T,
     labelFor: @Composable (T) -> String,
@@ -780,7 +780,7 @@ private fun StepperButton(
 }
 
 @Composable
-private fun FormSelectorRow(
+internal fun FormSelectorRow(
     icon: ImageVector,
     label: String,
     value: String,
@@ -852,7 +852,7 @@ private fun FormSelectorRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryPickerSheet(
+internal fun CategoryPickerSheet(
     categories: List<CategoryOption>,
     selectedCategoryId: String?,
     onSelectCategory: (String) -> Unit,

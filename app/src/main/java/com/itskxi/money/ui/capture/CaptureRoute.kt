@@ -8,8 +8,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -29,6 +32,7 @@ data class CaptureActions(
     val onChooseAccount: (source: PaymentSourceUi, accountId: String) -> Unit = { _, _ -> },
     val onSetOwnName: (String) -> Unit = {},
     val onChooseOwnBank: (accountId: String) -> Unit = {},
+    val onOpenRules: () -> Unit = {},
 )
 
 /** The Auto-add payments page wired to its [CaptureViewModel]. It takes the place of the Me tab's content. */
@@ -45,6 +49,8 @@ fun CaptureRoute(
     val close by rememberUpdatedState(onClose)
     val showMessage by rememberUpdatedState(onMessage)
 
+    var rulesOpen by rememberSaveable { mutableStateOf(false) }
+
     LifecycleResumeEffect(viewModel) {
         viewModel.setAllowed(PaymentNotificationListener.isAllowed(context))
         onPauseOrDispose { }
@@ -57,7 +63,12 @@ fun CaptureRoute(
             onChooseAccount = { source, accountId -> viewModel.chooseAccount(source, accountId, added) },
             onSetOwnName = { viewModel.setOwnName(it, added) },
             onChooseOwnBank = { viewModel.chooseOwnBank(it, added) },
+            onOpenRules = { rulesOpen = true },
         )
+    }
+    if (rulesOpen) {
+        RulesRoute(onClose = { rulesOpen = false }, onMessage = onMessage, modifier = modifier)
+        return
     }
     BackHandler(onBack = actions.onBack)
     CaptureScreen(state = state, actions = actions, modifier = modifier)

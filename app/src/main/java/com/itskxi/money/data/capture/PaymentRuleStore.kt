@@ -1,0 +1,72 @@
+package com.itskxi.money.data.capture
+
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import com.itskxi.money.domain.BuiltInRule
+import com.itskxi.money.domain.PaymentApp
+import com.itskxi.money.domain.PaymentRule
+import com.itskxi.money.domain.PaymentRules
+import com.itskxi.money.domain.RuleOutcome
+import com.itskxi.money.domain.RuleResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/** Remembers the owner's payment rules, beside the other settings of Auto-add payments. They stay on this phone. */
+class PaymentRuleStore(private val prefs: SharedPreferences) {
+    private val mutable = MutableStateFlow(read())
+    val rules: StateFlow<PaymentRules> = mutable.asStateFlow()
+
+    /** Adds [rule], or replaces the one with its id. Another rule with the same words for the same app gives way. */
+    fun save(rule: PaymentRule) = write { rules ->
+        val kept = rules.own.filter { it.id == rule.id || it.app != rule.app || !it.words.equals(rule.words, ignoreCase = true) }
+        rules.copy(own = if (kept.any { it.id == rule.id }) kept.map { if (it.id == rule.id) rule else it } else kept + rule)
+    }
+
+    fun delete(id: String) = write { rules -> rules.copy(own = rules.own.filter { it.id != id }) }
+
+    /** Changes a built-in rule; null puts it back as it was. */
+    fun change(rule: BuiltInRule, outcome: RuleOutcome?) =
+        write { rules -> rules.copy(changed = if (outcome == null) rules.changed - rule else rules.changed + (rule to outcome)) }
+
+    @Synchronized
+    private fun write(change: (PaymentRules) -> PaymentRules) {
+        val next = change(mutable.value)
+        val own = JSONArray(next.own.map { it.outcome.toJson().put("id", it.id).put("app", it.app.name).put("words", it.words) })
+        val changed = JSONObject()
+        next.changed.forEach { (rule, outcome) -> changed.put(rule.name, outcome.toJson()) }
+        prefs.edit { putString(KEY, JSONObject().put("own", own).put("changed", changed).toString()) }
+        mutable.value = next
+    }
+
+    private fun read(): PaymentRules = try {
+        val json = JSONObject(prefs.getString(KEY, null) ?: "{}")
+        val own = json.optJSONArray("own") ?: JSONArray()
+        val changed = json.optJSONObject("changed") ?: JSONObject()
+        PaymentRules(
+            own = (0 until own.length()).map(own::getJSONObject).map {
+                PaymentRule(it.getString("id"), PaymentApp.valueOf(it.getString("app")), it.getString("words"), it.toOutcome())
+            },
+            changed = BuiltInRule.entries.filter { changed.has(it.name) }.associateWith { changed.getJSONObject(it.name).toOutcome() },
+        )
+    } catch (_: JSONException) {
+        PaymentRules()
+    } catch (_: IllegalArgumentException) {
+        PaymentRules()
+    }
+
+    private fun RuleOutcome.toJson() = JSONObject().put("result", result.name)
+        .putOpt("accountId", accountId).putOpt("toAccountId", toAccountId).putOpt("categoryId", categoryId)
+
+    private fun JSONObject.toOutcome() =
+        RuleOutcome(RuleResult.valueOf(getString("result")), textOrNull("accountId"), textOrNull("toAccountId"), textOrNull("categoryId"))
+
+    private fun JSONObject.textOrNull(key: String) = if (has(key)) getString(key) else null
+
+    private companion object {
+        const val KEY = "payment_rules"
+    }
+}

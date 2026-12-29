@@ -8,10 +8,13 @@ import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.domain.ENTRY_NOTE_MAX
+import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.PaymentKind
+import com.itskxi.money.domain.RuleOutcome
+import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.guessCategory
 import com.itskxi.money.domain.paymentNote
@@ -112,6 +115,8 @@ data class CapturedPayment(
     val source: PaymentSource,
     val at: LocalDateTime,
     val entrySource: EntrySource,
+    /** What a rule of the owner makes of it; null for the usual way. */
+    val outcome: RuleOutcome? = null,
 )
 
 sealed interface RecordResult {
@@ -137,7 +142,7 @@ class PaymentRecorder(
      */
     suspend fun record(payment: CapturedPayment, taken: Set<String> = emptySet()): RecordResult = database.withTransaction {
         // Money the owner sent from their bank is no income, it only changes place.
-        val own = payment.kind == PaymentKind.RECEIVED && accounts.isOwner(payment.person)
+        val own = payment.outcome == null && payment.kind == PaymentKind.RECEIVED && accounts.isOwner(payment.person)
         recordAs(if (own) payment.copy(kind = PaymentKind.RELOAD) else payment, taken)
     }
 
@@ -149,7 +154,11 @@ class PaymentRecorder(
     }
 
     private suspend fun recordAs(payment: CapturedPayment, taken: Set<String>): RecordResult = database.withTransaction {
-        val account = accounts.accountFor(payment.source, database.accountDao().observeActive().first())
+        val active = database.accountDao().observeActive().first()
+        val outcome = payment.outcome
+        fun chosen(id: String?) = active.firstOrNull { it.id == id && it.currency == MYR }
+        // The side of a transfer that it arrives in; for all else the account that paid or received.
+        val account = (if (outcome?.result == RuleResult.TRANSFER) chosen(outcome.toAccountId) else chosen(outcome?.accountId) ?: accounts.accountFor(payment.source, active))
             ?: return@withTransaction RecordResult.NoAccount
         if (transactions.byId(payment.id) != null) return@withTransaction RecordResult.AlreadyThere(payment.id)
 
@@ -168,7 +177,7 @@ class PaymentRecorder(
         val type = payment.kind.type
         // A reload comes from the account that usually fills this one; without a usual one, nothing is guessed.
         val from = if (payment.kind == PaymentKind.RELOAD) {
-            ownBank(account.id) ?: return@withTransaction RecordResult.NoAccount
+            (if (outcome == null) ownBank(account.id) else chosen(outcome.accountId)?.id) ?: return@withTransaction RecordResult.NoAccount
         } else {
             null
         }
@@ -181,12 +190,13 @@ class PaymentRecorder(
             // The same person goes where the owner put them last time.
             note?.let { dao.categoryOfNote(type, it) }
         }
+        val wanted = outcome?.categoryId?.takeIf { usableCategory(it, type) }
         transactions.addPending(
             id = payment.id,
             draft = EntryDraft(
                 type = type,
                 amountSen = payment.amountSen,
-                categoryId = category ?: if (type == TransactionType.INCOME) "income.other" else "expense.other",
+                categoryId = wanted ?: category ?: if (type == TransactionType.INCOME) "income.other" else "expense.other",
                 accountId = from ?: account.id,
                 toAccountId = account.id.takeIf { from != null },
                 occurredAt = payment.at,
@@ -195,6 +205,14 @@ class PaymentRecorder(
             source = payment.entrySource,
         )
         RecordResult.Added(payment.id, maybeTwice = similar.isNotEmpty())
+    }
+
+    /** A rule can outlive its category, or have one of the other kind. */
+    private suspend fun usableCategory(id: String, type: TransactionType): Boolean {
+        val kind = if (type == TransactionType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
+        val all = database.categoryDao().observeByKind(kind).first()
+        val category = all.firstOrNull { it.id == id } ?: return false
+        return type != TransactionType.TRANSFER && (category.parentId == null || all.any { it.id == category.parentId })
     }
 
     /** Entered by another way at nearly the same time: a notification and a screenshot, or typed by hand. */

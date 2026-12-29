@@ -31,12 +31,19 @@ enum class PaymentKind {
  *
  * @property person who the money came from; null for money going out.
  * @property card name of the card that paid, from Samsung Wallet; null for the eWallet's own balance.
+ * @property outcome what a rule of the owner makes of it; null for the usual way.
  */
-data class PaymentNotice(val kind: PaymentKind, val amountSen: Long, val person: String? = null, val card: String? = null)
+data class PaymentNotice(
+    val kind: PaymentKind,
+    val amountSen: Long,
+    val person: String? = null,
+    val card: String? = null,
+    val outcome: RuleOutcome? = null,
+)
 
 /**
  * Reads a notification of [app], written the way the owner's samples are. Anything worded differently is
- * null and is not kept: with money, nothing is guessed. Messages that mention one-time codes are null too.
+ * null: with money, nothing is guessed, and the owner can make a rule for it (see [readNotice]). Messages that mention one-time codes are null too.
  */
 fun readPaymentNotice(app: PaymentApp, title: String, text: String): PaymentNotice? {
     val words = text.trim().replace(Regex("\\s+"), " ")

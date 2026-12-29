@@ -2,6 +2,7 @@ package com.itskxi.money.ui.ledger
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +79,7 @@ private val ActionButtonHeight = 48.dp
  * @param onDismiss closes the sheet without taking an action.
  * @param onSplit opens the Split bill sheet for this expense and dismisses the sheet.
  * @param onPaidBack asks who paid the owner back with this income and dismisses the sheet.
+ * @param onChangeRule opens the rule behind an entry made from a notification and dismisses the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +92,7 @@ fun EntryDetailSheet(
     onDismiss: () -> Unit,
     onSplit: () -> Unit = {},
     onPaidBack: () -> Unit = {},
+    onChangeRule: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -119,6 +123,10 @@ fun EntryDetailSheet(
                 onPaidBack()
                 onDismiss()
             },
+            onChangeRule = {
+                onChangeRule()
+                onDismiss()
+            },
         )
     }
 }
@@ -134,6 +142,7 @@ fun EntryDetailSheet(
  * @param onDelete called when Delete is tapped.
  * @param onSplit called when Split bill is tapped on an expense.
  * @param onPaidBack called when Paid back is tapped on income.
+ * @param onChangeRule called when Change rule is tapped beside the source.
  */
 @Composable
 fun EntryDetailContent(
@@ -145,6 +154,7 @@ fun EntryDetailContent(
     modifier: Modifier = Modifier,
     onSplit: () -> Unit = {},
     onPaidBack: () -> Unit = {},
+    onChangeRule: () -> Unit = {},
 ) {
     val colors = MoneyTheme.colors
     val canEdit = row.type in ADD_SHEET_TYPES
@@ -242,6 +252,7 @@ fun EntryDetailContent(
                     value = entrySourceLabel(row.source),
                     icon = ledgerSourceIcon(row.source),
                     valueColor = colors.inkPrimary,
+                    action = if (row.source == EntrySource.NOTIFICATION) stringResource(R.string.rules_change) else null,
                 ),
             )
         }
@@ -338,7 +349,7 @@ fun EntryDetailContent(
         HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
 
         detailRows.forEachIndexed { index, field ->
-            DetailKeyValueRow(field = field)
+            DetailKeyValueRow(field = field, onAction = onChangeRule)
             if (index < detailRows.lastIndex) {
                 HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
             }
@@ -405,10 +416,12 @@ private data class DetailField(
     val icon: ImageVector? = null,
     val tabular: Boolean = false,
     val valueColor: Color? = null,
+    /** Words to tap after the value. */
+    val action: String? = null,
 )
 
 @Composable
-private fun DetailKeyValueRow(field: DetailField) {
+private fun DetailKeyValueRow(field: DetailField, onAction: () -> Unit) {
     val colors = MoneyTheme.colors
     val resolvedValueColor = field.valueColor ?: colors.inkPrimary
     val valueStyle = if (field.tabular) {
@@ -449,6 +462,19 @@ private fun DetailKeyValueRow(field: DetailField) {
                 color = resolvedValueColor,
                 textAlign = TextAlign.End,
             )
+            if (field.action != null) {
+                Text(
+                    text = field.action,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.accentInk,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClick = onAction)
+                        .padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
+                )
+            }
         }
     }
 }

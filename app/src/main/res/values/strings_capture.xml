@@ -6,7 +6,7 @@
     <string name="capture_status_off_body">Allow it to add payments from TnG eWallet and Samsung Wallet. Other apps are never read.</string>
     <string name="capture_status_off_action">Allow access</string>
     <string name="capture_status_on_title">Adding payments</string>
-    <string name="capture_status_on_body">From TnG eWallet and Samsung Wallet. Other notifications are not kept.</string>
+    <string name="capture_status_on_body">From TnG eWallet and Samsung Wallet. Other apps are never read.</string>
     <string name="capture_status_on_action">Settings</string>
 
     <!-- Sharing a TnG screenshot (task 021). -->
@@ -36,4 +36,62 @@
     <string name="capture_own_name_hint">As your bank writes it. It stays on this phone.</string>
     <string name="capture_own_bank">From account</string>
     <string name="capture_own_hint">Money you send to your eWallet is added as a transfer, not as income.</string>
+
+    <!-- What a notification has to say to be added. -->
+    <string name="rules_group">What is added</string>
+    <string name="rules_title">Rules</string>
+    <plurals name="rules_unread_count">
+        <item quantity="one">%1$d not recognised</item>
+        <item quantity="other">%1$d not recognised</item>
+    </plurals>
+    <string name="rules_own">Your rules</string>
+    <string name="rules_own_hint">They come before the built in ones. Every entry still waits for you to confirm it.</string>
+    <string name="rules_add">Add a rule</string>
+    <string name="rules_unread">Not recognised</string>
+    <string name="rules_unread_hint">Tap one to make a rule from it. They stay on this phone for 7 days.</string>
+    <string name="rules_built_in">Built in</string>
+    <string name="rules_built_in_hint">One time codes are never read. Refunds and failed payments are only added by a rule of yours.</string>
+    <string name="rules_app_tng">TnG eWallet</string>
+    <string name="rules_app_wallet">Samsung Wallet</string>
+    <string name="rules_expense">Expense</string>
+    <string name="rules_income">Income</string>
+    <string name="rules_transfer">Transfer</string>
+    <string name="rules_ignore">Ignore</string>
+    <string name="rules_tng_paid">You paid a shop</string>
+    <string name="rules_tng_sent">You sent money to someone</string>
+    <string name="rules_tng_received">Someone sent you money</string>
+    <string name="rules_tng_own">You sent money to yourself</string>
+    <string name="rules_wallet_paid">You paid by card</string>
+    <string name="rules_tng_paid_pattern">TnG: You have paid RM … to …</string>
+    <string name="rules_tng_sent_pattern">TnG: RM … has been successfully transferred to …</string>
+    <string name="rules_tng_received_pattern">TnG: … has transferred RM … to you</string>
+    <string name="rules_tng_own_pattern">TnG: My name has transferred RM … to you</string>
+    <string name="rules_wallet_paid_pattern">Samsung Wallet: shop name, then RM …</string>
+    <string name="rules_new_title">New rule</string>
+    <string name="rules_edit_title">Edit rule</string>
+    <string name="rules_amount">Amount %1$s</string>
+    <string name="rules_words">When the notification contains</string>
+    <string name="rules_words_example">For example cashback</string>
+    <string name="rules_words_hint">At least %1$d letters. Capital letters do not matter.</string>
+    <string name="rules_words_wrong">These words are not in the notification above</string>
+    <string name="rules_record_as">Record it as</string>
+    <string name="rules_account">Account</string>
+    <string name="rules_usual">The usual one</string>
+    <string name="rules_from">From</string>
+    <string name="rules_to">To</string>
+    <string name="rules_category">Category</string>
+    <string name="rules_automatic">Automatic</string>
+    <string name="rules_clear_cd">Clear</string>
+    <string name="rules_entry_hint">If this entry is not confirmed yet, it changes too.</string>
+    <string name="rules_save">Save rule</string>
+    <string name="rules_delete">Delete rule</string>
+    <string name="rules_put_back">Put back as it was</string>
+    <string name="rules_saved">Rule saved</string>
+    <plurals name="rules_saved_added">
+        <item quantity="one">Rule saved. %1$d payment added to confirm.</item>
+        <item quantity="other">Rule saved. %1$d payments added to confirm.</item>
+    </plurals>
+    <string name="rules_deleted">Rule deleted</string>
+    <string name="rules_no_message">The notification of this entry is no longer on this phone</string>
+    <string name="rules_change">Change rule</string>
 </resources>

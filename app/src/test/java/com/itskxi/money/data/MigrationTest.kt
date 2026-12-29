@@ -39,6 +39,10 @@ class MigrationTest {
     @Test
     fun capturesVersion2KeepsEveryRow() = capturesKeepEveryRow(2)
 
+    /** The version on the owner's phone before the owner could make rules. */
+    @Test
+    fun capturesVersion3KeepsEveryRow() = capturesKeepEveryRow(3)
+
     private fun capturesKeepEveryRow(version: Int) = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "captures-migration-test.db"
@@ -53,6 +57,7 @@ class MigrationTest {
             val row = db.captureDao().observeAll().first().single()
             assertEquals("RM 1.00" to null, row.text to row.entryId)
             assertEquals(0, db.evidenceDao().all().size)
+            assertEquals(0, db.unreadDao().all().size)
         } finally {
             db.close()
             context.deleteDatabase(name)

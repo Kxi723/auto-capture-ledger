@@ -32,6 +32,7 @@ import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.EvidenceStore
 import com.itskxi.money.data.capture.OnDeviceTextFinder
 import com.itskxi.money.data.capture.PaymentRecorder
+import com.itskxi.money.data.capture.PaymentRuleStore
 import com.itskxi.money.data.capture.ScreenshotImporter
 import com.itskxi.money.data.capture.TextFinder
 import com.itskxi.money.data.db.MoneyDatabase
@@ -79,8 +80,9 @@ class AppContainer(
     val budgetRepository by lazy { BudgetRepository(database, clock) }
     val captureAccounts by lazy { CaptureAccounts(captureSettings) }
     val paymentRecorder by lazy { PaymentRecorder(database, transactionRepository, captureAccounts) }
+    val paymentRules by lazy { PaymentRuleStore(captureSettings) }
     private val captures by lazy { captureDatabase() }
-    val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, clock) }
+    val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, transactionRepository, paymentRules, clock) }
     val evidenceStore by lazy { EvidenceStore({ captures }, database.transactionDao(), evidenceDirectory) }
     val screenshotImporter by lazy { ScreenshotImporter(paymentRecorder, textFinder) }
     val backupManager by lazy { BackupManager(database, coverStore.directory, clock, prefix = backupPrefix) }
