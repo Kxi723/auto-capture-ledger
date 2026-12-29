@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
+import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.InMemoryUiPreferences
 import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.TransactionRepository
@@ -14,6 +15,7 @@ import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.IouDraft
 import com.itskxi.money.domain.IouTotals
 import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.ui.stats.monthTotals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -110,6 +112,29 @@ class IousViewModelTest {
         val after = state { it.selected?.balanceSen == 1500L }.selected!!
         assertEquals("Wallet", after.entries.single().accountName)
         assertEquals(IousEvent.Saved(wasEdit = true), viewModel.events.first())
+    }
+
+    @Test
+    fun writingOffSettlesAndCountsAsSpendingWithoutMovingTheAccount() = runTest {
+        CategoryRepository(db, clock).seedDefaultsIfEmpty()
+        val alex = ious.add(draft(TransactionType.LEND, 1000, "Alex", noon.minusDays(3)))
+        viewModel.save(null, IouDraft(TransactionType.WRITE_OFF, alex, "", 600, bank, noon))
+        assertEquals(IousEvent.Saved(wasEdit = false), viewModel.events.first())
+        val person = state { it.selected?.balanceSen == 400L }.selected!!
+        assertEquals(TransactionType.WRITE_OFF to "", person.entries.last().let { it.type to it.accountName })
+        assertEquals(-1000L, accounts.balances()[bank])
+
+        val all = ledger.observeAllActive().first()
+        val december = java.time.YearMonth.of(2026, 12)
+        assertEquals(600L, monthTotals(all, december).last().spentSen)
+        assertEquals("expense.other", all.single { it.type == TransactionType.WRITE_OFF }.categoryId)
+
+        // It turned out to come back after all.
+        viewModel.save(person.entries.last().id, IouDraft(TransactionType.COLLECT, alex, "", 600, bank, noon))
+        assertEquals(IousEvent.Saved(wasEdit = true), viewModel.events.first())
+        assertEquals(-400L, accounts.balances()[bank])
+        assertEquals(0L, monthTotals(ledger.observeAllActive().first(), december).last().spentSen)
+        assertTrue(ledger.observeAllActive().first().all { it.categoryId == null })
     }
 
     @Test

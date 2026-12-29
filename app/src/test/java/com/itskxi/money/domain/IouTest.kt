@@ -11,7 +11,7 @@ class IouTest {
     @Test
     fun deltaFollowsWhoOwesWhom() {
         assertEquals(
-            listOf(100L, -100L, -100L, 100L),
+            listOf(100L, -100L, -100L, 100L, -100L),
             IOU_TYPES.map { iouDelta(it, 100) },
         )
         assertEquals(0L, iouDelta(TransactionType.EXPENSE, 100))
@@ -23,6 +23,12 @@ class IouTest {
         assertEquals(listOf(TransactionType.REPAY, TransactionType.BORROW), iouTypeOptions(-1))
         assertEquals(listOf(TransactionType.LEND, TransactionType.BORROW), iouTypeOptions(0))
         assertEquals(576L, settlingAmount(576, TransactionType.COLLECT))
+        // Only what is owed to the owner can be given up.
+        assertEquals(listOf(TransactionType.COLLECT, TransactionType.LEND, TransactionType.WRITE_OFF), iouFormOptions(1))
+        assertEquals(iouTypeOptions(-1), iouFormOptions(-1))
+        assertEquals(iouTypeOptions(0), iouFormOptions(0))
+        assertEquals(576L, settlingAmount(576, TransactionType.WRITE_OFF))
+        assertNull(settlingAmount(-576, TransactionType.WRITE_OFF))
         assertEquals(2000L, settlingAmount(-2000, TransactionType.REPAY))
         assertNull(settlingAmount(576, TransactionType.LEND))
         assertNull(settlingAmount(0, TransactionType.REPAY))

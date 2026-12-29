@@ -162,6 +162,20 @@ class LedgerScreenshotTest {
     }
 
     @Test
+    fun ledgerDetailWriteOff() {
+        val row = sampleRows().first { !it.isPending }.copy(type = TransactionType.WRITE_OFF, personName = "Alex", categoryName = "Other", parentCategoryName = null, categoryIconKey = "other", note = "Moved away", source = EntrySource.MANUAL)
+        compose.setContent {
+            MoneyTheme {
+                Surface(color = MoneyTheme.colors.bgSurface, modifier = Modifier.fillMaxSize()) {
+                    EntryDetailContent(row, hideAmounts = false, onConfirm = {}, onEdit = {}, onDelete = {}, modifier = Modifier.padding(top = 16.dp))
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/ledger-detail-write-off.png")
+    }
+
+    @Test
     fun ledgerDetailVoice() = captureEvidence(
         "ledger-detail-voice",
         LedgerEvidenceUi(recordingPath = "voice.aac", heard = "Chicken rice tadi twelve ringgit, pakai e-wallet", why = "a dish is a meal"),

@@ -83,7 +83,7 @@ internal fun entriesInMyr(entries: List<TransactionEntity>, accounts: List<Accou
 private class Counted(val kind: CategoryKind, val categoryId: String?, val sen: Long)
 
 private fun TransactionEntity.counted(): Counted? = when {
-    type == TransactionType.EXPENSE -> Counted(CategoryKind.EXPENSE, categoryId, amountSen)
+    type.isSpending -> Counted(CategoryKind.EXPENSE, categoryId, amountSen)
     type == TransactionType.INCOME -> Counted(CategoryKind.INCOME, categoryId, amountSen)
     type == TransactionType.TRANSFER && feeSen > 0 -> Counted(CategoryKind.EXPENSE, FEE_CATEGORY, feeSen)
     else -> null

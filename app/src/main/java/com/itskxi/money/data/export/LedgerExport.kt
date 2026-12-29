@@ -48,7 +48,8 @@ fun exportRows(
             words(entry.type.label),
             words((top ?: category)?.name),
             words(category?.name.takeIf { top != null }),
-            words(account?.name),
+            // Nothing moves in an account when a debt is written off.
+            words(account?.name.takeIf { entry.type != TransactionType.WRITE_OFF }),
             words(entry.toAccountId?.let(accountById::get)?.name),
             Cell.Money(entry.amountSen),
             words(account?.currency),
@@ -76,9 +77,10 @@ private val TransactionType.label: String
         TransactionType.ADJUST_UP -> "Balance up"
         TransactionType.ADJUST_DOWN -> "Balance down"
         TransactionType.LEND -> "Lent"
-        TransactionType.COLLECT -> "Collected"
+        TransactionType.COLLECT -> "Received"
         TransactionType.BORROW -> "Borrowed"
-        TransactionType.REPAY -> "Repaid"
+        TransactionType.REPAY -> "Paid back"
+        TransactionType.WRITE_OFF -> "Written off"
     }
 
 private val CsvTime: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")

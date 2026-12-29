@@ -17,8 +17,8 @@ android {
         applicationId = "com.itskxi.money"
         minSdk = 31
         targetSdk = 37
-        versionCode = 9
-        versionName = "1.2.1"
+        versionCode = 10
+        versionName = "1.3.0"
         // The text recognition library is large; the owner's phone needs only this kind.
         ndk { abiFilters += "arm64-v8a" }
     }

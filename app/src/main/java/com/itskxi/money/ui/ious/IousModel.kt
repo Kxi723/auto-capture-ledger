@@ -10,12 +10,13 @@ import java.time.LocalDateTime
 /** One entry on a person's timeline. */
 data class IouEntryUi(
     val id: String,
-    /** LEND, COLLECT, BORROW or REPAY. */
+    /** One of IOU_TYPES. */
     val type: TransactionType,
     val occurredAt: LocalDateTime,
     /** Always positive. */
     val amountSen: Long,
     val accountId: String,
+    /** Empty for what was written off, which moves nothing in an account. */
     val accountName: String,
     /** Null when empty or when it only repeats the person's name (imported entries). */
     val note: String?,
@@ -66,7 +67,7 @@ internal fun iouPeople(
                     occurredAt = row.occurredAt,
                     amountSen = row.amountSen,
                     accountId = row.accountId,
-                    accountName = accountNames[row.accountId].orEmpty(),
+                    accountName = accountNames[row.accountId].takeUnless { row.type == TransactionType.WRITE_OFF }.orEmpty(),
                     note = row.note?.trim()?.takeIf { it.isNotEmpty() && !it.equals(person.name, ignoreCase = true) },
                     isPending = row.status == TransactionStatus.PENDING,
                 )

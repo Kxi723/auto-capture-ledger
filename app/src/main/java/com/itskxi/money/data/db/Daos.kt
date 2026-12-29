@@ -165,7 +165,7 @@ interface TransactionDao {
     /** Entries between the owner and a person, oldest first. */
     @Query(
         "SELECT * FROM transactions WHERE deletedAt IS NULL AND personId IS NOT NULL " +
-            "AND type IN ('LEND', 'COLLECT', 'BORROW', 'REPAY') ORDER BY occurredAt, createdAt",
+            "AND type IN ('LEND', 'COLLECT', 'BORROW', 'REPAY', 'WRITE_OFF') ORDER BY occurredAt, createdAt",
     )
     fun observeIous(): Flow<List<TransactionEntity>>
 

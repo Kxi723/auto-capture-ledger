@@ -93,7 +93,7 @@ data class LedgerDayUi(
 ) {
     /** True when the day's total only says again what its single expense says. */
     val repeatsItsOnlyRow: Boolean
-        get() = rows.singleOrNull()?.let { it.type == TransactionType.EXPENSE && it.amountSen == spentSen } ?: false
+        get() = rows.singleOrNull()?.let { it.type.isSpending && it.amountSen == spentSen } ?: false
 }
 
 /** Spent, Income and Net for the summary strip. Transfers, adjustments and IOUs never count. */
@@ -107,7 +107,7 @@ data class LedgerSummary(val spentSen: Long = 0, val incomeSen: Long = 0) {
  * currency; without one everything is in ringgit.
  */
 private fun LedgerRowUi.spentSen(accountId: String?): Long = when {
-    type == TransactionType.EXPENSE -> if (accountId == null) amountMyrSen ?: amountSen else amountSen
+    type.isSpending -> if (accountId == null) amountMyrSen ?: amountSen else amountSen
     type == TransactionType.TRANSFER && accountId == null -> feeMyrSen ?: feeSen
     type == TransactionType.TRANSFER && account.id == accountId -> feeSen
     else -> 0L
@@ -116,7 +116,7 @@ private fun LedgerRowUi.spentSen(accountId: String?): Long = when {
 /** Spent and income over [rows]. */
 internal fun summarize(rows: Iterable<LedgerRowUi>, accountId: String? = null): LedgerSummary = rows.fold(LedgerSummary()) { sum, row ->
     when (row.type) {
-        TransactionType.EXPENSE, TransactionType.TRANSFER ->
+        TransactionType.EXPENSE, TransactionType.WRITE_OFF, TransactionType.TRANSFER ->
             sum.copy(spentSen = Math.addExact(sum.spentSen, row.spentSen(accountId)))
         TransactionType.INCOME -> sum.copy(incomeSen = Math.addExact(sum.incomeSen, if (accountId == null) row.amountMyrSen ?: row.amountSen else row.amountSen))
         else -> sum

@@ -145,6 +145,7 @@
     <string name="ledger_type_collect">Received</string>
     <string name="ledger_type_borrow">Borrowed</string>
     <string name="ledger_type_repay">Paid back</string>
+    <string name="ledger_type_write_off">Written off</string>
     <string name="ledger_pending_badge">Pending</string>
     <string name="ledger_empty_month">No entries in %1$s</string>
     <string name="ledger_empty_day">No entries on %1$s</string>
@@ -373,6 +374,7 @@
     <string name="ious_entry_collect">Received from %1$s</string>
     <string name="ious_entry_borrow">Borrowed from %1$s</string>
     <string name="ious_entry_repay">Paid back to %1$s</string>
+    <string name="ious_entry_write_off">Written off \u00B7 %1$s</string>
     <string name="ious_msg_saved">IOU saved</string>
     <string name="ious_msg_part_of_bill">This belongs to a split bill. Open the bill in the ledger to change it.</string>
     <string name="ious_msg_updated">IOU updated</string>
@@ -414,6 +416,10 @@
     <string name="ious_action_borrow">Borrow</string>
     <string name="ious_action_lend_more">Lend more</string>
     <string name="ious_action_borrow_more">Borrow more</string>
+    <string name="ious_action_write_off">Write off</string>
+    <string name="ious_type_written_off">Written off</string>
+    <string name="ious_write_off_hint">For money that will not come back. It counts as spending, and no account balance changes.</string>
+    <string name="ious_write_off_too_much">This is more than what is owed</string>
     <string name="ious_form_title_new">New IOU</string>
     <string name="ious_form_title_with">IOU with %1$s</string>
     <string name="ious_form_title_edit">Edit IOU</string>

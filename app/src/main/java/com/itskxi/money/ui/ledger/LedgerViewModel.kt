@@ -169,7 +169,8 @@ class LedgerViewModel(
                 val split = if (entry.type == TransactionType.EXPENSE) entry.splitGroupId?.let(splits::get) else null
                 entry.toRow(accountsById, cats, personNames, fx.rateMicros)?.copy(split = split.orEmpty(), evidence = proofs[entry.id]?.takeIf { entry.status == TransactionStatus.PENDING }?.toUi())
             }
-            .filter { c.accountId == null || it.account.id == c.accountId || it.toAccount?.id == c.accountId }
+            // What is written off belongs to a person, not to an account.
+            .filter { c.accountId == null || it.type != TransactionType.WRITE_OFF && it.account.id == c.accountId || it.toAccount?.id == c.accountId }
             .groupBy { YearMonth.from(it.occurredAt) }
         fun page(month: YearMonth): LedgerPageUi {
             val rows = rowsByMonth[month].orEmpty()

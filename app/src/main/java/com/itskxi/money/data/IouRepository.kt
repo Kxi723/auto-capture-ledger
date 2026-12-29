@@ -43,6 +43,7 @@ class IouRepository(private val database: MoneyDatabase, private val clock: Cloc
                     type = draft.type,
                     occurredAt = draft.occurredAt,
                     accountId = requireNotNull(draft.accountId),
+                    categoryId = categoryFor(draft.type),
                     personId = personId,
                     amountSen = draft.amountSen,
                     note = cleanNote(draft.note),
@@ -72,6 +73,7 @@ class IouRepository(private val database: MoneyDatabase, private val clock: Cloc
                     type = draft.type,
                     occurredAt = draft.occurredAt,
                     accountId = requireNotNull(draft.accountId),
+                    categoryId = categoryFor(draft.type),
                     personId = personFor(draft, now),
                     amountSen = draft.amountSen,
                     note = cleanNote(draft.note),
@@ -124,5 +126,12 @@ class IouRepository(private val database: MoneyDatabase, private val clock: Cloc
         return people.findOrCreate(name, now)
     }
 
+    /** Only what is written off counts as spending, so only that has a category. */
+    private fun categoryFor(type: TransactionType): String? = if (type == TransactionType.WRITE_OFF) WRITE_OFF_CATEGORY else null
+
     private fun cleanNote(note: String?): String? = note?.trim()?.take(ENTRY_NOTE_MAX)?.takeIf { it.isNotEmpty() }
+
+    private companion object {
+        const val WRITE_OFF_CATEGORY = "expense.other"
+    }
 }

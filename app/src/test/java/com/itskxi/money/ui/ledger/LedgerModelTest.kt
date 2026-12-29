@@ -57,6 +57,13 @@ class LedgerModelTest {
     }
 
     @Test
+    fun whatIsWrittenOffIsSpent() {
+        val lost = row("w", TransactionType.WRITE_OFF, 700, d19.plusHours(5))
+        assertEquals(2470L, summarize(rows + lost).spentSen)
+        assertEquals(700L, groupByDay(listOf(lost), listOf(lost)).single().spentSen)
+    }
+
+    @Test
     fun transferFeesAreSpentByThePayingAccount() {
         val transfer = row("t", TransactionType.TRANSFER, 2000, d19).copy(feeSen = 50)
         assertEquals(50L, summarize(listOf(transfer)).spentSen)

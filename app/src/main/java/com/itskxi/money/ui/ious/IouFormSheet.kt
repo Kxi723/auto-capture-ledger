@@ -56,12 +56,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.domain.ENTRY_NOTE_MAX
-import com.itskxi.money.domain.IOU_TYPES
+import com.itskxi.money.domain.IOU_MONEY_TYPES
 import com.itskxi.money.domain.IouDraft
 import com.itskxi.money.domain.PERSON_NAME_MAX
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.amountInputText
-import com.itskxi.money.domain.iouTypeOptions
+import com.itskxi.money.domain.iouDelta
+import com.itskxi.money.domain.iouFormOptions
 import com.itskxi.money.domain.parseAmountSen
 import com.itskxi.money.domain.problems
 import com.itskxi.money.domain.settlingAmount
@@ -172,8 +173,9 @@ fun IouFormContent(
 
     val typeOptions = remember(isEdit, fixedPerson?.balanceSen) {
         when {
-            isEdit -> IOU_TYPES
-            fixedPerson != null -> iouTypeOptions(fixedPerson.balanceSen)
+            editing?.type == TransactionType.WRITE_OFF -> listOf(TransactionType.COLLECT, TransactionType.WRITE_OFF)
+            isEdit -> IOU_MONEY_TYPES
+            fixedPerson != null -> iouFormOptions(fixedPerson.balanceSen)
             else -> listOf(TransactionType.LEND, TransactionType.BORROW)
         }
     }
@@ -223,9 +225,13 @@ fun IouFormContent(
     val isArchivedEditedAccount = editing != null &&
         selectedAccountId == editing.accountId &&
         accounts.none { it.id == selectedAccountId }
+    val isWriteOff = selectedType == TransactionType.WRITE_OFF
     val effectiveAccountId = selectedAccountId?.takeIf { id ->
         accounts.any { it.id == id } || isArchivedEditedAccount
     }
+    // Not more than is owed, or the person would seem to have lent money.
+    val owedSen = (fixedPerson?.balanceSen ?: 0L) - (editing?.let { iouDelta(it.type, it.amountSen) } ?: 0L)
+    val isTooMuch = isWriteOff && (parsedAmountSen ?: 0L) > owedSen
     val accountDisplayName = accounts.firstOrNull { it.id == effectiveAccountId }?.name
         ?: editing?.takeIf { it.accountId == effectiveAccountId }?.accountName?.takeIf { it.isNotBlank() }
 
@@ -234,11 +240,12 @@ fun IouFormContent(
         personId = fixedPerson?.id,
         personName = if (fixedPerson == null) personName else "",
         amountSen = parsedAmountSen ?: 0L,
-        accountId = effectiveAccountId,
+        // It moves nothing there; an entry only has to name one.
+        accountId = if (isWriteOff) fixedPerson?.entries?.lastOrNull()?.accountId else effectiveAccountId,
         occurredAt = occurredAt,
         note = note.trim().take(ENTRY_NOTE_MAX).ifEmpty { null },
     )
-    val canSave = draft.problems().isEmpty()
+    val canSave = draft.problems().isEmpty() && !isTooMuch
 
     val isMoneyOut = selectedType == TransactionType.LEND || selectedType == TransactionType.REPAY
     val accountLabel = stringResource(if (isMoneyOut) R.string.ious_form_from else R.string.ious_form_to)
@@ -271,7 +278,7 @@ fun IouFormContent(
         TypeSelector(
             options = typeOptions,
             selectedType = selectedType,
-            twoByTwo = isEdit,
+            twoByTwo = typeOptions.size == 4,
             onSelect = { selectedTypeName = it.name },
         )
 
@@ -322,7 +329,7 @@ fun IouFormContent(
                 label = { Text(stringResource(R.string.ious_form_amount_label)) },
                 prefix = { Text(stringResource(R.string.ious_currency_rm)) },
                 singleLine = true,
-                isError = amountError,
+                isError = amountError || isTooMuch,
                 textStyle = MoneyTheme.type.rowAmount.copy(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -338,15 +345,26 @@ fun IouFormContent(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FormSelectorRow(
-                icon = MoneyIcons.Card,
-                label = accountLabel,
-                value = accountDisplayName ?: stringResource(R.string.ious_form_no_accounts),
-                isPlaceholder = accountDisplayName == null,
-                enabled = accounts.isNotEmpty(),
-                onClick = { showAccountPicker = true },
+        if (isWriteOff) {
+            Text(
+                text = stringResource(if (isTooMuch) R.string.ious_write_off_too_much else R.string.ious_write_off_hint),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = if (isTooMuch) colors.danger else colors.inkSecondary,
             )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!isWriteOff) {
+                FormSelectorRow(
+                    icon = MoneyIcons.Card,
+                    label = accountLabel,
+                    value = accountDisplayName ?: stringResource(R.string.ious_form_no_accounts),
+                    isPlaceholder = accountDisplayName == null,
+                    enabled = accounts.isNotEmpty(),
+                    onClick = { showAccountPicker = true },
+                )
+            }
             FormSelectorRow(
                 icon = MoneyIcons.Clock,
                 label = stringResource(R.string.ious_form_time),

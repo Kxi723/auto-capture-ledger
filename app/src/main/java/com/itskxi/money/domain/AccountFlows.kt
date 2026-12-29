@@ -31,7 +31,7 @@ fun accountFlows(entries: Iterable<BalanceEntry>, includePending: Boolean = true
                 add(outSen, entry.accountId, Math.addExact(entry.amountSen, entry.feeSen))
                 add(inSen, to, entry.toAmountSen ?: entry.amountSen)
             }
-            TransactionType.ADJUST_UP, TransactionType.ADJUST_DOWN -> Unit
+            TransactionType.ADJUST_UP, TransactionType.ADJUST_DOWN, TransactionType.WRITE_OFF -> Unit
         }
     }
     return (inSen.keys + outSen.keys).associateWith { AccountFlow(inSen[it] ?: 0L, outSen[it] ?: 0L) }

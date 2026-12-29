@@ -372,7 +372,9 @@ private fun LedgerRowForeground(
     }
 
     val timeText = row.occurredAt.format(TimeFormatter)
-    val metaText = if (row.type == TransactionType.TRANSFER && row.toAccount != null) {
+    val metaText = if (row.type == TransactionType.WRITE_OFF) {
+        timeText
+    } else if (row.type == TransactionType.TRANSFER && row.toAccount != null) {
         stringResource(R.string.ledger_meta_transfer, timeText, row.account.name, row.toAccount.name)
     } else {
         stringResource(R.string.ledger_meta_account, timeText, row.account.name)
@@ -527,6 +529,7 @@ internal fun ledgerAmountText(row: LedgerRowUi, hideAmounts: Boolean): String = 
     TransactionType.ADJUST_DOWN,
     TransactionType.LEND,
     TransactionType.REPAY,
+    TransactionType.WRITE_OFF,
     -> formatMoney(-row.amountSen, row.account.currency, hide = hideAmounts)
     TransactionType.INCOME,
     TransactionType.ADJUST_UP,
@@ -541,7 +544,7 @@ internal fun ledgerAmountText(row: LedgerRowUi, hideAmounts: Boolean): String = 
 internal fun ledgerAmountColor(type: TransactionType): Color {
     val colors = MoneyTheme.colors
     return when (type) {
-        TransactionType.EXPENSE -> colors.expense
+        TransactionType.EXPENSE, TransactionType.WRITE_OFF -> colors.expense
         TransactionType.INCOME -> colors.income
         else -> colors.inkSecondary
     }
@@ -559,6 +562,7 @@ internal fun ledgerTypeLabel(type: TransactionType): String = stringResource(
         TransactionType.COLLECT -> R.string.ledger_type_collect
         TransactionType.BORROW -> R.string.ledger_type_borrow
         TransactionType.REPAY -> R.string.ledger_type_repay
+        TransactionType.WRITE_OFF -> R.string.ledger_type_write_off
     },
 )
 
@@ -571,6 +575,7 @@ internal fun ledgerTypeLabel(row: LedgerRowUi): String {
         TransactionType.COLLECT -> stringResource(R.string.ious_entry_collect, person)
         TransactionType.BORROW -> stringResource(R.string.ious_entry_borrow, person)
         TransactionType.REPAY -> stringResource(R.string.ious_entry_repay, person)
+        TransactionType.WRITE_OFF -> stringResource(R.string.ious_entry_write_off, person)
         else -> ledgerTypeLabel(row.type)
     }
 }

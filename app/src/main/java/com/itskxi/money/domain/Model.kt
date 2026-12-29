@@ -34,10 +34,16 @@ enum class TransactionType {
 
     /** Money paid back to a person (leaves the account). */
     REPAY,
+
+    /**
+     * Lent money that will not come back. It settles what the person owes and counts as spending, but moves
+     * nothing in an account, because the money left when it was lent.
+     */
+    WRITE_OFF,
     ;
 
-    /** True for the two types that appear in income/expense statistics. */
-    val countsInStats: Boolean get() = this == EXPENSE || this == INCOME
+    /** True for what counts as spending. */
+    val isSpending: Boolean get() = this == EXPENSE || this == WRITE_OFF
 }
 
 /** Auto-captured and AI entries start as [PENDING] until the owner confirms them. */

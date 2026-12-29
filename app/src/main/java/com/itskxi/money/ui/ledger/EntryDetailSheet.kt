@@ -158,7 +158,8 @@ fun EntryDetailContent(
 ) {
     val colors = MoneyTheme.colors
     val canEdit = row.type in ADD_SHEET_TYPES
-    val titleText = row.categoryName ?: ledgerTypeLabel(row)
+    val isWriteOff = row.type == TransactionType.WRITE_OFF
+    val titleText = row.categoryName.takeUnless { isWriteOff } ?: ledgerTypeLabel(row)
     val categoryPath = if (row.parentCategoryName != null && row.categoryName != null) {
         stringResource(R.string.ledger_detail_category_path, row.parentCategoryName, row.categoryName)
     } else {
@@ -174,7 +175,7 @@ fun EntryDetailContent(
             row.toAccount?.let { to ->
                 add(DetailField(label = stringResource(R.string.ledger_detail_to), value = to.name))
             }
-        } else {
+        } else if (!isWriteOff) {
             add(DetailField(label = stringResource(R.string.ledger_detail_account), value = row.account.name))
         }
         if (row.split.isNotEmpty()) {

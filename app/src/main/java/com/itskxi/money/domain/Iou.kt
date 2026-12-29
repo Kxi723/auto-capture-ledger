@@ -2,8 +2,11 @@ package com.itskxi.money.domain
 
 import java.time.LocalDateTime
 
-/** The four kinds of entry that change what a person and the owner owe each other. */
-val IOU_TYPES = listOf(TransactionType.LEND, TransactionType.COLLECT, TransactionType.BORROW, TransactionType.REPAY)
+/** The four kinds of entry that move money between a person and the owner. */
+val IOU_MONEY_TYPES = listOf(TransactionType.LEND, TransactionType.COLLECT, TransactionType.BORROW, TransactionType.REPAY)
+
+/** Every kind of entry that changes what a person and the owner owe each other. */
+val IOU_TYPES = IOU_MONEY_TYPES + TransactionType.WRITE_OFF
 
 /** Longest name of a person. */
 const val PERSON_NAME_MAX = 40
@@ -14,7 +17,7 @@ const val PERSON_NAME_MAX = 40
  */
 fun iouDelta(type: TransactionType, amountSen: Long): Long = when (type) {
     TransactionType.LEND, TransactionType.REPAY -> amountSen
-    TransactionType.COLLECT, TransactionType.BORROW -> Math.negateExact(amountSen)
+    TransactionType.COLLECT, TransactionType.BORROW, TransactionType.WRITE_OFF -> Math.negateExact(amountSen)
     else -> 0L
 }
 
@@ -28,9 +31,13 @@ fun iouTypeOptions(balanceSen: Long): List<TransactionType> = when {
     else -> listOf(TransactionType.LEND, TransactionType.BORROW)
 }
 
+/** The kinds the form offers for a balance: also giving up what will not come back. */
+fun iouFormOptions(balanceSen: Long): List<TransactionType> =
+    iouTypeOptions(balanceSen) + if (balanceSen > 0) listOf(TransactionType.WRITE_OFF) else emptyList()
+
 /** Amount that settles [balanceSen] with an entry of [type]; null when that type cannot settle it. */
 fun settlingAmount(balanceSen: Long, type: TransactionType): Long? = when {
-    balanceSen > 0 && type == TransactionType.COLLECT -> balanceSen
+    balanceSen > 0 && (type == TransactionType.COLLECT || type == TransactionType.WRITE_OFF) -> balanceSen
     balanceSen < 0 && type == TransactionType.REPAY -> Math.negateExact(balanceSen)
     else -> null
 }

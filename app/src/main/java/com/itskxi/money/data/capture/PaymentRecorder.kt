@@ -263,7 +263,7 @@ class PaymentRecorder(
         TransactionType.EXPENSE, TransactionType.LEND, TransactionType.REPAY -> !kind.isIncoming
         TransactionType.INCOME, TransactionType.COLLECT, TransactionType.BORROW -> kind.isIncoming
         TransactionType.TRANSFER -> (toAccountId == account) == kind.isIncoming
-        TransactionType.ADJUST_UP, TransactionType.ADJUST_DOWN -> false
+        TransactionType.ADJUST_UP, TransactionType.ADJUST_DOWN, TransactionType.WRITE_OFF -> false
     }
 
     private companion object {

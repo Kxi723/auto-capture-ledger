@@ -45,6 +45,8 @@ fun accountBalances(entries: Iterable<BalanceEntry>, includePending: Boolean = t
             TransactionType.BORROW,
             -> add(entry.accountId, entry.amountSen)
 
+            TransactionType.WRITE_OFF -> Unit
+
             TransactionType.TRANSFER -> {
                 val to = requireNotNull(entry.toAccountId) { "A transfer needs a destination account" }
                 add(entry.accountId, -Math.addExact(entry.amountSen, entry.feeSen))
