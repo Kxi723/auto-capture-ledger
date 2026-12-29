@@ -126,7 +126,7 @@ fun RulesScreen(state: RulesUiState, actions: RulesActions, modifier: Modifier =
         ) {
             HintedGroup(R.string.rules_own, R.string.rules_own_hint) {
                 state.rules.own.forEach { rule ->
-                    RuleRow(rule.words, state.apps[rule.packageName].orEmpty(), stringResource(rule.outcome.result.label), muted = rule.outcome.result == RuleResult.IGNORE) { actions.onEdit(rule) }
+                    RuleRow(rule.words, state.apps[rule.packageName].orEmpty(), stringResource(rule.outcome.result.label), muted = rule.outcome.result == RuleResult.IGNORE, lacksAccount = state.lacksAccount(rule.outcome)) { actions.onEdit(rule) }
                     RowDivider(start = false)
                 }
                 LinkRow(stringResource(R.string.rules_add), MoneyIcons.Plus, actions.onAdd)
@@ -150,7 +150,7 @@ fun RulesScreen(state: RulesUiState, actions: RulesActions, modifier: Modifier =
                 BuiltInRule.entries.forEachIndexed { index, rule ->
                     if (index > 0) RowDivider(start = false)
                     val result = state.rules.changed[rule]?.result ?: rule.usual
-                    RuleRow(stringResource(rule.label), stringResource(rule.pattern), stringResource(result.label), muted = result == RuleResult.IGNORE) { actions.onEditBuiltIn(rule) }
+                    RuleRow(stringResource(rule.label), stringResource(rule.pattern), stringResource(result.label), muted = result == RuleResult.IGNORE, lacksAccount = state.rules.changed[rule]?.let(state::lacksAccount) == true) { actions.onEditBuiltIn(rule) }
                 }
             }
         }
@@ -172,7 +172,7 @@ private fun HintedGroup(@StringRes title: Int, @StringRes hint: Int, content: @C
 }
 
 @Composable
-private fun RuleRow(words: String, about: String, result: String?, muted: Boolean = false, lines: Int = 2, onClick: () -> Unit) {
+private fun RuleRow(words: String, about: String, result: String?, muted: Boolean = false, lines: Int = 2, lacksAccount: Boolean = false, onClick: () -> Unit) {
     val colors = MoneyTheme.colors
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).defaultMinSize(minHeight = 52.dp).padding(horizontal = 16.dp, vertical = 9.dp),
@@ -181,6 +181,7 @@ private fun RuleRow(words: String, about: String, result: String?, muted: Boolea
     ) {
         Column(Modifier.weight(1f)) {
             Text(words, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.inkPrimary, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            if (lacksAccount) Text(stringResource(R.string.rules_account_gone), fontSize = 12.sp, lineHeight = 16.sp, color = colors.danger)
             Text(about, fontSize = 12.sp, lineHeight = 16.sp, color = colors.inkMuted, maxLines = 2)
         }
         if (result != null) {

@@ -170,8 +170,9 @@ class PaymentRecorder(
         val active = database.accountDao().observeActive().first()
         val outcome = payment.outcome
         fun chosen(id: String?) = active.firstOrNull { it.id == id }
-        // The side of a transfer that it arrives in; for all else the account that paid or received.
-        val account = (if (outcome?.result == RuleResult.TRANSFER) chosen(outcome.toAccountId) else chosen(outcome?.accountId) ?: accounts.accountFor(payment.source, active))
+        // The side of a transfer that it arrives in; for all else the account that paid or received. When a rule names
+        // one that is archived, the payment waits: another account would be wrong.
+        val account = (if (outcome?.result == RuleResult.TRANSFER) chosen(outcome.toAccountId) else if (outcome?.accountId != null) chosen(outcome.accountId) else accounts.accountFor(payment.source, active))
             ?: return@withTransaction RecordResult.NoAccount
         if (transactions.byId(payment.id) != null) return@withTransaction RecordResult.AlreadyThere(payment.id)
 

@@ -58,7 +58,9 @@ class CaptureRepository(
         apps.of(capture.packageName)?.let(PaymentSource::app) ?: notice.card?.let(PaymentSource::card) ?: PaymentSource.Tng
 
     /** The notification that entry [entryId] was made from, while it is still kept. */
-    suspend fun ofEntry(entryId: String): CaptureEntity? = dao.byEntry(entryId)
+    suspend fun ofEntry(entryId: String): CaptureEntity? = maker(entryId) ?: dao.ofEntry(entryId).firstOrNull()
+
+    private suspend fun maker(entryId: String) = if (entryId.startsWith(ENTRY_PREFIX)) dao.byId(entryId.removePrefix(ENTRY_PREFIX)) else null
 
     /**
      * Records the payment a notification tells about. Apps the owner did not choose, messages with one-time codes, what a
@@ -72,7 +74,7 @@ class CaptureRepository(
         return mutex.withLock {
             when (read(capture)) {
                 is NoticeReading.Payment -> {
-                    deleteOld()
+                    deleteOldNow()
                     if (dao.existsSince(packageName, capture.title, capture.text, postedAt.minusSeconds(REPEAT_SECONDS))) return@withLock false
                     recordWaitingNow(null)
                     dao.insert(capture)
@@ -80,7 +82,7 @@ class CaptureRepository(
                     true
                 }
                 NoticeReading.Unread -> {
-                    deleteOld()
+                    deleteOldNow()
                     // Equal messages with an amount can be two payments; news is shown once.
                     val since = if (noticeAmount(capture.title, capture.text) != null) postedAt.minusSeconds(REPEAT_SECONDS) else postedAt.minusDays(UNREAD_DAYS)
                     unread.deleteSame(packageName, capture.title, capture.text, since)
@@ -108,7 +110,7 @@ class CaptureRepository(
     private suspend fun record(capture: CaptureEntity): RecordResult? {
         val notice = notice(capture) ?: return null
         val payment = CapturedPayment(
-            id = "capture-${capture.id}",
+            id = ENTRY_PREFIX + capture.id,
             kind = notice.kind,
             amountSen = notice.amountSen,
             person = notice.person,
@@ -149,7 +151,7 @@ class CaptureRepository(
     }
 
     /** Entries it made stay as they are. */
-    fun deleteRule(id: String) = ruleStore.delete(id)
+    suspend fun deleteRule(id: String) = mutex.withLock { ruleStore.delete(id) }
 
     private suspend fun change(entryId: String?, save: () -> Unit): Int = mutex.withLock {
         save()
@@ -168,22 +170,38 @@ class CaptureRepository(
         added + recordWaitingNow(null)
     }
 
-    /** Only an entry made from a notification, never one the owner typed or confirmed. */
+    /**
+     * Only an entry made from a notification, never one the owner typed or confirmed. Another app may have told of the
+     * same payment; when this notification no longer stands for it, that one does.
+     */
     private suspend fun remake(entryId: String) {
-        val capture = dao.byEntry(entryId) ?: return
+        val capture = maker(entryId) ?: return
         val entry = transactions.byId(entryId) ?: return
-        if (entryId != "capture-${capture.id}" || entry.status != TransactionStatus.PENDING) return
+        if (entry.status != TransactionStatus.PENDING) return
+        val others = dao.ofEntry(entryId).filter { it.id != capture.id }
         transactions.delete(entryId)
+        others.forEach { dao.setEntry(it.id, null) }
         if (notice(capture) == null) {
             dao.delete(capture.id)
+            others.forEach { record(it) }
             return
         }
-        // It found another entry for the same payment, or was made again under the same id.
-        if (record(capture) == RecordResult.NoAccount) transactions.restore(entryId)
+        // The others still tell of the same payment, whatever the rule made of it, so they must not add it again.
+        val now = when (val result = record(capture)) {
+            is RecordResult.Added -> result.entryId
+            is RecordResult.AlreadyThere -> result.entryId
+            RecordResult.NoAccount, null -> {
+                transactions.restore(entryId)
+                entryId
+            }
+        }
+        others.forEach { dao.setEntry(it.id, now) }
     }
 
     /** Removes what is older than [KEEP_DAYS] days, unread ones older than [UNREAD_DAYS], and what no rule takes for a payment any more. */
-    suspend fun deleteOld() {
+    suspend fun deleteOld() = mutex.withLock { deleteOldNow() }
+
+    private suspend fun deleteOldNow() {
         val now = LocalDateTime.now(clock)
         dao.deleteBefore(now.minusDays(KEEP_DAYS))
         unread.deleteBefore(now.minusDays(UNREAD_DAYS))
@@ -193,6 +211,9 @@ class CaptureRepository(
     companion object {
         const val KEEP_DAYS = 30L
         const val UNREAD_DAYS = 7L
+
+        /** An entry made from a notification is named after it. */
+        private const val ENTRY_PREFIX = "capture-"
 
         /** A chatty app must not fill the phone. */
         private const val UNREAD_MAX = 200

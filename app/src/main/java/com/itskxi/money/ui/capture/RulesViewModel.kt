@@ -59,7 +59,10 @@ data class RulesUiState(
     val accounts: List<AccountOption> = emptyList(),
     val expenseCategories: List<CategoryOption> = emptyList(),
     val incomeCategories: List<CategoryOption> = emptyList(),
-)
+) {
+    /** True when [outcome] names an account that was archived, so its payments wait. */
+    fun lacksAccount(outcome: RuleOutcome): Boolean = outcome.accountIds.any { id -> accounts.none { it.id == id } }
+}
 
 /**
  * The rule being written.
@@ -143,7 +146,7 @@ class RulesViewModel(
     }
 
     fun edit(rule: PaymentRule) {
-        mutableForm.value = rule.toForm()
+        viewModelScope.launch { mutableForm.value = rule.toForm().withoutArchived() }
     }
 
     fun edit(rule: BuiltInRule) {
@@ -151,7 +154,7 @@ class RulesViewModel(
         viewModelScope.launch {
             // Shows what the app does by itself, so a transfer names its accounts.
             val usual = if (rule == BuiltInRule.TNG_OWN && changed == null) ownTransfer() else RuleOutcome(rule.usual)
-            mutableForm.value = RuleForm(builtIn = rule, changed = changed != null, packageName = rule.app.packageName, outcome = changed ?: usual)
+            mutableForm.value = RuleForm(builtIn = rule, changed = changed != null, packageName = rule.app.packageName, outcome = changed ?: usual).withoutArchived()
         }
     }
 
@@ -178,7 +181,7 @@ class RulesViewModel(
                 reading.rule == BuiltInRule.TNG_OWN -> ownTransfer()
                 else -> RuleOutcome(reading.rule?.usual ?: RuleResult.EXPENSE)
             }
-            mutableForm.value = own?.toForm()?.copy(sample = sample, entryId = entryId)
+            mutableForm.value = own?.toForm()?.copy(sample = sample, entryId = entryId)?.withoutArchived()
                 ?: RuleForm(packageName = capture.packageName, sample = sample, entryId = entryId, outcome = outcome).withFirstWords()
         }
     }
@@ -241,6 +244,12 @@ class RulesViewModel(
     }
 
     private fun PaymentRule.toForm() = RuleForm(id = id, packageName = packageName, words = words, outcome = outcome)
+
+    /** An account that is gone has to be chosen again, not saved again. */
+    private suspend fun RuleForm.withoutArchived(): RuleForm {
+        val active = accounts.observeActive().first().map { it.id }
+        return copy(outcome = outcome.copy(accountId = outcome.accountId?.takeIf { it in active }, toAccountId = outcome.toAccountId?.takeIf { it in active }))
+    }
 
     private fun RuleForm.withFirstWords() = copy(words = wordChoices.firstOrNull().orEmpty())
 

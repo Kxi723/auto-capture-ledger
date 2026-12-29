@@ -86,7 +86,8 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
                 Apps(state.apps, onAdd = { addApp = true }, onRemove = { removeApp = it })
                 SettingsGroup(stringResource(R.string.rules_group)) {
                     val unread = if (state.unread > 0) pluralStringResource(R.plurals.rules_unread_count, state.unread, state.unread) else null
-                    PageRow(MoneyIcons.Settings, stringResource(R.string.rules_title), unread, onClick = actions.onOpenRules)
+                    val value = if (state.ruleLacksAccount) stringResource(R.string.rules_check) else unread
+                    PageRow(MoneyIcons.Settings, stringResource(R.string.rules_title), value, alert = state.ruleLacksAccount, onClick = actions.onOpenRules)
                 }
                 if (state.accounts.isNotEmpty()) {
                     PaymentAccounts(state.accounts, state.sources, onChoose = { chooseAccountFor = it })

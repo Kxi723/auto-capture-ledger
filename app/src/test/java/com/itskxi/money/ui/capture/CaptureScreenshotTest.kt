@@ -67,6 +67,7 @@ class CaptureScreenshotTest {
             own = listOf(
                 PaymentRule("1", tng, "cashback", RuleOutcome(RuleResult.INCOME, categoryId = "cash")),
                 PaymentRule("2", wallet, "SAMPLE RELOAD CENTRE", RuleOutcome(RuleResult.TRANSFER, "acc-1", "acc-2")),
+                PaymentRule("3", tng, "SAMPLE SHOP", RuleOutcome(RuleResult.EXPENSE, "archived")),
             ),
             changed = mapOf(BuiltInRule.TNG_SENT to RuleOutcome(RuleResult.IGNORE)),
         ),

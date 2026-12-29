@@ -414,6 +414,52 @@ class CaptureTest {
         assertEquals(3, entries().size)
     }
 
+    /** The owner ignores one app because the other tells of the same payments. */
+    @Test
+    fun ignoringOneOfTwoAppsKeepsThePayment() = runTest {
+        setUpAccounts()
+        apps.add(bankApp)
+        captures.saveRule(PaymentRule("b", bankApp.packageName, "Spent", RuleOutcome(RuleResult.EXPENSE)))
+        captures.capture(bankApp.packageName, "Card", "Spent RM8.90 at SAMPLE SHOP", noon)
+        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP RM8.90", noon.plusMinutes(1))
+        val first = entries().single().id
+        assertEquals("Spent RM8.90 at SAMPLE SHOP", captures.ofEntry(first)!!.text)
+        captures.saveRule(PaymentRule("b", bankApp.packageName, "Spent", RuleOutcome(RuleResult.IGNORE)), first)
+        val left = entries().single()
+        assertEquals(890L to "SAMPLE_SHOP RM8.90", left.amountSen to captures.ofEntry(left.id)!!.text)
+        assertTrue(left.id != first)
+    }
+
+    @Test
+    fun aRuleChangesTheEntryOfTwoAppsOnce() = runTest {
+        val (wallet, bank) = setUpAccounts()
+        apps.add(bankApp)
+        captures.saveRule(PaymentRule("b", bankApp.packageName, "Spent", RuleOutcome(RuleResult.EXPENSE)))
+        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP RM8.90", noon)
+        captures.capture(bankApp.packageName, "Card", "Spent RM8.90 at SAMPLE SHOP", noon.minusMinutes(1))
+        val id = entries().single().id
+        // Made by the card, although the bank's notification is older.
+        assertEquals("SAMPLE_SHOP RM8.90", captures.ofEntry(id)!!.text)
+        captures.saveRule(PaymentRule("s", card, "SAMPLE_SHOP", RuleOutcome(RuleResult.TRANSFER, bank, wallet)), id)
+        assertEquals(listOf(listOf(id, TransactionType.TRANSFER, wallet)), entries().map { listOf(it.id, it.type, it.toAccountId) })
+        // Income is not even like what the bank says, and still it is one payment.
+        captures.saveRule(PaymentRule("s", card, "SAMPLE_SHOP", RuleOutcome(RuleResult.INCOME, bank)), id)
+        assertEquals(listOf(id to TransactionType.INCOME), entries().map { it.id to it.type })
+        assertEquals(0, captures.recordWaiting())
+    }
+
+    @Test
+    fun aRuleWithAnArchivedAccountWaits() = runTest {
+        val (_, bank) = setUpAccounts()
+        val old = accounts.create(AccountDraft("Old card", AccountType.BANK, "bank"))
+        captures.saveRule(rule("KOPI", RuleOutcome(RuleResult.EXPENSE, old)))
+        accounts.archive(old)
+        captures.capture(tng, "Payment", paid("5.00"), noon)
+        assertEquals(0, entries().size)
+        assertEquals(1, captures.saveRule(rule("KOPI", RuleOutcome(RuleResult.EXPENSE, bank))))
+        assertEquals(bank, entries().single().accountId)
+    }
+
     @Test
     fun singaporeDollarsAreConverted() = runTest {
         val (wallet, bank) = setUpAccounts()

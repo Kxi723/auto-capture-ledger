@@ -45,6 +45,9 @@ class PaymentRulesTest {
         }
         assertEquals(NoticeReading.Unread, read("Use code KOPI for RM5.00 off"))
         assertEquals(NoticeReading.Unread, read("You got RM1,234.50 cashback"))
+        // Not even with a rule that fits.
+        assertEquals(NoticeReading.Nothing, read("Use code 482910 to approve RM 150.00", rule("approve", RuleResult.EXPENSE)))
+        assertEquals(PaymentKind.PAID, kind(read("You have paid RM12.50 to CODE 1234", rule("code", RuleResult.EXPENSE))))
         // Without an amount there is nothing to record, but it can be ignored.
         assertEquals(NoticeReading.Unread, read("Pay now", rule("pay now", RuleResult.EXPENSE)))
         assertEquals(NoticeReading.Ignored, read("Pay now", rule("pay now", RuleResult.IGNORE)))
@@ -77,10 +80,21 @@ class PaymentRulesTest {
         assertEquals(500L to SGD, amount("$5 to KOPI STALL"))
         assertEquals(1_250L to SGD, amount("Paid 12.50 SGD to KOPI STALL"))
         assertEquals(890L to MYR, amount("USD 2.00 is RM8.90"))
+        // Numbers just before the currency are cards, dates and times.
+        assertEquals(5_000L to MYR, amount("Card ending 4321 RM 50.00 at KOPI STALL"))
+        assertEquals(5_000L to MYR, amount("Paid 15/12/2026 RM 50.00"))
+        assertEquals(1_250L to SGD, amount("At 14:30 SGD 12.50"))
+        assertEquals(5_000L to MYR, amount("Card 4321 RM 50 at KOPI STALL"))
+        assertEquals(1_250L to SGD, amount("Paid 12.50 SGD 14:30"))
+        assertEquals(1_250L to SGD, amount("Paid 12.50 SGD for 3 items"))
+        assertEquals(1_250L to SGD, amount("Paid 12.50 SGD 3 items"))
+        assertEquals(5_000L to MYR, amount("Paid 50 RM 2026-01-01"))
+        assertEquals(123_450L to MYR, amount("Paid 1,234.50 RM."))
+        assertEquals(5_000L to SGD, amount("Paid $50.00 to US Shop"))
         // No currency named, so it is the account's.
         assertEquals(1_250L to null, amount("Payment of 12.50 on 20/12/2026 at 13.05.10"))
         assertEquals(750L to SGD, noticeAmount("S$7.50", "Paid to KOPI STALL")?.let { it.minor to it.currency })
-        for (text in listOf("RM12.505 or RM0.00", "USD 12.50", "12.50 EUR", "US$12.50", "Rp 12.50", "\u20AC12.50", "Save 12.50% now", "At 12:50", "Order 1250")) {
+        for (text in listOf("RM12.505 or RM0.00", "USD 12.50", "12.50 EUR", "US$12.50", "US $12.50", "USD $12.50", "Paid $50.00 USD at SHOP", "$20 AUD", "Rp 12.50", "\u20AC12.50", "Save 12.50% now", "At 12:50", "Order 1250")) {
             assertNull(text, amount(text))
         }
     }

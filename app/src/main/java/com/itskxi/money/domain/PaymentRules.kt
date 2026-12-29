@@ -21,6 +21,9 @@ data class RuleOutcome(val result: RuleResult, val accountId: String? = null, va
     /** A transfer needs two different accounts; everything else is complete as it is. */
     val isComplete: Boolean get() = result != RuleResult.TRANSFER || (accountId != null && toAccountId != null && accountId != toAccountId)
 
+    /** The accounts it names; a rule waits when one of them is archived. */
+    val accountIds: List<String> get() = listOfNotNull(accountId, toAccountId)
+
     /** Without what this kind of result has no use for. */
     fun tidy(): RuleOutcome = when (result) {
         RuleResult.IGNORE -> RuleOutcome(result)
@@ -32,7 +35,7 @@ data class RuleOutcome(val result: RuleResult, val accountId: String? = null, va
 /** A rule of the owner: notifications of the app [packageName] that contain [words] are recorded as [outcome]. */
 data class PaymentRule(val id: String, val packageName: String, val words: String, val outcome: RuleOutcome) {
     fun matches(packageName: String, title: String, text: String): Boolean =
-        packageName == this.packageName && words.length >= RULE_WORDS_MIN && noticeWords(title, text).contains(words.squeezed(), ignoreCase = true)
+        packageName == this.packageName && words.squeezed().length >= RULE_WORDS_MIN && noticeWords(title, text).contains(words.squeezed(), ignoreCase = true)
 }
 
 /** The messages the app knows by itself. The owner can change what each becomes. */
@@ -82,14 +85,16 @@ fun readNotice(packageName: String, title: String, text: String, rules: PaymentR
     if (looksLikeSecurityCode("$title $text")) return NoticeReading.Nothing
     val app = PaymentApp.of(packageName)
     val known = app?.let { readPaymentNotice(it, title, text) }
+    // Nothing is known about any other message, so a rule does not make it safe to keep either.
+    if (known == null && mayHoldCode("$title $text")) return NoticeReading.Nothing
     rules.ownFor(packageName, title, text)?.let { rule ->
         if (rule.outcome.result == RuleResult.IGNORE) return NoticeReading.Ignored
         if (known != null) return NoticeReading.Payment(known.by(rule.outcome), null)
-        val amount = noticeAmount(title, text) ?: return unreadUnlessCode(title, text)
+        val amount = noticeAmount(title, text) ?: return NoticeReading.Unread
         val card = title.trim().takeIf { app == PaymentApp.SAMSUNG_WALLET && it.isNotEmpty() }
         return NoticeReading.Payment(PaymentNotice(PaymentKind.PAID, amount.minor, card = card, currency = amount.currency).by(rule.outcome), null)
     }
-    if (known == null) return unreadUnlessCode(title, text)
+    if (known == null) return if ("$title$text".isBlank()) NoticeReading.Nothing else NoticeReading.Unread
     val rule = when {
         app == PaymentApp.SAMSUNG_WALLET -> BuiltInRule.WALLET_PAID
         known.kind == PaymentKind.SENT -> BuiltInRule.TNG_SENT
@@ -99,9 +104,6 @@ fun readNotice(packageName: String, title: String, text: String, rules: PaymentR
     val outcome = rules.changed[rule] ?: return NoticeReading.Payment(known, rule)
     return if (outcome.result == RuleResult.IGNORE) NoticeReading.Ignored else NoticeReading.Payment(known.by(outcome), rule)
 }
-
-private fun unreadUnlessCode(title: String, text: String) =
-    if ("$title$text".isBlank() || mayHoldCode("$title $text")) NoticeReading.Nothing else NoticeReading.Unread
 
 private fun PaymentNotice.by(outcome: RuleOutcome) = copy(
     kind = when (outcome.result) {
@@ -131,8 +133,8 @@ fun noticeAmount(title: String, text: String): NoticeAmount? {
     fun sen(digits: String) = parseAmountSen(digits)?.takeIf { it > 0 }
     for (part in listOf(text, title)) {
         ANY_AMOUNT.findAll(part).firstNotNullOfOrNull { match ->
-            val (before, digits, digitsFirst, after) = match.destructured
-            sen(digits.ifEmpty { digitsFirst })?.let { NoticeAmount(it, currencyOf(before.ifEmpty { after })) }
+            val (before, digits, decimals, afterDecimals, whole, afterWhole) = match.destructured
+            sen(digits + decimals + whole)?.let { NoticeAmount(it, currencyOf(before + afterDecimals + afterWhole)) }
         }?.let { return it }
     }
     for (part in listOf(text, title)) {
@@ -172,9 +174,19 @@ private val SPACES = Regex("\\s+")
 private val WORD_BREAK = Regex("""[!\n]|\.(?=\s|$)""")
 private const val DIGITS = """(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?![\d,]*\d|\.\d)"""
 
-/** "RM 12.50", "S$12.50" and "$5", or "12.50 SGD"; not the dollars of other countries. */
-private val ANY_AMOUNT = Regex("""(?<![A-Za-z$])(RM|MYR|SGD|S\$|\$) ?$DIGITS|(?<![\d.,])$DIGITS ?(RM|MYR|SGD)\b""", RegexOption.IGNORE_CASE)
 private const val FOREIGN = "USD|EUR|GBP|IDR|THB|JPY|AUD|CNY|RMB|HKD|TWD|KRW|PHP|VND|INR|NZD|CAD|CHF|BND"
+
+/**
+ * "RM 12.50", "S$12.50" and "$5", or "12.50 SGD"; not the dollars of other countries, as in "$5 USD" or "US $5".
+ * A number before the currency is no amount when a better one comes right after it, as in "card 4321 RM 12.50", but
+ * a date or time after it changes nothing, as in "12.50 SGD 14:30".
+ */
+private val ANY_AMOUNT = Regex(
+    """(?<![A-Za-z$])(RM|MYR|SGD|S\$|(?<!\b(?:US|AU|HK|NZ|CA|NT|$FOREIGN) )\$) ?$DIGITS(?! ?(?:$FOREIGN)\b)|""" +
+        """(?<![\d.,:/])(\d{1,3}(?:,\d{3})+\.\d{1,2}|\d+\.\d{1,2})(?![\d,]*\d|\.\d) ?(RM|MYR|SGD)\b(?! ?\d[\d,]*\.\d{2}(?!\d))|""" +
+        """(?<![\d.,:/])(\d{1,3}(?:,\d{3})+|\d+)(?![\d,.]*\d) ?(RM|MYR|SGD)\b(?! ?\d[\d,]*(?:\.\d{1,2})?(?![\d,.]*[-/:\d]))""",
+    RegexOption.IGNORE_CASE,
+)
 private val PLAIN_AMOUNT = Regex(
     """(?<![\d.,:/])(?<!(?:$FOREIGN) ?)(?<!(?:Rp|[A-Z]\$|[$\u20AC\u00A3\u00A5\u0E3F]) ?)(\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?![\d%:/]|\.\d| ?(?:$FOREIGN|%))""",
     RegexOption.IGNORE_CASE,

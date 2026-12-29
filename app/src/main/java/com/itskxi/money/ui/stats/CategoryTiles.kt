@@ -205,8 +205,9 @@ fun CategoryBreakdownCard(
                 }
             }
         } else if (selected != null) {
-            Panel {
-                CategoryLine(selected, hideAmounts, Modifier.padding(vertical = 5.dp))
+            // The last row has room of its own below its words.
+            Panel(bottom = 0.dp) {
+                CategoryLine(selected, hideAmounts, Modifier.padding(vertical = 5.dp), showShare = false)
                 CategoryParts(selected, kind, hideAmounts, onOpenEntries)
             }
         }
@@ -279,18 +280,19 @@ private fun CategoryTile(
 
 /** The area below the tiles with what was tapped. */
 @Composable
-private fun Panel(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = TileGap).clip(PanelShape).background(MoneyTheme.colors.bgSubtle).padding(horizontal = 12.dp, vertical = 7.dp)) { content() }
+private fun Panel(bottom: Dp = 7.dp, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = TileGap).clip(PanelShape).background(MoneyTheme.colors.bgSubtle).padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = bottom)) { content() }
 }
 
+/** @param showShare false where the tile above says it already. */
 @Composable
-private fun CategoryLine(category: StatsCategoryUi, hideAmounts: Boolean, modifier: Modifier = Modifier) {
+private fun CategoryLine(category: StatsCategoryUi, hideAmounts: Boolean, modifier: Modifier = Modifier, showShare: Boolean = true) {
     val colors = MoneyTheme.colors
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(MoneyIcons.byKey(category.iconKey), contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(category.name, style = MoneyTheme.type.rowTitle.copy(fontSize = 14.sp), color = colors.inkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Text(
+            if (showShare) Text(
                 text = percentText(category.share) + " \u00B7 " + pluralStringResource(R.plurals.stats_entries, category.entries, category.entries),
                 style = MoneyTheme.type.rowMeta.copy(fontSize = 12.5.sp),
                 color = colors.inkMuted,
@@ -305,7 +307,7 @@ private fun CategoryLine(category: StatsCategoryUi, hideAmounts: Boolean, modifi
 @Composable
 private fun CategoryParts(category: StatsCategoryUi, kind: CategoryKind, hideAmounts: Boolean, onOpenEntries: (StatsEntries) -> Unit) {
     val colors = MoneyTheme.colors
-    Column(Modifier.padding(top = 2.dp, bottom = 4.dp)) {
+    Column(Modifier.padding(top = 2.dp)) {
         category.children.forEach { child ->
             HorizontalDivider(color = colors.borderHairline)
             SubcategoryRow(child, hideAmounts) { onOpenEntries(StatsEntries(kind, child.id, whole = false)) }

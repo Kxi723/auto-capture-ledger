@@ -52,6 +52,8 @@
     <string name="rules_built_in">Built in</string>
     <string name="rules_built_in_hint">One time codes are never read. Refunds and failed payments are only added by a rule of yours.</string>
     <string name="rules_app">App</string>
+    <string name="rules_account_gone">Its account is archived. Payments wait until you choose another.</string>
+    <string name="rules_check">Choose an account</string>
     <string name="rules_unread_all">Show all %1$d</string>
     <string name="rules_unread_clear">Clear this list</string>
     <string name="rules_no_amount">There is no amount in it to record. You can only ignore notifications like this.</string>

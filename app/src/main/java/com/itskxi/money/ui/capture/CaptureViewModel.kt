@@ -52,6 +52,8 @@ data class CaptureUiState(
     val apps: List<CaptureApp> = emptyList(),
     /** Notifications of the last week that no rule fits. */
     val unread: Int = 0,
+    /** A rule names an archived account, so its payments wait. */
+    val ruleLacksAccount: Boolean = false,
 )
 
 /** State and actions behind the Auto-add payments page, opened from the Me tab. */
@@ -76,13 +78,15 @@ class CaptureViewModel(
         captures.observe(),
         allowed,
         accounts.observeActive(),
-        combine(captureAccounts.chosen, combine(captures.rules, captureApps.added) { _, apps -> apps }, captures.observeUnread(), ::Triple),
-    ) { rows, allowed, accountList, (chosen, apps, unread) ->
+        combine(captureAccounts.chosen, combine(captures.rules, captureApps.added, ::Pair), captures.observeUnread(), ::Triple),
+    ) { rows, allowed, accountList, (chosen, rulesAndApps, unread) ->
+        val (rules, apps) = rulesAndApps
         val seen = rows.mapNotNull { row -> captures.notice(row)?.let { captures.source(row, it) to (row.entryId == null) } }
         CaptureUiState(
             loading = false,
             allowed = allowed,
             unread = unread.size,
+            ruleLacksAccount = (rules.own.map { it.outcome } + rules.changed.values).any { rule -> rule.accountIds.any { id -> accountList.none { it.id == id } } },
             apps = apps,
             ownName = chosen[CaptureAccounts.OWN_NAME].orEmpty(),
             ownBankId = accountFor(PaymentSource.Tng, accountList, chosen[PaymentSource.Tng.key])?.let { recorder.ownBank(it.id) },

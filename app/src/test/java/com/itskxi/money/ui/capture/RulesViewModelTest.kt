@@ -18,6 +18,7 @@ import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.PaymentApp
+import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.domain.TransactionType
@@ -146,20 +147,34 @@ class RulesViewModelTest {
     }
 
     @Test
+    fun anArchivedAccountHasToBeChosenAgain() = runTest {
+        val outcome = RuleOutcome(RuleResult.TRANSFER, wallet, bank)
+        captures.saveRule(PaymentRule("r", tng, "RELOAD", outcome))
+        viewModel.state.first { it.rules.own.isNotEmpty() && !it.lacksAccount(outcome) }
+        AccountRepository(money, clock).archive(bank)
+        val state = viewModel.state.first { it.lacksAccount(outcome) }
+        viewModel.edit(state.rules.own.single())
+        assertEquals(listOf(wallet, null, false), form().let { listOf(it.outcome.accountId, it.outcome.toAccountId, it.canSave) })
+    }
+
+    @Test
     fun builtInRulesShowWhatTheyDoAndGoBack() = runTest {
         viewModel.edit(BuiltInRule.TNG_OWN)
         assertEquals(RuleOutcome(RuleResult.TRANSFER, bank, wallet), form().outcome)
         viewModel.close()
         viewModel.edit(BuiltInRule.TNG_PAID)
+        form()
         viewModel.save()
         viewModel.events.first()
         // Saved without a change it stays the built-in one.
         assertTrue(captures.rules.value.changed.isEmpty())
         viewModel.edit(BuiltInRule.TNG_PAID)
+        form()
         viewModel.setResult(RuleResult.IGNORE)
         viewModel.save()
         viewModel.events.first()
         viewModel.edit(BuiltInRule.TNG_PAID)
+        form()
         assertTrue(form().changed)
         viewModel.remove()
         viewModel.events.first()

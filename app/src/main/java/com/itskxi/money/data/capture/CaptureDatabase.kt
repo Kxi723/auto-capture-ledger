@@ -130,10 +130,14 @@ interface CaptureDao {
     suspend fun waiting(): List<CaptureEntity>
 
     @Query("UPDATE captures SET entryId = :entryId WHERE id = :id")
-    suspend fun setEntry(id: String, entryId: String)
+    suspend fun setEntry(id: String, entryId: String?)
 
-    @Query("SELECT * FROM captures WHERE entryId = :entryId ORDER BY postedAt LIMIT 1")
-    suspend fun byEntry(entryId: String): CaptureEntity?
+    @Query("SELECT * FROM captures WHERE id = :id")
+    suspend fun byId(id: String): CaptureEntity?
+
+    /** Every notification that tells of this entry, oldest first; two apps can tell of one payment. */
+    @Query("SELECT * FROM captures WHERE entryId = :entryId ORDER BY postedAt, id")
+    suspend fun ofEntry(entryId: String): List<CaptureEntity>
 
     /** Entries that stand for a notification of this app. */
     @Query("SELECT entryId FROM captures WHERE entryId IS NOT NULL AND packageName = :packageName")
