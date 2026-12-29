@@ -357,7 +357,7 @@ private fun IouTimelineFooter(
                     .height(FooterButtonHeight),
             ) {
                 Text(
-                    text = iouActionTypeLabel(primaryType),
+                    text = iouActionTypeLabel(primaryType, listOf(primaryType, secondaryType)),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -379,7 +379,7 @@ private fun IouTimelineFooter(
                     .height(FooterButtonHeight),
             ) {
                 Text(
-                    text = iouActionTypeLabel(secondaryType),
+                    text = iouActionTypeLabel(secondaryType, listOf(primaryType, secondaryType)),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,

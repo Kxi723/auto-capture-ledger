@@ -142,9 +142,9 @@
     <string name="ledger_type_transfer">Transfer</string>
     <string name="ledger_type_adjustment">Balance adjustment</string>
     <string name="ledger_type_lend">Lent</string>
-    <string name="ledger_type_collect">Collected</string>
+    <string name="ledger_type_collect">Received</string>
     <string name="ledger_type_borrow">Borrowed</string>
-    <string name="ledger_type_repay">Repaid</string>
+    <string name="ledger_type_repay">Paid back</string>
     <string name="ledger_pending_badge">Pending</string>
     <string name="ledger_empty_month">No entries in %1$s</string>
     <string name="ledger_empty_day">No entries on %1$s</string>
@@ -370,7 +370,7 @@
 
     <!-- IOUs (task 014). -->
     <string name="ious_entry_lend">Lent to %1$s</string>
-    <string name="ious_entry_collect">Paid back by %1$s</string>
+    <string name="ious_entry_collect">Received from %1$s</string>
     <string name="ious_entry_borrow">Borrowed from %1$s</string>
     <string name="ious_entry_repay">Paid back to %1$s</string>
     <string name="ious_msg_saved">IOU saved</string>
@@ -405,12 +405,15 @@
     <string name="ious_timeline_you_owe">You owe %1$s</string>
     <string name="ious_timeline_empty">No entries yet</string>
     <string name="ious_type_lent">Lent</string>
+    <string name="ious_type_received">Received</string>
     <string name="ious_type_paid_back">Paid back</string>
     <string name="ious_type_borrowed">Borrowed</string>
-    <string name="ious_action_collect">They paid back</string>
-    <string name="ious_action_repay">I paid back</string>
+    <string name="ious_action_collect">Receive</string>
+    <string name="ious_action_repay">Pay back</string>
     <string name="ious_action_lend">Lend</string>
     <string name="ious_action_borrow">Borrow</string>
+    <string name="ious_action_lend_more">Lend more</string>
+    <string name="ious_action_borrow_more">Borrow more</string>
     <string name="ious_form_title_new">New IOU</string>
     <string name="ious_form_title_with">IOU with %1$s</string>
     <string name="ious_form_title_edit">Edit IOU</string>

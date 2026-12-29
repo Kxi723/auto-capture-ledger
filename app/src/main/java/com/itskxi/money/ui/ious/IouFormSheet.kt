@@ -479,7 +479,7 @@ private fun TypeSelector(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = iouActionTypeLabel(type),
+                            text = iouActionTypeLabel(type, options),
                             fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                             color = if (active) colors.accentInk else colors.inkSecondary,

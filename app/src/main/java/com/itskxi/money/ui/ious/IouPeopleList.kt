@@ -74,19 +74,24 @@ internal fun iouEntryTypeLabel(type: TransactionType): String = stringResource(
     when (type) {
         TransactionType.LEND -> R.string.ious_type_lent
         TransactionType.BORROW -> R.string.ious_type_borrowed
-        TransactionType.COLLECT, TransactionType.REPAY -> R.string.ious_type_paid_back
+        TransactionType.COLLECT -> R.string.ious_type_received
+        TransactionType.REPAY -> R.string.ious_type_paid_back
         else -> R.string.ious_type_lent
     },
 )
 
-/** Action label used on timeline buttons and form type selectors. */
+/**
+ * Action label used on timeline buttons and form type selectors.
+ *
+ * @param options the two or four kinds offered together. Beside settling a debt, lending is lending more.
+ */
 @Composable
-internal fun iouActionTypeLabel(type: TransactionType): String = stringResource(
+internal fun iouActionTypeLabel(type: TransactionType, options: List<TransactionType>): String = stringResource(
     when (type) {
         TransactionType.COLLECT -> R.string.ious_action_collect
         TransactionType.REPAY -> R.string.ious_action_repay
-        TransactionType.LEND -> R.string.ious_action_lend
-        TransactionType.BORROW -> R.string.ious_action_borrow
+        TransactionType.LEND -> if (options.size == 2 && TransactionType.COLLECT in options) R.string.ious_action_lend_more else R.string.ious_action_lend
+        TransactionType.BORROW -> if (options.size == 2 && TransactionType.REPAY in options) R.string.ious_action_borrow_more else R.string.ious_action_borrow
         else -> R.string.ious_action_lend
     },
 )

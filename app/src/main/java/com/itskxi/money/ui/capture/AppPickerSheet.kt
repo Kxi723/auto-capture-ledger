@@ -32,13 +32,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
@@ -50,16 +55,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Sheet with the apps of this phone; tapping one adds it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppPickerSheet(taken: Set<String>, onPick: (CaptureApp) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val apps by produceState<List<CaptureApp>?>(null) { value = withContext(Dispatchers.IO) { installedApps(context) } }
+    AppSheet(apps?.filter { it.packageName !in taken }, onPick, onDismiss)
+}
+
+/** @param apps null while they are looked up. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AppSheet(apps: List<CaptureApp>?, onPick: (CaptureApp) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MoneyTheme.colors.bgSurface,
-    ) { AppPickerContent(apps?.filter { it.packageName !in taken }, onPick) }
+    ) { AppPickerContent(apps, onPick) }
 }
 
 /** @param apps null while they are looked up. */
@@ -78,7 +89,7 @@ fun AppPickerContent(apps: List<CaptureApp>?, onPick: (CaptureApp) -> Unit, modi
             placeholder = { Text(stringResource(R.string.apps_search), color = colors.inkMuted) },
             modifier = Modifier.fillMaxWidth(),
         )
-        LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {
+        LazyColumn(Modifier.weight(1f).nestedScroll(StopsAtTheEnd).navigationBarsPadding()) {
             if (apps != null && shown.isEmpty()) {
                 item { Text(stringResource(R.string.apps_none), fontSize = 14.sp, color = colors.inkMuted, modifier = Modifier.padding(vertical = 16.dp)) }
             }
@@ -129,3 +140,15 @@ private fun installedApps(context: Context): List<CaptureApp> {
 }
 
 private const val ICON_PIXELS = 96
+
+/**
+ * Keeps what is left of an upward swipe when the list is at its end. Otherwise the sheet takes it, jumps up and
+ * falls back. Pulling down at the top still goes to the sheet and closes it.
+ */
+private object StopsAtTheEnd : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        if (available.y < 0f) available.copy(x = 0f) else Offset.Zero
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        if (available.y < 0f) available.copy(x = 0f) else Velocity.Zero
+}
