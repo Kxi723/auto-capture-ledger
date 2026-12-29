@@ -29,6 +29,13 @@ class PaymentNoticeTest {
     }
 
     @Test
+    fun aCardUsedInSingaporePaysInDollars() {
+        for (text in listOf("SHOP S$8.90", "SHOP SGD 8.90", "SHOP $8.90")) {
+            assertEquals(text, PaymentNotice(PaymentKind.PAID, 890, card = "HLB Debit Card", currency = SGD), readPaymentNotice(SAMSUNG_WALLET, "HLB Debit Card", text))
+        }
+    }
+
+    @Test
     fun neverGuesses() {
         val unknown = listOf(
             Triple(TNG, "Promo", "Enjoy RM5.00 off when you pay today"),
@@ -38,7 +45,7 @@ class PaymentNoticeTest {
             Triple(TNG, "Payment failed", "You have paid RM12.50 to KOPI STALL"),
             Triple(TNG, "Refund", "KOPI STALL has transferred RM 12.50 to you"),
             Triple(TNG, "Payment", "You have paid RM99.99 to KOPI STALL. Never share your TAC."),
-            Triple(SAMSUNG_WALLET, "HLB Debit Card", "SHOP S$8.90"),
+            Triple(SAMSUNG_WALLET, "HLB Debit Card", "SHOP US$8.90"),
             Triple(SAMSUNG_WALLET, "HLB Debit Card", "SHOP -RM8.90"),
             Triple(SAMSUNG_WALLET, "HLB Debit Card", "SHOP - RM8.90"),
             Triple(SAMSUNG_WALLET, "HLB Debit Card", "SHOP RM8.90 cancelled"),

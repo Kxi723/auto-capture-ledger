@@ -8,10 +8,10 @@ import org.junit.Test
 
 /** Every message here is made up. */
 class PaymentRulesTest {
-    private fun rule(words: String, result: RuleResult, app: PaymentApp = PaymentApp.TNG) = PaymentRule(words, app, words, RuleOutcome(result))
+    private fun rule(words: String, result: RuleResult, app: PaymentApp = PaymentApp.TNG) = PaymentRule(words, app.packageName, words, RuleOutcome(result))
 
     private fun read(text: String, vararg own: PaymentRule, title: String = "TnG", changed: Map<BuiltInRule, RuleOutcome> = emptyMap(), owner: String? = null) =
-        readNotice(PaymentApp.TNG, title, text, PaymentRules(own.toList(), changed)) { it != null && it == owner }
+        readNotice(PaymentApp.TNG.packageName, title, text, PaymentRules(own.toList(), changed)) { it != null && it == owner }
 
     private fun kind(reading: NoticeReading) = (reading as NoticeReading.Payment).notice.kind
 
@@ -24,7 +24,8 @@ class PaymentRulesTest {
         val own = read(received, owner = "TAN SAMPLE NAME") as NoticeReading.Payment
         assertEquals(BuiltInRule.TNG_OWN to null, own.rule to own.notice.outcome)
         assertEquals(NoticeReading.Unread, read("Your payment of RM12.50 was refunded"))
-        assertEquals(NoticeReading.Nothing, read("Hello"))
+        assertEquals(NoticeReading.Unread, read("Hello"))
+        assertEquals(NoticeReading.Nothing, read(" ", title = ""))
     }
 
     @Test
@@ -44,7 +45,9 @@ class PaymentRulesTest {
         }
         assertEquals(NoticeReading.Unread, read("Use code KOPI for RM5.00 off"))
         assertEquals(NoticeReading.Unread, read("You got RM1,234.50 cashback"))
-        assertEquals(NoticeReading.Nothing, read("Pay now", rule("pay now", RuleResult.EXPENSE)))
+        // Without an amount there is nothing to record, but it can be ignored.
+        assertEquals(NoticeReading.Unread, read("Pay now", rule("pay now", RuleResult.EXPENSE)))
+        assertEquals(NoticeReading.Ignored, read("Pay now", rule("pay now", RuleResult.IGNORE)))
     }
 
     @Test
@@ -59,24 +62,36 @@ class PaymentRulesTest {
 
     @Test
     fun aWalletRuleKeepsTheCard() {
-        val reading = readNotice(PaymentApp.SAMSUNG_WALLET, "Sample Card", "SHOP RM8.90 refunded", PaymentRules(listOf(rule("refunded", RuleResult.INCOME, PaymentApp.SAMSUNG_WALLET))))
+        val reading = readNotice(PaymentApp.SAMSUNG_WALLET.packageName, "Sample Card", "SHOP RM8.90 refunded", PaymentRules(listOf(rule("refunded", RuleResult.INCOME, PaymentApp.SAMSUNG_WALLET))))
         assertEquals("Sample Card" to 890L, (reading as NoticeReading.Payment).notice.let { it.card to it.amountSen })
     }
 
     @Test
     fun findsTheFirstAmount() {
-        assertEquals(30L, firstAmountSen("You got RM0.30 of RM50.00"))
-        assertEquals(123_450L, firstAmountSen("MYR 1,234.50 received"))
-        assertEquals(500L, firstAmountSen("Pay RM5, please."))
-        assertNull(firstAmountSen("RM12.505 or RM0.00 or 12.00"))
+        fun amount(text: String) = noticeAmount("", text)?.let { it.minor to it.currency }
+        assertEquals(30L to MYR, amount("You got RM0.30 of RM50.00"))
+        assertEquals(123_450L to MYR, amount("MYR 1,234.50 received"))
+        assertEquals(500L to MYR, amount("Pay RM5, please."))
+        assertEquals(1_250L to SGD, amount("You spent S$12.50 at KOPI STALL"))
+        assertEquals(1_250L to SGD, amount("SGD 12.50 paid"))
+        assertEquals(500L to SGD, amount("$5 to KOPI STALL"))
+        assertEquals(1_250L to SGD, amount("Paid 12.50 SGD to KOPI STALL"))
+        assertEquals(890L to MYR, amount("USD 2.00 is RM8.90"))
+        // No currency named, so it is the account's.
+        assertEquals(1_250L to null, amount("Payment of 12.50 on 20/12/2026 at 13.05.10"))
+        assertEquals(750L to SGD, noticeAmount("S$7.50", "Paid to KOPI STALL")?.let { it.minor to it.currency })
+        for (text in listOf("RM12.505 or RM0.00", "USD 12.50", "12.50 EUR", "US$12.50", "Rp 12.50", "\u20AC12.50", "Save 12.50% now", "At 12:50", "Order 1250")) {
+            assertNull(text, amount(text))
+        }
     }
 
     @Test
     fun offersPiecesOfTheMessage() {
         assertEquals(listOf("to KOPI STALL", "You have paid", "DuitNow Payment"), ruleWordChoices("DuitNow Payment", "You have paid RM12.50 to KOPI STALL."))
         assertEquals(listOf("SAMPLE_SHOP", "Sample Card"), ruleWordChoices("Sample Card", "SAMPLE_SHOP RM8.90"))
+        assertEquals(listOf("Your order from the sample shop is now", "T sample"), ruleWordChoices("T sample", "Your order from the sample shop is now on its way to you today"))
         for (words in ruleWordChoices("T", "Hi! You got RM5 cashback. Tap here")) {
-            assertTrue(words, rule(words, RuleResult.INCOME).matches(PaymentApp.TNG, "T", "Hi! You got RM5 cashback. Tap here"))
+            assertTrue(words, rule(words, RuleResult.INCOME).matches(PaymentApp.TNG.packageName, "T", "Hi! You got RM5 cashback. Tap here"))
         }
     }
 

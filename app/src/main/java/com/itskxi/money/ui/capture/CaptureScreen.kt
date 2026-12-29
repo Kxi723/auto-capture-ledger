@@ -23,12 +23,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +48,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
+import com.itskxi.money.data.capture.CaptureApp
+import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.ui.add.AccountPickerSheet
 import com.itskxi.money.ui.icons.MoneyIcons
@@ -68,6 +73,8 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
     var editName by rememberSaveable { mutableStateOf(false) }
     var chooseBank by rememberSaveable { mutableStateOf(false) }
     var chooseAccountFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var addApp by rememberSaveable { mutableStateOf(false) }
+    var removeApp by remember { mutableStateOf<CaptureApp?>(null) }
     Column(modifier.fillMaxSize().background(colors.bgCanvas)) {
         SettingsHeader(stringResource(R.string.capture_title), actions.onBack)
         if (!state.loading) {
@@ -76,6 +83,7 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 CaptureStatusCard(state.allowed, actions.onOpenAccessSettings)
+                Apps(state.apps, onAdd = { addApp = true }, onRemove = { removeApp = it })
                 SettingsGroup(stringResource(R.string.rules_group)) {
                     val unread = if (state.unread > 0) pluralStringResource(R.plurals.rules_unread_count, state.unread, state.unread) else null
                     PageRow(MoneyIcons.Settings, stringResource(R.string.rules_title), unread, onClick = actions.onOpenRules)
@@ -95,13 +103,37 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
         }
     }
 
+    if (addApp) {
+        AppPickerSheet(
+            taken = PaymentApp.entries.map { it.packageName }.toSet() + state.apps.map { it.packageName },
+            onPick = {
+                addApp = false
+                chooseAccountFor = actions.onAddApp(it)
+            },
+            onDismiss = { addApp = false },
+        )
+    }
+    removeApp?.let { app ->
+        AlertDialog(
+            onDismissRequest = { removeApp = null },
+            containerColor = colors.bgSurface,
+            title = { Text(stringResource(R.string.apps_remove_title, app.label), color = colors.inkPrimary) },
+            text = { Text(stringResource(R.string.apps_remove_text), color = colors.inkSecondary) },
+            dismissButton = { TextButton(onClick = { removeApp = null }) { Text(stringResource(R.string.accounts_dialog_cancel), color = colors.inkSecondary) } },
+            confirmButton = {
+                TextButton(onClick = { removeApp = null; actions.onRemoveApp(app.packageName) }) {
+                    Text(stringResource(R.string.apps_remove), color = colors.danger, fontWeight = FontWeight.Bold)
+                }
+            },
+        )
+    }
     if (editName) {
         OwnNameDialog(state.ownName, onSave = { editName = false; actions.onSetOwnName(it) }, onDismiss = { editName = false })
     }
     if (chooseBank) {
         AccountPickerSheet(
             title = stringResource(R.string.capture_own_bank),
-            accounts = state.accounts,
+            accounts = state.accounts.filter { it.currency == MYR },
             selectedAccountId = state.ownBankId,
             onSelect = actions.onChooseOwnBank,
             onDismiss = { chooseBank = false },
@@ -109,11 +141,45 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
     }
     state.sources.firstOrNull { it.key == chooseAccountFor }?.let { source ->
         AccountPickerSheet(
-            title = source.label,
-            accounts = state.accounts,
+            title = stringResource(R.string.capture_account_for, source.label),
+            accounts = state.accounts.filter { source.anyCurrency || it.currency == MYR },
             selectedAccountId = source.accountId,
             onSelect = { actions.onChooseAccount(source, it) },
             onDismiss = { chooseAccountFor = null },
+        )
+    }
+}
+
+/** Whose notifications are read; the added ones can be taken off again. */
+@Composable
+private fun Apps(added: List<CaptureApp>, onAdd: () -> Unit, onRemove: (CaptureApp) -> Unit) {
+    val colors = MoneyTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsGroup(stringResource(R.string.apps_title)) {
+            (PaymentApp.entries.map { CaptureApp(it.packageName, it.label) } + added).forEach { app ->
+                Row(
+                    Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AppIcon(app.packageName, size = 24)
+                    Text(app.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.inkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (app in added) {
+                        IconButton(onClick = { onRemove(app) }) {
+                            Icon(MoneyIcons.X, stringResource(R.string.apps_remove_cd, app.label), tint = colors.inkMuted, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
+            }
+            LinkRow(stringResource(R.string.apps_add), MoneyIcons.Plus, onAdd)
+        }
+        Text(
+            stringResource(R.string.apps_hint),
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
+            color = colors.inkMuted,
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
     }
 }

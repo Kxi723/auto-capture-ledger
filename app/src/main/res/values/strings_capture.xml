@@ -3,10 +3,10 @@
     <!-- Payment notifications (task 020). -->
     <string name="capture_title">Auto-add payments</string>
     <string name="capture_status_off_title">Notification access is off</string>
-    <string name="capture_status_off_body">Allow it to add payments from TnG eWallet and Samsung Wallet. Other apps are never read.</string>
+    <string name="capture_status_off_body">Allow it to add payments from the apps below. Other apps are never read.</string>
     <string name="capture_status_off_action">Allow access</string>
     <string name="capture_status_on_title">Adding payments</string>
-    <string name="capture_status_on_body">From TnG eWallet and Samsung Wallet. Other apps are never read.</string>
+    <string name="capture_status_on_body">From the apps below. Other apps are never read.</string>
     <string name="capture_status_on_action">Settings</string>
 
     <!-- Sharing a TnG screenshot (task 021). -->
@@ -51,8 +51,21 @@
     <string name="rules_unread_hint">Tap one to make a rule from it. They stay on this phone for 7 days.</string>
     <string name="rules_built_in">Built in</string>
     <string name="rules_built_in_hint">One time codes are never read. Refunds and failed payments are only added by a rule of yours.</string>
-    <string name="rules_app_tng">TnG eWallet</string>
-    <string name="rules_app_wallet">Samsung Wallet</string>
+    <string name="rules_app">App</string>
+    <string name="rules_unread_all">Show all %1$d</string>
+    <string name="rules_unread_clear">Clear this list</string>
+    <string name="rules_no_amount">There is no amount in it to record. You can only ignore notifications like this.</string>
+    <string name="apps_title">Apps</string>
+    <string name="apps_hint">What an added app says appears under Rules, where you decide what it becomes.</string>
+    <string name="apps_add">Add an app</string>
+    <string name="apps_add_hint">Every notification of the app stays on this phone for 7 days, except those with a one time code. Better not choose chat or message apps.</string>
+    <string name="apps_search">Search</string>
+    <string name="apps_none">No app found</string>
+    <string name="apps_remove">Remove</string>
+    <string name="apps_remove_cd">Remove %1$s</string>
+    <string name="apps_remove_title">Stop reading %1$s?</string>
+    <string name="apps_remove_text">Your rules for it are deleted. Entries in the ledger stay.</string>
+    <string name="capture_account_for">Account for %1$s</string>
     <string name="rules_expense">Expense</string>
     <string name="rules_income">Income</string>
     <string name="rules_transfer">Transfer</string>

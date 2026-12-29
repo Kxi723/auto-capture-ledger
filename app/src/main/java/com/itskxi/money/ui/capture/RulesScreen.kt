@@ -20,10 +20,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,7 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.R
 import com.itskxi.money.domain.BuiltInRule
-import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.ui.icons.MoneyIcons
@@ -55,6 +58,7 @@ data class RulesActions(
     val onEditBuiltIn: (BuiltInRule) -> Unit = {},
     /** A notification no rule fits was tapped. */
     val onMakeFrom: (RuleSampleUi) -> Unit = {},
+    val onClearUnread: () -> Unit = {},
 )
 
 /** The Rules page wired to its [RulesViewModel]. */
@@ -69,7 +73,7 @@ internal fun RulesRoute(
     val close by rememberUpdatedState(onClose)
     RuleMessages(viewModel, onMessage)
     BackHandler(onBack = onClose)
-    val actions = remember(viewModel) { RulesActions({ close() }, viewModel::newRule, viewModel::edit, viewModel::edit, viewModel::makeFrom) }
+    val actions = remember(viewModel) { RulesActions({ close() }, viewModel::newRule, viewModel::edit, viewModel::edit, viewModel::makeFrom, viewModel::clearUnread) }
     RulesScreen(state, actions, modifier)
     RuleSheet(viewModel, state)
 }
@@ -112,6 +116,7 @@ private fun RuleMessages(viewModel: RulesViewModel, onMessage: (String) -> Unit,
 @Composable
 fun RulesScreen(state: RulesUiState, actions: RulesActions, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
+    var all by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(colors.bgCanvas)) {
         SettingsHeader(stringResource(R.string.rules_title), actions.onBack)
         if (state.loading) return@Column
@@ -121,16 +126,23 @@ fun RulesScreen(state: RulesUiState, actions: RulesActions, modifier: Modifier =
         ) {
             HintedGroup(R.string.rules_own, R.string.rules_own_hint) {
                 state.rules.own.forEach { rule ->
-                    RuleRow(rule.words, stringResource(rule.app.label), stringResource(rule.outcome.result.label), muted = rule.outcome.result == RuleResult.IGNORE) { actions.onEdit(rule) }
+                    RuleRow(rule.words, state.apps[rule.packageName].orEmpty(), stringResource(rule.outcome.result.label), muted = rule.outcome.result == RuleResult.IGNORE) { actions.onEdit(rule) }
                     RowDivider(start = false)
                 }
-                AddRow(actions.onAdd)
+                LinkRow(stringResource(R.string.rules_add), MoneyIcons.Plus, actions.onAdd)
             }
             if (state.unread.isNotEmpty()) {
                 HintedGroup(R.string.rules_unread, R.string.rules_unread_hint) {
-                    state.unread.forEachIndexed { index, sample ->
+                    val shown = if (all) state.unread else state.unread.take(UNREAD_SHOWN)
+                    shown.forEachIndexed { index, sample ->
                         if (index > 0) RowDivider(start = false)
-                        RuleRow(sample.text.ifEmpty { sample.title }, "${stringResource(sample.app.label)} \u00B7 ${sample.at.format(WhenFormat)}", null, lines = 3) { actions.onMakeFrom(sample) }
+                        RuleRow(sample.text.ifEmpty { sample.title }, "${state.apps[sample.packageName].orEmpty()} \u00B7 ${sample.at.format(WhenFormat)}", null, lines = 3) { actions.onMakeFrom(sample) }
+                    }
+                    RowDivider(start = false)
+                    if (shown.size < state.unread.size) {
+                        LinkRow(stringResource(R.string.rules_unread_all, state.unread.size)) { all = true }
+                    } else {
+                        LinkRow(stringResource(R.string.rules_unread_clear), onClick = actions.onClearUnread)
                     }
                 }
             }
@@ -177,27 +189,24 @@ private fun RuleRow(words: String, about: String, result: String?, muted: Boolea
     }
 }
 
+/** A row of blue words that does something. */
 @Composable
-private fun AddRow(onClick: () -> Unit) {
+internal fun LinkRow(text: String, icon: ImageVector? = null, onClick: () -> Unit) {
     val colors = MoneyTheme.colors
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).defaultMinSize(minHeight = 48.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(MoneyIcons.Plus, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(16.dp))
-        Text(stringResource(R.string.rules_add), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.accentInk)
+        if (icon != null) Icon(icon, contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(16.dp))
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.accentInk)
     }
 }
 
-internal val WhenFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM HH:mm", Locale.ENGLISH)
+/** How many unread notifications are shown before "Show all". */
+private const val UNREAD_SHOWN = 8
 
-@get:StringRes
-internal val PaymentApp.label: Int
-    get() = when (this) {
-        PaymentApp.TNG -> R.string.rules_app_tng
-        PaymentApp.SAMSUNG_WALLET -> R.string.rules_app_wallet
-    }
+internal val WhenFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM HH:mm", Locale.ENGLISH)
 
 @get:StringRes
 internal val RuleResult.label: Int

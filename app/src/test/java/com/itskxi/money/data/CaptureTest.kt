@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.itskxi.money.data.capture.CaptureAccounts
+import com.itskxi.money.data.capture.CaptureApp
+import com.itskxi.money.data.capture.CaptureApps
 import com.itskxi.money.data.capture.CaptureDatabase
 import com.itskxi.money.data.capture.CaptureEntity
 import com.itskxi.money.data.capture.CaptureRepository
@@ -57,6 +59,8 @@ class CaptureTest {
     private lateinit var accounts: AccountRepository
     private lateinit var choices: CaptureAccounts
     private lateinit var rules: PaymentRuleStore
+    private lateinit var apps: CaptureApps
+    private var rate: Long? = 3_200_000L
     private lateinit var captures: CaptureRepository
 
     @Before
@@ -67,7 +71,8 @@ class CaptureTest {
         accounts = AccountRepository(money, clock)
         choices = CaptureAccounts(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
         rules = PaymentRuleStore(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
-        captures = CaptureRepository(db, PaymentRecorder(money, ledger, choices), ledger, rules, clock)
+        apps = CaptureApps(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
+        captures = CaptureRepository(db, PaymentRecorder(money, ledger, choices) { rate }, ledger, rules, apps, clock)
     }
 
     @After
@@ -267,7 +272,7 @@ class CaptureTest {
 
     private suspend fun unread() = captures.observeUnread().first().map { it.text }
 
-    private fun rule(words: String, outcome: RuleOutcome, id: String = "r") = PaymentRule(id, PaymentApp.TNG, words, outcome)
+    private fun rule(words: String, outcome: RuleOutcome, id: String = "r") = PaymentRule(id, tng, words, outcome)
 
     @Test
     fun keepsWhatItCannotReadForAWeek() = runTest {
@@ -275,12 +280,16 @@ class CaptureTest {
         captures.capture(tng, "Promo", "Enjoy RM5.00 off today", noon.minusDays(8))
         captures.capture(tng, "Cashback", "You got RM0.30 cashback", noon.minusDays(6))
         captures.capture(tng, "Cashback", "You got RM0.30 cashback", noon.minusDays(5))
-        captures.capture(tng, "Hello", "No amount here", noon)
+        captures.capture(tng, "Cashback", "You got RM0.30 cashback", noon.minusDays(5).plusSeconds(3))
+        captures.capture(tng, "Hello", "No amount here", noon.minusDays(2))
+        captures.capture(tng, "Hello", "No amount here", noon.minusDays(1))
         captures.capture(tng, "Code", "Your TAC for RM5.00 is 123456", noon)
         captures.capture("com.example.chat", "Alex", "You got RM9.00 cashback", noon)
         captures.deleteOld()
-        assertEquals(listOf("You got RM0.30 cashback"), unread())
-        assertEquals(noon.minusDays(5), captures.observeUnread().first().single().postedAt)
+        assertEquals(listOf("No amount here", "You got RM0.30 cashback", "You got RM0.30 cashback"), unread())
+        assertEquals(listOf(5L, 6L), captures.observeUnread().first().drop(1).map { noon.toLocalDate().toEpochDay() - it.postedAt.toLocalDate().toEpochDay() })
+        captures.clearUnread()
+        assertEquals(emptyList<String>(), unread())
         assertEquals(0, entries().size)
     }
 
@@ -358,11 +367,99 @@ class CaptureTest {
         val (wallet, bank) = setUpAccounts()
         choices.setOwnName("Alex Sample Tan")
         choices.choose(CaptureAccounts.OWN_BANK, bank)
-        captures.saveRule(PaymentRule("w", PaymentApp.SAMSUNG_WALLET, "TOPUP SAMPLE", RuleOutcome(RuleResult.TRANSFER, bank, wallet)))
+        captures.saveRule(PaymentRule("w", card, "TOPUP SAMPLE", RuleOutcome(RuleResult.TRANSFER, bank, wallet)))
         captures.capture(card, "HLB Debit Card", "TOPUP SAMPLE RM45.00", noon)
         captures.capture(tng, "", "ALEX SAMPLE TAN has transferred RM 45.00 to you.", noon.plusSeconds(40))
-        // Two notifications of one kind are two payments, as everywhere; the owner sees both and deletes one.
-        assertEquals(List(2) { listOf(TransactionType.TRANSFER, bank, wallet) }, entries().map { listOf(it.type, it.accountId, it.toAccountId) })
+        assertEquals(listOf(listOf(TransactionType.TRANSFER, bank, wallet)), entries().map { listOf(it.type, it.accountId, it.toAccountId) })
+    }
+
+    private val bankApp = CaptureApp("com.example.bank", "HLB Connect")
+
+    @Test
+    fun onlyChosenAppsAreRead() = runTest {
+        val (_, bank) = setUpAccounts()
+        captures.capture(bankApp.packageName, "Card", "Spent RM8.90 at SAMPLE SHOP", noon)
+        assertEquals(emptyList<String>(), unread())
+        apps.add(bankApp)
+        captures.capture(bankApp.packageName, "Card", "Spent RM8.90 at SAMPLE SHOP", noon)
+        captures.capture(bankApp.packageName, "News", "The branch is closed on Friday", noon.minusMinutes(1))
+        captures.capture(bankApp.packageName, "Code", "Your code is 123456", noon)
+        assertEquals(listOf("Spent RM8.90 at SAMPLE SHOP", "The branch is closed on Friday"), unread())
+        // Its name fits one account.
+        assertEquals(1, captures.saveRule(PaymentRule("b", bankApp.packageName, "Spent", RuleOutcome(RuleResult.EXPENSE))))
+        assertEquals(bank to 890L, entries().single().let { it.accountId to it.amountSen })
+
+        captures.removeApp(bankApp.packageName)
+        assertEquals(emptyList<String>(), unread())
+        assertTrue(rules.rules.value.own.isEmpty())
+        captures.capture(bankApp.packageName, "Card", "Spent RM9.90 at SAMPLE SHOP", noon)
+        assertEquals(1, entries().size)
+    }
+
+    @Test
+    fun twoAppsThatTellOfOnePaymentAddOneEntry() = runTest {
+        setUpAccounts()
+        apps.add(bankApp)
+        captures.saveRule(PaymentRule("b", bankApp.packageName, "Spent", RuleOutcome(RuleResult.EXPENSE)))
+        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP RM8.90", noon)
+        captures.capture(bankApp.packageName, "Card", "Spent RM8.90 at SAMPLE SHOP", noon.plusMinutes(2))
+        assertEquals(1, entries().size)
+        // The next equal payment is a new one, whichever app speaks first.
+        captures.capture(bankApp.packageName, "Card", "Spent RM8.90 at SAMPLE SHOP", noon.plusMinutes(3))
+        assertEquals(2, entries().size)
+        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP RM8.90", noon.plusMinutes(3))
+        assertEquals(2, entries().size)
+        // Much later it is something else.
+        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP RM8.90", noon.plusMinutes(20))
+        assertEquals(3, entries().size)
+    }
+
+    @Test
+    fun singaporeDollarsAreConverted() = runTest {
+        val (wallet, bank) = setUpAccounts()
+        val dollars = accounts.create(AccountDraft("SG Cash", AccountType.CASH, "bank", currency = "SGD"))
+        apps.add(bankApp)
+        choices.choose(PaymentSource.app(bankApp).key, dollars)
+        captures.saveRule(PaymentRule("b", bankApp.packageName, "Spent", RuleOutcome(RuleResult.EXPENSE)))
+        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP S$10.00", noon)
+        captures.capture(bankApp.packageName, "Card", "Spent S$2.50 at SAMPLE SHOP", noon.plusMinutes(10))
+        captures.capture(bankApp.packageName, "Card", "Spent 3.50 at SAMPLE SHOP", noon.plusMinutes(20))
+        assertEquals(
+            listOf(listOf(bank, 3200L, 1000L, "SGD"), listOf(dollars, 250L, null, null), listOf(dollars, 350L, null, null)),
+            entries().map { listOf(it.accountId, it.amountSen, it.originalAmountMinor, it.originalCurrency) },
+        )
+        captures.saveRule(PaymentRule("t", bankApp.packageName, "Moved", RuleOutcome(RuleResult.TRANSFER, dollars, wallet)))
+        captures.capture(bankApp.packageName, "Card", "Moved S$10.00", noon.plusMinutes(30))
+        assertEquals(listOf(1000L, 3200L), entries().last().let { listOf(it.amountSen, it.toAmountSen) })
+    }
+
+    @Test
+    fun dollarsWaitForARate() = runTest {
+        setUpAccounts()
+        rate = null
+        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP S$10.00", noon)
+        assertEquals(0, entries().size)
+        rate = 3_300_000L
+        assertEquals(1, captures.recordWaiting())
+        assertEquals(3300L, entries().single().amountSen)
+    }
+
+    @Test
+    fun aChattyAppDoesNotFillThePhone() = runTest {
+        apps.add(bankApp)
+        for (number in 1..205) captures.capture(bankApp.packageName, "News", "Message number $number", noon.minusMinutes(300L - number))
+        assertEquals("Message number 205" to 200, unread().let { it.first() to it.size })
+    }
+
+    @Test
+    fun rulesOfTheVersionBeforeAreRead() {
+        val prefs = context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+        prefs.edit().putString("payment_rules", """{"own":[{"result":"IGNORE","id":"1","app":"TNG","words":"off today"}],"changed":{}}""").commit()
+        assertEquals(listOf(rule("off today", RuleOutcome(RuleResult.IGNORE), "1")), PaymentRuleStore(prefs).rules.value.own)
+        val stored = CaptureApps(prefs).also { it.add(bankApp); it.add(bankApp); it.add(CaptureApp(tng, "TnG")) }
+        assertEquals(listOf(bankApp), CaptureApps(prefs).added.value)
+        stored.remove(bankApp.packageName)
+        assertEquals(emptyList<CaptureApp>(), CaptureApps(prefs).added.value)
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.capture.CaptureAccounts
+import com.itskxi.money.data.capture.CaptureApps
 import com.itskxi.money.data.capture.CaptureDatabase
 import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.PaymentRecorder
@@ -71,9 +72,10 @@ class RulesViewModelTest {
         wallet = accounts.create(AccountDraft("TnG", AccountType.EWALLET, "bank"))
         bank = accounts.create(AccountDraft("Savings", AccountType.BANK, "bank"))
         val choices = CaptureAccounts(prefs()).also { it.choose(CaptureAccounts.OWN_BANK, bank) }
+        val apps = CaptureApps(prefs())
         val recorder = PaymentRecorder(money, ledger, choices)
-        captures = CaptureRepository(db, recorder, ledger, PaymentRuleStore(prefs()), clock)
-        viewModel = RulesViewModel(captures, choices, recorder, accounts, categories)
+        captures = CaptureRepository(db, recorder, ledger, PaymentRuleStore(prefs()), apps, clock)
+        viewModel = RulesViewModel(captures, choices, recorder, accounts, categories, apps)
     }
 
     @After
@@ -91,7 +93,7 @@ class RulesViewModelTest {
     fun anUnreadNotificationBecomesARule() = runTest {
         captures.capture(tng, "Cashback", "You got RM0.30 cashback", noon)
         viewModel.makeFrom(viewModel.state.first { it.unread.isNotEmpty() }.unread.single())
-        assertEquals(listOf("cashback", 30L, true), form().let { listOf(it.words, it.sampleAmountSen, it.canSave) })
+        assertEquals(listOf("cashback", 30L, true), form().let { listOf(it.words, it.sampleAmount?.minor, it.canSave) })
         viewModel.setWords("something else")
         assertFalse(form().canSave)
         viewModel.setWords("You got")
@@ -104,6 +106,19 @@ class RulesViewModelTest {
         assertEquals(RuleEvent.Saved(1), viewModel.events.first())
         assertNull(viewModel.form.value)
         assertEquals(TransactionType.INCOME to 30L, entry().let { it.type to it.amountSen })
+    }
+
+    @Test
+    fun withoutAnAmountItCanOnlyBeIgnored() = runTest {
+        captures.capture(tng, "News", "Try the new page", noon)
+        viewModel.makeFrom(viewModel.state.first { it.unread.isNotEmpty() }.unread.single())
+        assertEquals(RuleResult.IGNORE to true, form().let { it.outcome.result to it.canSave })
+        viewModel.setResult(RuleResult.EXPENSE)
+        assertEquals(true to false, form().let { it.lacksAmount to it.canSave })
+        viewModel.setResult(RuleResult.IGNORE)
+        viewModel.save()
+        viewModel.events.first()
+        viewModel.state.first { it.unread.isEmpty() }
     }
 
     @Test

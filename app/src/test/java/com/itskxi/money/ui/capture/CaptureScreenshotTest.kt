@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.unit.dp
+import com.itskxi.money.data.capture.CaptureApp
 import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.PaymentRule
@@ -48,26 +49,32 @@ class CaptureScreenshotTest {
         ownName = "ALEX SAMPLE TAN",
         ownBankId = "acc-1",
         unread = 2,
+        apps = listOf(CaptureApp("com.example.bank", "Sample Bank")),
         accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
         sources = listOf(
             PaymentSourceUi("tng_account", "TnG eWallet", "acc-2"),
+            PaymentSourceUi("app:com.example.bank", "Sample Bank", "acc-1", anyCurrency = true),
             PaymentSourceUi("card:sample debit card", "Sample Debit Card", null, waiting = 2),
         ),
     )
+
+    private val tng = PaymentApp.TNG.packageName
+    private val wallet = PaymentApp.SAMSUNG_WALLET.packageName
 
     private val rules = RulesUiState(
         loading = false,
         rules = PaymentRules(
             own = listOf(
-                PaymentRule("1", PaymentApp.TNG, "cashback", RuleOutcome(RuleResult.INCOME, categoryId = "cash")),
-                PaymentRule("2", PaymentApp.SAMSUNG_WALLET, "SAMPLE RELOAD CENTRE", RuleOutcome(RuleResult.TRANSFER, "acc-1", "acc-2")),
+                PaymentRule("1", tng, "cashback", RuleOutcome(RuleResult.INCOME, categoryId = "cash")),
+                PaymentRule("2", wallet, "SAMPLE RELOAD CENTRE", RuleOutcome(RuleResult.TRANSFER, "acc-1", "acc-2")),
             ),
             changed = mapOf(BuiltInRule.TNG_SENT to RuleOutcome(RuleResult.IGNORE)),
         ),
         unread = listOf(
-            RuleSampleUi("a", PaymentApp.TNG, "Refund", "Your payment of RM12.50 to KOPI STALL was refunded.", LocalDateTime.of(2026, 12, 20, 13, 7)),
-            RuleSampleUi("b", PaymentApp.TNG, "TnG eWallet", "Enjoy RM5.00 off when you pay today", LocalDateTime.of(2026, 12, 19, 9, 0)),
+            RuleSampleUi("a", tng, "Refund", "Your payment of RM12.50 to KOPI STALL was refunded.", LocalDateTime.of(2026, 12, 20, 13, 7)),
+            RuleSampleUi("b", "com.example.bank", "Sample Bank", "You spent S$12.50 at SAMPLE SHOP", LocalDateTime.of(2026, 12, 19, 9, 0)),
         ),
+        apps = mapOf(tng to "TnG eWallet", wallet to "Samsung Wallet", "com.example.bank" to "Sample Bank", "com.example.ride" to "Sample Ride"),
         accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
         incomeCategories = listOf(CategoryOption("cash", "Cashback & Rewards", "cashback")),
     )
@@ -103,6 +110,16 @@ class CaptureScreenshotTest {
 
     @Test
     fun ruleNew() = shootForm("rules-new", RuleForm())
+
+    @Test
+    fun ruleWithoutAnAmount() = shootForm("rules-no-amount", RuleForm(packageName = "com.example.bank", sample = RuleSampleUi("c", "com.example.bank", "News", "The branch is closed on Friday", LocalDateTime.of(2026, 12, 20, 13, 7)), words = "News"))
+
+    @Test
+    fun appPicker() {
+        val apps = listOf("Sample Bank", "Sample Ride", "Sample Shop", "Sample Travel").map { CaptureApp("com.example.${it.last()}${it.length}", it) }
+        compose.setContent { MoneyTheme { Surface(color = MoneyTheme.colors.bgSurface) { AppPickerContent(apps, {}, Modifier.padding(top = 20.dp)) } } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/apps-picker.png")
+    }
 
     @Test
     fun ruleBuiltIn() = shootForm("rules-built-in", RuleForm(builtIn = BuiltInRule.TNG_SENT, changed = true, outcome = RuleOutcome(RuleResult.IGNORE)))

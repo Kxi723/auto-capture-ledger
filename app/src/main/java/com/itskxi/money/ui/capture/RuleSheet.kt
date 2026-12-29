@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itskxi.money.R
-import com.itskxi.money.domain.PaymentApp
+import com.itskxi.money.domain.NoticeAmount
 import com.itskxi.money.domain.RULE_WORDS_MIN
 import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.ui.add.AccountOption
@@ -62,7 +62,7 @@ import com.itskxi.money.ui.theme.MoneyTheme
 /** Callbacks of the rule sheet; do-nothing defaults for screenshot tests. */
 @Immutable
 data class RuleFormActions(
-    val onApp: (PaymentApp) -> Unit = {},
+    val onApp: (packageName: String) -> Unit = {},
     val onWords: (String) -> Unit = {},
     val onResult: (RuleResult) -> Unit = {},
     val onAccount: (String?) -> Unit = {},
@@ -121,10 +121,11 @@ fun RuleFormContent(form: RuleForm, state: RulesUiState, actions: RuleFormAction
         }
         Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary)
         form.builtIn?.let { Text(stringResource(it.pattern), fontSize = 13.5.sp, lineHeight = 18.sp, color = colors.inkSecondary) }
-        form.sample?.let { SampleBlock(it, form.sampleAmountSen) }
+        form.sample?.let { SampleBlock(it, state.apps[it.packageName].orEmpty(), form.sampleAmount) }
         if (form.builtIn == null) {
             if (form.sample == null) {
-                SegmentedRow(PaymentApp.entries.asReversed(), form.app, { stringResource(it.label) }, actions.onApp)
+                FieldLabel(R.string.rules_app)
+                Chips(state.apps.keys.toList(), form.packageName, { state.apps[it].orEmpty() }, actions.onApp)
             }
             RuleWords(form, actions.onWords)
         }
@@ -149,6 +150,9 @@ fun RuleFormContent(form: RuleForm, state: RulesUiState, actions: RuleFormAction
                     trailingAction = category?.let { { ClearButton { actions.onCategory(null) } } },
                 )
             }
+        }
+        if (form.lacksAmount) {
+            Text(stringResource(R.string.rules_no_amount), fontSize = 12.5.sp, lineHeight = 17.sp, color = colors.danger)
         }
         if (form.entryId != null) {
             Text(stringResource(R.string.rules_entry_hint), fontSize = 12.5.sp, lineHeight = 17.sp, color = colors.inkMuted)
@@ -177,23 +181,23 @@ fun RuleFormContent(form: RuleForm, state: RulesUiState, actions: RuleFormAction
 
 /** The notification, word for word, and the amount that would be recorded. */
 @Composable
-private fun SampleBlock(sample: RuleSampleUi, amountSen: Long?) {
+private fun SampleBlock(sample: RuleSampleUi, app: String, amount: NoticeAmount?) {
     val colors = MoneyTheme.colors
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(MoneyRadius.Tile)).background(colors.bgSubtle).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text("${stringResource(sample.app.label)} \u00B7 ${sample.at.format(WhenFormat)}", fontSize = 12.sp, color = colors.inkMuted)
+        Text("$app \u00B7 ${sample.at.format(WhenFormat)}", fontSize = 12.sp, color = colors.inkMuted)
         if (sample.title.isNotEmpty()) Text(sample.title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = colors.inkPrimary)
         Text(sample.text, fontSize = 13.5.sp, lineHeight = 18.sp, color = colors.inkPrimary)
-        if (amountSen != null) {
-            Text(stringResource(R.string.rules_amount, formatMoney(amountSen)), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.accentInk)
+        if (amount != null) {
+            val money = if (amount.currency == null) formatMoney(amount.minor).substringAfter(' ') else formatMoney(amount.minor, amount.currency)
+            Text(stringResource(R.string.rules_amount, money), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.accentInk)
         }
     }
 }
 
 /** The words a notification must contain; tapping a piece of the sample fills them in. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RuleWords(form: RuleForm, onWords: (String) -> Unit) {
     val colors = MoneyTheme.colors
@@ -209,27 +213,33 @@ private fun RuleWords(form: RuleForm, onWords: (String) -> Unit) {
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth(),
     )
-    if (form.wordChoices.isNotEmpty()) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            form.wordChoices.forEach { piece ->
-                val on = piece.equals(form.words.trim(), ignoreCase = true)
-                val shape = RoundedCornerShape(10.dp)
-                Text(
-                    piece,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (on) colors.onAccent else colors.accentInk,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(shape)
-                        .background(if (on) colors.accent else Color.Transparent)
-                        .border(1.dp, if (on) colors.accent else colors.borderStrong, shape)
-                        .semantics { selected = on }
-                        .clickable(role = Role.Button) { onWords(piece) }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                )
-            }
+    if (form.wordChoices.isNotEmpty()) Chips(form.wordChoices, form.words.trim(), { it }, onWords)
+}
+
+/** Choices that wrap onto more lines; the chosen one is filled. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Chips(choices: List<String>, chosen: String, labelFor: (String) -> String, onChoose: (String) -> Unit) {
+    val colors = MoneyTheme.colors
+    val shape = RoundedCornerShape(10.dp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        choices.forEach { choice ->
+            val on = choice.equals(chosen, ignoreCase = true)
+            Text(
+                labelFor(choice),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (on) colors.onAccent else colors.accentInk,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clip(shape)
+                    .background(if (on) colors.accent else Color.Transparent)
+                    .border(1.dp, if (on) colors.accent else colors.borderStrong, shape)
+                    .semantics { selected = on }
+                    .clickable(role = Role.Button) { onChoose(choice) }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            )
         }
     }
 }

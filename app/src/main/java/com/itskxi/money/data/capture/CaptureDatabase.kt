@@ -48,7 +48,7 @@ data class EvidenceEntity(
     val timeMissing: Boolean,
 )
 
-/** A notification of a payment app that has an amount but fits no rule. Kept a week, to make a rule from. Added in version 4. */
+/** A notification of an app the owner chose that fits no rule. Kept a week, to make a rule from. Added in version 4. */
 @Entity(tableName = "unread", indices = [Index("postedAt")])
 data class UnreadEntity(
     @PrimaryKey val id: String,
@@ -69,8 +69,18 @@ interface UnreadDao {
     @Query("SELECT * FROM unread ORDER BY postedAt, id")
     suspend fun all(): List<UnreadEntity>
 
-    @Query("DELETE FROM unread WHERE packageName = :packageName AND title = :title AND text = :text")
-    suspend fun deleteSame(packageName: String, title: String, text: String)
+    @Query("DELETE FROM unread WHERE packageName = :packageName AND title = :title AND text = :text AND postedAt >= :since")
+    suspend fun deleteSame(packageName: String, title: String, text: String, since: LocalDateTime)
+
+    @Query("DELETE FROM unread WHERE packageName = :packageName")
+    suspend fun deleteOf(packageName: String)
+
+    /** Keeps the newest [count]. */
+    @Query("DELETE FROM unread WHERE id NOT IN (SELECT id FROM unread ORDER BY postedAt DESC LIMIT :count)")
+    suspend fun keepNewest(count: Int)
+
+    @Query("DELETE FROM unread")
+    suspend fun clear()
 
     @Query("DELETE FROM unread WHERE postedAt < :before")
     suspend fun deleteBefore(before: LocalDateTime)
@@ -125,8 +135,13 @@ interface CaptureDao {
     @Query("SELECT * FROM captures WHERE entryId = :entryId ORDER BY postedAt LIMIT 1")
     suspend fun byEntry(entryId: String): CaptureEntity?
 
-    @Query("SELECT entryId FROM captures WHERE entryId IS NOT NULL")
-    suspend fun entryIds(): List<String>
+    /** Entries that stand for a notification of this app. */
+    @Query("SELECT entryId FROM captures WHERE entryId IS NOT NULL AND packageName = :packageName")
+    suspend fun entryIdsOf(packageName: String): List<String>
+
+    /** Entries that stand for a notification of another app. */
+    @Query("SELECT entryId FROM captures WHERE entryId IS NOT NULL AND packageName != :packageName")
+    suspend fun entryIdsOfOthers(packageName: String): List<String>
 
     @Query("DELETE FROM captures WHERE postedAt < :before")
     suspend fun deleteBefore(before: LocalDateTime): Int

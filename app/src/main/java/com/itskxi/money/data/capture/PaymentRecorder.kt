@@ -15,7 +15,9 @@ import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.PaymentKind
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
+import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.domain.convertMoney
 import com.itskxi.money.domain.guessCategory
 import com.itskxi.money.domain.paymentNote
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,16 +27,22 @@ import kotlinx.coroutines.flow.first
 import java.time.Duration
 import java.time.LocalDateTime
 
-/** Something that pays: the eWallet's balance, or one card in Samsung Wallet. */
+/** Something that pays: the eWallet's balance, one card in Samsung Wallet, or an app the owner added. */
 data class PaymentSource(
     /** Name of the setting that remembers its account. */
     val key: String,
     val label: String,
 ) {
+    /** The built-in ones only speak of ringgit accounts. */
+    val anyCurrency: Boolean get() = key.startsWith(APP)
+
     companion object {
+        private const val APP = "app:"
         val Tng = PaymentSource("tng_account", "TnG eWallet")
 
         fun card(name: String) = PaymentSource("card:${name.lowercase()}", name)
+
+        fun app(app: CaptureApp) = PaymentSource(APP + app.packageName, app.label)
     }
 }
 
@@ -80,18 +88,18 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
 }
 
 /**
- * The account [source] pays from: the [chosenId], or else the only MYR account whose name fits. Null when
+ * The account [source] pays from: the [chosenId], or else the only account whose name fits. Null when
  * the owner has to choose.
  */
 fun accountFor(source: PaymentSource, accounts: List<AccountEntity>, chosenId: String?): AccountEntity? {
-    val usable = accounts.filter { it.currency == MYR }
+    val usable = accounts.filter { source.anyCurrency || it.currency == MYR }
     usable.firstOrNull { it.id == chosenId }?.let { return it }
     val name = if (source == PaymentSource.Tng) TNG_NAMES else cardNames(source.label) ?: return null
     return usable.filter { name.containsMatchIn(it.name) }.singleOrNull()
 }
 
 private val TNG_NAMES = Regex("""\btng\b|touch\s*['\u2019]?\s*n\s*['\u2019]?\s*go""", RegexOption.IGNORE_CASE)
-private val CARD_WORDS = setOf("debit", "credit", "card", "visa", "mastercard", "master", "platinum", "gold", "bank", "the")
+private val CARD_WORDS = setOf("debit", "credit", "card", "visa", "mastercard", "master", "platinum", "gold", "bank", "the", "connect", "app", "mobile", "malaysia", "singapore", "sg", "my", "pay")
 private val HONG_LEONG = setOf("hlb", "hong", "leong")
 
 /** The bank words of a card's name: "HLB Debit Card" fits accounts called HLB or Hong Leong. */
@@ -117,6 +125,8 @@ data class CapturedPayment(
     val entrySource: EntrySource,
     /** What a rule of the owner makes of it; null for the usual way. */
     val outcome: RuleOutcome? = null,
+    /** Of [amountSen]; null for the account's own. */
+    val currency: String? = MYR,
 )
 
 sealed interface RecordResult {
@@ -135,15 +145,18 @@ class PaymentRecorder(
     private val database: MoneyDatabase,
     private val transactions: TransactionRepository,
     val accounts: CaptureAccounts,
+    /** Ringgit for one Singapore dollar, times 1,000,000; null without a rate yet. */
+    private val rate: () -> Long? = { null },
 ) {
     /**
      * @param taken entries that already stand for another payment, so two equal payments minutes apart are
      *   not taken for one.
+     * @param heardElsewhere entries made from a notification of another app, which may tell of the same payment.
      */
-    suspend fun record(payment: CapturedPayment, taken: Set<String> = emptySet()): RecordResult = database.withTransaction {
+    suspend fun record(payment: CapturedPayment, taken: Set<String> = emptySet(), heardElsewhere: Set<String> = emptySet()): RecordResult = database.withTransaction {
         // Money the owner sent from their bank is no income, it only changes place.
         val own = payment.outcome == null && payment.kind == PaymentKind.RECEIVED && accounts.isOwner(payment.person)
-        recordAs(if (own) payment.copy(kind = PaymentKind.RELOAD) else payment, taken)
+        recordAs(if (own) payment.copy(kind = PaymentKind.RELOAD) else payment, taken, heardElsewhere)
     }
 
     /** The account the owner's own money comes from: the chosen one, or else the usual one. */
@@ -153,21 +166,30 @@ class PaymentRecorder(
             ?: transactions.usualSourceOf(walletId)
     }
 
-    private suspend fun recordAs(payment: CapturedPayment, taken: Set<String>): RecordResult = database.withTransaction {
+    private suspend fun recordAs(payment: CapturedPayment, taken: Set<String>, heardElsewhere: Set<String>): RecordResult = database.withTransaction {
         val active = database.accountDao().observeActive().first()
         val outcome = payment.outcome
-        fun chosen(id: String?) = active.firstOrNull { it.id == id && it.currency == MYR }
+        fun chosen(id: String?) = active.firstOrNull { it.id == id }
         // The side of a transfer that it arrives in; for all else the account that paid or received.
         val account = (if (outcome?.result == RuleResult.TRANSFER) chosen(outcome.toAccountId) else chosen(outcome?.accountId) ?: accounts.accountFor(payment.source, active))
             ?: return@withTransaction RecordResult.NoAccount
         if (transactions.byId(payment.id) != null) return@withTransaction RecordResult.AlreadyThere(payment.id)
 
+        // Entries hold the amount in the currency of the account it leaves.
+        val payer = if (outcome?.result == RuleResult.TRANSFER) chosen(outcome.accountId) ?: return@withTransaction RecordResult.NoAccount else account
+        val currency = payment.currency ?: payer.currency
+        val rateNow = rate()
+        val needsRate = currency == SGD || payer.currency == SGD || account.currency == SGD
+        // It waits for the first download of a rate, like one without an account.
+        if (needsRate && rateNow == null) return@withTransaction RecordResult.NoAccount
+        val moved = if (currency == payer.currency) payment.amountSen else convertMoney(payment.amountSen, currency, payer.currency, requireNotNull(rateNow)).coerceAtLeast(1)
+
         val dao = database.transactionDao()
         dao.idOfCapture(payment.id)?.let { return@withTransaction RecordResult.AlreadyThere(it) }
         val similar = dao.withAmount(
-            account.id, payment.amountSen, payment.at.minusMinutes(SIMILAR_MINUTES), payment.at.plusMinutes(SIMILAR_MINUTES),
+            account.id, moved, payment.at.minusMinutes(SIMILAR_MINUTES), payment.at.plusMinutes(SIMILAR_MINUTES),
         ).filter { it.movesLike(payment.kind, account.id) }
-        similar.filter { it.id !in taken && it.isSamePayment(payment) }
+        similar.filter { it.id !in taken && it.isSamePayment(payment, heardElsewhere) }
             .minByOrNull { it.minutesFrom(payment.at) }
             ?.let {
                 if (payment.entrySource == EntrySource.SCREENSHOT) dao.setCapture(it.id, payment.id)
@@ -201,6 +223,8 @@ class PaymentRecorder(
                 toAccountId = account.id.takeIf { from != null },
                 occurredAt = payment.at,
                 note = note,
+                currency = currency,
+                rateMicros = rateNow,
             ),
             source = payment.entrySource,
         )
@@ -216,10 +240,12 @@ class PaymentRecorder(
     }
 
     /** Entered by another way at nearly the same time: a notification and a screenshot, or typed by hand. */
-    private fun TransactionEntity.isSamePayment(payment: CapturedPayment): Boolean {
+    private fun TransactionEntity.isSamePayment(payment: CapturedPayment, heardElsewhere: Set<String>): Boolean {
         // Another screenshot showed this one already, and every payment has its own.
         if (payment.entrySource == EntrySource.SCREENSHOT && captureId != null) return false
         val minutes = when (source) {
+            // The bank and the wallet both tell of it.
+            payment.entrySource if id in heardElsewhere -> SAME_CAPTURE_MINUTES
             // Not one of this app's own notifications, or it would be taken: the entry came with a backup of the
             // app this one replaces, which heard the same notification.
             payment.entrySource -> if (source == EntrySource.NOTIFICATION) 0L else return false

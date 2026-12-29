@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.R
+import com.itskxi.money.data.capture.CaptureApp
 import com.itskxi.money.data.capture.PaymentNotificationListener
 
 /** Callbacks of the Auto-add payments page; do-nothing defaults for previews and screenshot tests. */
@@ -33,6 +34,9 @@ data class CaptureActions(
     val onSetOwnName: (String) -> Unit = {},
     val onChooseOwnBank: (accountId: String) -> Unit = {},
     val onOpenRules: () -> Unit = {},
+    /** Returns the source to choose an account for. */
+    val onAddApp: (CaptureApp) -> String = { "" },
+    val onRemoveApp: (packageName: String) -> Unit = {},
 )
 
 /** The Auto-add payments page wired to its [CaptureViewModel]. It takes the place of the Me tab's content. */
@@ -64,6 +68,8 @@ fun CaptureRoute(
             onSetOwnName = { viewModel.setOwnName(it, added) },
             onChooseOwnBank = { viewModel.chooseOwnBank(it, added) },
             onOpenRules = { rulesOpen = true },
+            onAddApp = viewModel::addApp,
+            onRemoveApp = viewModel::removeApp,
         )
     }
     if (rulesOpen) {

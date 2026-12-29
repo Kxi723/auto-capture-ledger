@@ -1,9 +1,9 @@
 package com.itskxi.money.domain
 
-/** A payment app whose notifications may be read. Everything else is ignored unseen. */
-enum class PaymentApp(val packageName: String) {
-    SAMSUNG_WALLET("com.samsung.android.spay"),
-    TNG("my.com.tngdigital.ewallet"),
+/** A payment app whose messages the app knows by itself. The owner can add others, see CaptureApps. */
+enum class PaymentApp(val packageName: String, val label: String) {
+    TNG("my.com.tngdigital.ewallet", "TnG eWallet"),
+    SAMSUNG_WALLET("com.samsung.android.spay", "Samsung Wallet"),
     ;
 
     companion object {

@@ -22,11 +22,14 @@ class PaymentRuleStore(private val prefs: SharedPreferences) {
 
     /** Adds [rule], or replaces the one with its id. Another rule with the same words for the same app gives way. */
     fun save(rule: PaymentRule) = write { rules ->
-        val kept = rules.own.filter { it.id == rule.id || it.app != rule.app || !it.words.equals(rule.words, ignoreCase = true) }
+        val kept = rules.own.filter { it.id == rule.id || it.packageName != rule.packageName || !it.words.equals(rule.words, ignoreCase = true) }
         rules.copy(own = if (kept.any { it.id == rule.id }) kept.map { if (it.id == rule.id) rule else it } else kept + rule)
     }
 
     fun delete(id: String) = write { rules -> rules.copy(own = rules.own.filter { it.id != id }) }
+
+    /** Forgets every rule for an app. */
+    fun deleteOf(packageName: String) = write { rules -> rules.copy(own = rules.own.filter { it.packageName != packageName }) }
 
     /** Changes a built-in rule; null puts it back as it was. */
     fun change(rule: BuiltInRule, outcome: RuleOutcome?) =
@@ -35,7 +38,7 @@ class PaymentRuleStore(private val prefs: SharedPreferences) {
     @Synchronized
     private fun write(change: (PaymentRules) -> PaymentRules) {
         val next = change(mutable.value)
-        val own = JSONArray(next.own.map { it.outcome.toJson().put("id", it.id).put("app", it.app.name).put("words", it.words) })
+        val own = JSONArray(next.own.map { it.outcome.toJson().put("id", it.id).put("app", it.packageName).put("words", it.words) })
         val changed = JSONObject()
         next.changed.forEach { (rule, outcome) -> changed.put(rule.name, outcome.toJson()) }
         prefs.edit { putString(KEY, JSONObject().put("own", own).put("changed", changed).toString()) }
@@ -47,8 +50,9 @@ class PaymentRuleStore(private val prefs: SharedPreferences) {
         val own = json.optJSONArray("own") ?: JSONArray()
         val changed = json.optJSONObject("changed") ?: JSONObject()
         PaymentRules(
+            // Version 1.1.0 wrote the built-in apps by their short names.
             own = (0 until own.length()).map(own::getJSONObject).map {
-                PaymentRule(it.getString("id"), PaymentApp.valueOf(it.getString("app")), it.getString("words"), it.toOutcome())
+                PaymentRule(it.getString("id"), it.getString("app").let { app -> PaymentApp.entries.firstOrNull { known -> known.name == app }?.packageName ?: app }, it.getString("words"), it.toOutcome())
             },
             changed = BuiltInRule.entries.filter { changed.has(it.name) }.associateWith { changed.getJSONObject(it.name).toOutcome() },
         )

@@ -16,7 +16,7 @@ Get the newest version from the [releases page](https://github.com/Kxi723/auto-c
 
 | Area | Details |
 |---|---|
-| Automatic entries | Reads payment notifications from two payment apps and payment screenshots shared to it. The same payment seen twice is recorded once. The user can see and change the rules behind it, and add new ones. |
+| Automatic entries | Reads payment notifications from the apps the user chooses, and payment screenshots shared to it. The same payment seen twice is recorded once. The user can see and change the rules behind it, and add new ones. |
 | Receipts and voice | Sends a photo or a recording to the Gemini API with the user's own key. The result always waits to be confirmed next to its proof. |
 | Ledger | Months turn like pages, a calendar pulls down from the top, and each row shows the card that paid. |
 | Accounts | Cards in a fan with the user's own card photos. Dragging one card onto another starts a transfer. |

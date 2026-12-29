@@ -27,6 +27,7 @@ import com.itskxi.money.data.backup.DriveRestClient
 import com.itskxi.money.data.backup.GoogleDriveAuth
 import com.itskxi.money.data.backup.SharedPrefsBackupSettings
 import com.itskxi.money.data.capture.CaptureAccounts
+import com.itskxi.money.data.capture.CaptureApps
 import com.itskxi.money.data.capture.CaptureDatabase
 import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.EvidenceStore
@@ -79,10 +80,11 @@ class AppContainer(
     val aiReader by lazy { AiReader(database, aiKey, aiModel, clock) }
     val budgetRepository by lazy { BudgetRepository(database, clock) }
     val captureAccounts by lazy { CaptureAccounts(captureSettings) }
-    val paymentRecorder by lazy { PaymentRecorder(database, transactionRepository, captureAccounts) }
+    val paymentRecorder by lazy { PaymentRecorder(database, transactionRepository, captureAccounts) { fxRates.state.value.rateMicros } }
+    val captureApps by lazy { CaptureApps(captureSettings) }
     val paymentRules by lazy { PaymentRuleStore(captureSettings) }
     private val captures by lazy { captureDatabase() }
-    val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, transactionRepository, paymentRules, clock) }
+    val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, transactionRepository, paymentRules, captureApps, clock) }
     val evidenceStore by lazy { EvidenceStore({ captures }, database.transactionDao(), evidenceDirectory) }
     val screenshotImporter by lazy { ScreenshotImporter(paymentRecorder, textFinder) }
     val backupManager by lazy { BackupManager(database, coverStore.directory, clock, prefix = backupPrefix) }

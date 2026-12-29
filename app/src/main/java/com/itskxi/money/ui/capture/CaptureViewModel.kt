@@ -7,13 +7,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.data.capture.CaptureAccounts
+import com.itskxi.money.data.capture.CaptureApp
+import com.itskxi.money.data.capture.CaptureApps
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.PaymentRecorder
 import com.itskxi.money.data.capture.PaymentSource
 import com.itskxi.money.data.capture.accountFor
-import com.itskxi.money.data.capture.source
-import com.itskxi.money.domain.MYR
 import com.itskxi.money.ui.add.AccountOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +30,8 @@ data class PaymentSourceUi(
     val accountId: String?,
     /** Payments that came before it had an account; they are added once it is chosen. */
     val waiting: Int = 0,
+    /** Accounts in Singapore dollars fit too. */
+    val anyCurrency: Boolean = false,
 )
 
 /** Everything the Auto-add payments page shows. */
@@ -38,14 +40,16 @@ data class CaptureUiState(
     val loading: Boolean = true,
     /** The owner allowed notification access in the phone's settings. */
     val allowed: Boolean = false,
-    /** MYR accounts that payments can go to; empty until there is one. */
+    /** Accounts that payments can go to; empty until there is one. The built-in sources take only MYR ones. */
     val accounts: List<AccountOption> = emptyList(),
     /** The owner's name as banks write it, or empty. */
     val ownName: String = "",
     /** Account the owner's own transfers to the eWallet come from; null when it has to be chosen. */
     val ownBankId: String? = null,
-    /** The eWallet, then every card seen in Samsung Wallet. */
+    /** The eWallet, the added apps, then every card seen in Samsung Wallet. */
     val sources: List<PaymentSourceUi> = emptyList(),
+    /** Apps the owner added to the built-in ones. */
+    val apps: List<CaptureApp> = emptyList(),
     /** Notifications of the last week that no rule fits. */
     val unread: Int = 0,
 )
@@ -56,6 +60,7 @@ class CaptureViewModel(
     private val captureAccounts: CaptureAccounts,
     private val recorder: PaymentRecorder,
     accounts: AccountRepository,
+    private val captureApps: CaptureApps,
 ) : ViewModel() {
 
     private val allowed = MutableStateFlow(false)
@@ -71,20 +76,21 @@ class CaptureViewModel(
         captures.observe(),
         allowed,
         accounts.observeActive(),
-        combine(captureAccounts.chosen, captures.rules, captures.observeUnread(), ::Triple),
-    ) { rows, allowed, accountList, (chosen, _, unread) ->
-        val seen = rows.mapNotNull { row -> captures.notice(row)?.let { it.source to (row.entryId == null) } }
+        combine(captureAccounts.chosen, combine(captures.rules, captureApps.added) { _, apps -> apps }, captures.observeUnread(), ::Triple),
+    ) { rows, allowed, accountList, (chosen, apps, unread) ->
+        val seen = rows.mapNotNull { row -> captures.notice(row)?.let { captures.source(row, it) to (row.entryId == null) } }
         CaptureUiState(
             loading = false,
             allowed = allowed,
             unread = unread.size,
+            apps = apps,
             ownName = chosen[CaptureAccounts.OWN_NAME].orEmpty(),
             ownBankId = accountFor(PaymentSource.Tng, accountList, chosen[PaymentSource.Tng.key])?.let { recorder.ownBank(it.id) },
-            accounts = accountList.filter { it.currency == MYR }.map { AccountOption(it.id, it.name) },
-            sources = (listOf(PaymentSource.Tng) + seen.map { it.first }).distinctBy { it.key }.map { source ->
+            accounts = accountList.map { AccountOption(it.id, it.name, it.currency) },
+            sources = (listOf(PaymentSource.Tng) + apps.map(PaymentSource::app) + seen.map { it.first }).distinctBy { it.key }.map { source ->
                 val account = accountFor(source, accountList, chosen[source.key])?.id
                 val waiting = if (account != null) 0 else seen.count { (from, open) -> open && from.key == source.key }
-                PaymentSourceUi(source.key, source.label, account, waiting)
+                PaymentSourceUi(source.key, source.label, account, waiting, source.anyCurrency)
             },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CaptureUiState())
@@ -106,6 +112,17 @@ class CaptureViewModel(
             val added = captures.recordWaiting(PaymentSource(source.key, source.label))
             if (added > 0) onAdded(added)
         }
+    }
+
+    /** Starts reading an app. @return the source to choose an account for. */
+    fun addApp(app: CaptureApp): String {
+        captureApps.add(app)
+        return PaymentSource.app(app).key
+    }
+
+    /** Stops reading it; its rules go too. */
+    fun removeApp(packageName: String) {
+        viewModelScope.launch { captures.removeApp(packageName) }
     }
 
     fun setOwnName(name: String, onAdded: (Int) -> Unit) {
@@ -130,7 +147,7 @@ class CaptureViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
-                with(app.container) { CaptureViewModel(captureRepository, captureAccounts, paymentRecorder, accountRepository) }
+                with(app.container) { CaptureViewModel(captureRepository, captureAccounts, paymentRecorder, accountRepository, captureApps) }
             }
         }
     }

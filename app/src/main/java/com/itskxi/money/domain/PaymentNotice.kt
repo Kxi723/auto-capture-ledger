@@ -39,6 +39,8 @@ data class PaymentNotice(
     val person: String? = null,
     val card: String? = null,
     val outcome: RuleOutcome? = null,
+    /** Of [amountSen]; null when the message names none, and it is the account's. */
+    val currency: String? = MYR,
 )
 
 /**
@@ -64,8 +66,10 @@ private fun readTng(text: String): PaymentNotice? {
 
 private fun readSamsungWallet(title: String, text: String): PaymentNotice? {
     if (title.isEmpty()) return null
-    val amount = WALLET_PAID.matchEntire(text)?.groupValues?.get(1) ?: return null
-    return notice(PaymentKind.PAID, amount, card = title)
+    WALLET_PAID.matchEntire(text)?.let { return notice(PaymentKind.PAID, it.groupValues[1], card = title) }
+    // In Singapore the same message names dollars.
+    val dollars = WALLET_PAID_SGD.matchEntire(text)?.groupValues?.get(1) ?: return null
+    return notice(PaymentKind.PAID, dollars, card = title)?.copy(currency = SGD)
 }
 
 private fun notice(kind: PaymentKind, amount: String, person: String? = null, card: String? = null): PaymentNotice? {
@@ -77,13 +81,15 @@ private fun notice(kind: PaymentKind, amount: String, person: String? = null, ca
 fun paymentNote(kind: PaymentKind, person: String?): String? =
     if (person.isNullOrBlank() || kind != PaymentKind.RECEIVED) null else "From $person"
 
-private const val AMOUNT = """RM ?(\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?!\d)"""
+private const val DECIMALS = """(\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?!\d)"""
+private const val AMOUNT = "RM ?$DECIMALS"
 private val TNG_PAID = Regex("^You have paid $AMOUNT (?:to|for) \\S", RegexOption.IGNORE_CASE)
 private val TNG_SENT = Regex("^$AMOUNT has been successfully transferred to \\S", RegexOption.IGNORE_CASE)
 private val TNG_RECEIVED = Regex("^(.+?) has transferred $AMOUNT to you\\b", RegexOption.IGNORE_CASE)
 
 /** Shop, then amount, and nothing after it. */
 private val WALLET_PAID = Regex("^.*[^\\s\\-+] $AMOUNT$", RegexOption.IGNORE_CASE)
+private val WALLET_PAID_SGD = Regex("^.*[^\\s\\-+] (?:SGD|S\\$|\\$) ?$DECIMALS$", RegexOption.IGNORE_CASE)
 
 /** Money that did not move, or came back. */
 private val UNDONE = Regex(

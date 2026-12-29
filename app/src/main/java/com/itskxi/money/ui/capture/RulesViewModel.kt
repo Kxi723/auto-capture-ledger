@@ -9,13 +9,14 @@ import com.itskxi.money.MoneyApplication
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.capture.CaptureAccounts
+import com.itskxi.money.data.capture.CaptureApps
 import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.PaymentRecorder
 import com.itskxi.money.data.capture.PaymentSource
 import com.itskxi.money.data.capture.accountFor
 import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.CategoryKind
-import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.NoticeAmount
 import com.itskxi.money.domain.NoticeReading
 import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.PaymentRule
@@ -24,7 +25,7 @@ import com.itskxi.money.domain.RULE_WORDS_MAX
 import com.itskxi.money.domain.RULE_WORDS_MIN
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
-import com.itskxi.money.domain.firstAmountSen
+import com.itskxi.money.domain.noticeAmount
 import com.itskxi.money.domain.ruleWordChoices
 import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.ui.add.CategoryOption
@@ -45,7 +46,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 /** A notification a rule can be made from, word for word. */
-data class RuleSampleUi(val id: String, val app: PaymentApp, val title: String, val text: String, val at: LocalDateTime)
+data class RuleSampleUi(val id: String, val packageName: String, val title: String, val text: String, val at: LocalDateTime)
 
 /** Everything the Rules page shows. */
 data class RulesUiState(
@@ -53,7 +54,8 @@ data class RulesUiState(
     val rules: PaymentRules = PaymentRules(),
     /** Notifications of the last week that no rule fits, newest first. */
     val unread: List<RuleSampleUi> = emptyList(),
-    /** MYR accounts. */
+    /** Apps that are read, by package name and with the name to show. */
+    val apps: Map<String, String> = emptyMap(),
     val accounts: List<AccountOption> = emptyList(),
     val expenseCategories: List<CategoryOption> = emptyList(),
     val incomeCategories: List<CategoryOption> = emptyList(),
@@ -72,17 +74,20 @@ data class RuleForm(
     val id: String? = null,
     val builtIn: BuiltInRule? = null,
     val changed: Boolean = false,
-    val app: PaymentApp = PaymentApp.TNG,
+    val packageName: String = PaymentApp.TNG.packageName,
     val words: String = "",
     val outcome: RuleOutcome = RuleOutcome(RuleResult.EXPENSE),
     val sample: RuleSampleUi? = null,
     val entryId: String? = null,
 ) {
     /** Null without a [sample] to compare with. */
-    val fitsSample: Boolean? get() = sample?.let { PaymentRule("", app, words.trim(), outcome).matches(it.app, it.title, it.text) }
-    val sampleAmountSen: Long? get() = sample?.let { firstAmountSen(it.text) ?: firstAmountSen(it.title) }
+    val fitsSample: Boolean? get() = sample?.let { PaymentRule("", packageName, words.trim(), outcome).matches(it.packageName, it.title, it.text) }
+    val sampleAmount: NoticeAmount? get() = sample?.let { noticeAmount(it.title, it.text) }
+
+    /** Without an amount there is nothing to record, only something to ignore. */
+    val lacksAmount: Boolean get() = sample != null && sampleAmount == null && outcome.result != RuleResult.IGNORE
     val wordChoices: List<String> get() = sample?.let { ruleWordChoices(it.title, it.text) }.orEmpty()
-    val canSave: Boolean get() = outcome.isComplete && (builtIn != null || (words.trim().length >= RULE_WORDS_MIN && fitsSample != false))
+    val canSave: Boolean get() = outcome.isComplete && !lacksAmount && (builtIn != null || (words.trim().length >= RULE_WORDS_MIN && fitsSample != false))
 }
 
 sealed interface RuleEvent {
@@ -101,6 +106,7 @@ class RulesViewModel(
     private val recorder: PaymentRecorder,
     private val accounts: AccountRepository,
     categories: CategoryRepository,
+    private val apps: CaptureApps,
 ) : ViewModel() {
     private val mutableForm = MutableStateFlow<RuleForm?>(null)
 
@@ -111,17 +117,18 @@ class RulesViewModel(
     val events: Flow<RuleEvent> = eventChannel.receiveAsFlow()
 
     val state: StateFlow<RulesUiState> = combine(
-        captures.rules,
+        combine(captures.rules, apps.added, ::Pair),
         captures.observeUnread(),
         accounts.observeActive(),
         categories.observe(CategoryKind.EXPENSE),
         categories.observe(CategoryKind.INCOME),
-    ) { rules, unread, accountList, expense, income ->
+    ) { (rules, added), unread, accountList, expense, income ->
         RulesUiState(
             loading = false,
             rules = rules,
-            unread = unread.mapNotNull { row -> PaymentApp.of(row.packageName)?.let { RuleSampleUi(row.id, it, row.title, row.text, row.postedAt) } },
-            accounts = accountList.filter { it.currency == MYR }.map { AccountOption(it.id, it.name) },
+            unread = unread.map { RuleSampleUi(it.id, it.packageName, it.title, it.text, it.postedAt) },
+            apps = PaymentApp.entries.associate { it.packageName to it.label } + added.associate { it.packageName to it.label },
+            accounts = accountList.map { AccountOption(it.id, it.name, it.currency) },
             expenseCategories = categoryTree(expense),
             incomeCategories = categoryTree(income),
         )
@@ -144,13 +151,13 @@ class RulesViewModel(
         viewModelScope.launch {
             // Shows what the app does by itself, so a transfer names its accounts.
             val usual = if (rule == BuiltInRule.TNG_OWN && changed == null) ownTransfer() else RuleOutcome(rule.usual)
-            mutableForm.value = RuleForm(builtIn = rule, changed = changed != null, app = rule.app, outcome = changed ?: usual)
+            mutableForm.value = RuleForm(builtIn = rule, changed = changed != null, packageName = rule.app.packageName, outcome = changed ?: usual)
         }
     }
 
     /** A rule for a notification that none fits. */
     fun makeFrom(sample: RuleSampleUi) {
-        mutableForm.value = RuleForm(app = sample.app, sample = sample).withFirstWords()
+        mutableForm.value = RuleForm(packageName = sample.packageName, sample = sample).withFirstWords().let { if (it.lacksAmount) it.copy(outcome = RuleOutcome(RuleResult.IGNORE)) else it }
     }
 
     /** A rule for the notification an entry was made from; the one that read it, when it is the owner's. */
@@ -158,13 +165,12 @@ class RulesViewModel(
         mutableForm.value = null
         viewModelScope.launch {
             val capture = captures.ofEntry(entryId)
-            val app = PaymentApp.of(capture?.packageName)
-            if (capture == null || app == null) {
+            if (capture == null || !apps.reads(capture.packageName)) {
                 eventChannel.send(RuleEvent.NoMessage)
                 return@launch
             }
-            val sample = RuleSampleUi(capture.id, app, capture.title, capture.text, capture.postedAt)
-            val own = captures.rules.value.ownFor(app, capture.title, capture.text)
+            val sample = RuleSampleUi(capture.id, capture.packageName, capture.title, capture.text, capture.postedAt)
+            val own = captures.rules.value.ownFor(capture.packageName, capture.title, capture.text)
             val reading = captures.read(capture)
             val outcome = when {
                 reading !is NoticeReading.Payment -> RuleOutcome(RuleResult.EXPENSE)
@@ -173,11 +179,11 @@ class RulesViewModel(
                 else -> RuleOutcome(reading.rule?.usual ?: RuleResult.EXPENSE)
             }
             mutableForm.value = own?.toForm()?.copy(sample = sample, entryId = entryId)
-                ?: RuleForm(app = app, sample = sample, entryId = entryId, outcome = outcome).withFirstWords()
+                ?: RuleForm(packageName = capture.packageName, sample = sample, entryId = entryId, outcome = outcome).withFirstWords()
         }
     }
 
-    fun setApp(app: PaymentApp) = mutableForm.update { it?.copy(app = app) }
+    fun setApp(packageName: String) = mutableForm.update { it?.copy(packageName = packageName) }
 
     fun setWords(words: String) = mutableForm.update { it?.copy(words = words.replace('\n', ' ').take(RULE_WORDS_MAX)) }
 
@@ -204,7 +210,7 @@ class RulesViewModel(
             val added = if (form.builtIn != null) {
                 captures.changeBuiltIn(form.builtIn, outcome.takeUnless { it == RuleOutcome(form.builtIn.usual) }, form.entryId)
             } else {
-                captures.saveRule(PaymentRule(form.id ?: UUID.randomUUID().toString(), form.app, form.words.trim(), outcome), form.entryId)
+                captures.saveRule(PaymentRule(form.id ?: UUID.randomUUID().toString(), form.packageName, form.words.trim(), outcome), form.entryId)
             }
             eventChannel.send(RuleEvent.Saved(added))
         }
@@ -224,12 +230,17 @@ class RulesViewModel(
         }
     }
 
+    /** Empties the list of notifications no rule fits. */
+    fun clearUnread() {
+        viewModelScope.launch { captures.clearUnread() }
+    }
+
     private suspend fun ownTransfer(): RuleOutcome {
         val wallet = accountFor(PaymentSource.Tng, accounts.observeActive().first(), captureAccounts.chosen.value[PaymentSource.Tng.key])?.id
         return RuleOutcome(RuleResult.TRANSFER, wallet?.let { recorder.ownBank(it) }, wallet)
     }
 
-    private fun PaymentRule.toForm() = RuleForm(id = id, app = app, words = words, outcome = outcome)
+    private fun PaymentRule.toForm() = RuleForm(id = id, packageName = packageName, words = words, outcome = outcome)
 
     private fun RuleForm.withFirstWords() = copy(words = wordChoices.firstOrNull().orEmpty())
 
@@ -237,7 +248,7 @@ class RulesViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
-                with(app.container) { RulesViewModel(captureRepository, captureAccounts, paymentRecorder, accountRepository, categoryRepository) }
+                with(app.container) { RulesViewModel(captureRepository, captureAccounts, paymentRecorder, accountRepository, categoryRepository, captureApps) }
             }
         }
     }

@@ -4,12 +4,12 @@ import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.NoticeReading
-import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.PaymentNotice
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.PaymentRules
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.TransactionStatus
+import com.itskxi.money.domain.noticeAmount
 import com.itskxi.money.domain.readNotice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,14 +22,15 @@ import java.util.UUID
 
 /**
  * Payments read from notifications, kept on the phone for 30 days so none is recorded twice and those without
- * an account can wait for one (docs/PLAN.md, section 7.2). What has an amount but fits no rule is kept for a week,
- * so the owner can make a rule from it.
+ * an account can wait for one (docs/PLAN.md, section 7.2). Of the apps the owner chose, what fits no rule is kept for a
+ * week, so a rule can be made from it.
  */
 class CaptureRepository(
     database: CaptureDatabase,
     private val recorder: PaymentRecorder,
     private val transactions: TransactionRepository,
     private val ruleStore: PaymentRuleStore,
+    private val apps: CaptureApps,
     private val clock: Clock,
 ) {
     private val dao = database.captureDao()
@@ -48,15 +49,19 @@ class CaptureRepository(
     fun notice(capture: CaptureEntity): PaymentNotice? = (read(capture) as? NoticeReading.Payment)?.notice
 
     fun read(capture: CaptureEntity): NoticeReading {
-        val app = PaymentApp.of(capture.packageName) ?: return NoticeReading.Nothing
-        return readNotice(app, capture.title, capture.text, ruleStore.rules.value, recorder.accounts::isOwner)
+        if (!apps.reads(capture.packageName)) return NoticeReading.Nothing
+        return readNotice(capture.packageName, capture.title, capture.text, ruleStore.rules.value, recorder.accounts::isOwner)
     }
+
+    /** What paid: a card, the eWallet itself, or an app the owner added. */
+    fun source(capture: CaptureEntity, notice: PaymentNotice): PaymentSource =
+        apps.of(capture.packageName)?.let(PaymentSource::app) ?: notice.card?.let(PaymentSource::card) ?: PaymentSource.Tng
 
     /** The notification that entry [entryId] was made from, while it is still kept. */
     suspend fun ofEntry(entryId: String): CaptureEntity? = dao.byEntry(entryId)
 
     /**
-     * Records the payment a notification tells about. Offers without an amount, messages with one-time codes, what a
+     * Records the payment a notification tells about. Apps the owner did not choose, messages with one-time codes, what a
      * rule ignores, and repeats of the same message are dropped without being stored.
      *
      * @return true when it was a new payment.
@@ -76,8 +81,11 @@ class CaptureRepository(
                 }
                 NoticeReading.Unread -> {
                     deleteOld()
-                    unread.deleteSame(packageName, capture.title, capture.text)
+                    // Equal messages with an amount can be two payments; news is shown once.
+                    val since = if (noticeAmount(capture.title, capture.text) != null) postedAt.minusSeconds(REPEAT_SECONDS) else postedAt.minusDays(UNREAD_DAYS)
+                    unread.deleteSame(packageName, capture.title, capture.text, since)
                     unread.insert(UnreadEntity(capture.id, packageName, capture.title, capture.text, postedAt))
+                    unread.keepNewest(UNREAD_MAX)
                     false
                 }
                 NoticeReading.Ignored, NoticeReading.Nothing -> false
@@ -94,7 +102,7 @@ class CaptureRepository(
     suspend fun recordWaiting(source: PaymentSource? = null): Int = mutex.withLock { recordWaitingNow(source) }
 
     private suspend fun recordWaitingNow(source: PaymentSource?): Int = dao.waiting()
-        .filter { row -> notice(row)?.let { source == null || it.source.key == source.key } == true }
+        .filter { row -> notice(row)?.let { source == null || source(row, it).key == source.key } == true }
         .count { record(it) is RecordResult.Added }
 
     private suspend fun record(capture: CaptureEntity): RecordResult? {
@@ -104,12 +112,13 @@ class CaptureRepository(
             kind = notice.kind,
             amountSen = notice.amountSen,
             person = notice.person,
-            source = notice.source,
+            source = source(capture, notice),
             at = capture.postedAt.truncatedTo(ChronoUnit.MINUTES),
             entrySource = EntrySource.NOTIFICATION,
             outcome = notice.outcome,
+            currency = notice.currency,
         )
-        val result = recorder.record(payment, taken = dao.entryIds().toSet())
+        val result = recorder.record(payment, taken = dao.entryIdsOf(capture.packageName).toSet(), heardElsewhere = dao.entryIdsOfOthers(capture.packageName).toSet())
         when (result) {
             is RecordResult.Added -> dao.setEntry(capture.id, result.entryId)
             is RecordResult.AlreadyThere -> dao.setEntry(capture.id, result.entryId)
@@ -128,6 +137,16 @@ class CaptureRepository(
 
     /** Changes a built-in rule, or puts it back with null; see [saveRule]. */
     suspend fun changeBuiltIn(rule: BuiltInRule, outcome: RuleOutcome?, entryId: String? = null): Int = change(entryId) { ruleStore.change(rule, outcome) }
+
+    /** Forgets what no rule fitted. */
+    suspend fun clearUnread() = mutex.withLock { unread.clear() }
+
+    /** Stops reading an app the owner added: its rules and its unread notifications go, its entries stay. */
+    suspend fun removeApp(packageName: String) = mutex.withLock {
+        apps.remove(packageName)
+        ruleStore.deleteOf(packageName)
+        unread.deleteOf(packageName)
+    }
 
     /** Entries it made stay as they are. */
     fun deleteRule(id: String) = ruleStore.delete(id)
@@ -175,10 +194,10 @@ class CaptureRepository(
         const val KEEP_DAYS = 30L
         const val UNREAD_DAYS = 7L
 
+        /** A chatty app must not fill the phone. */
+        private const val UNREAD_MAX = 200
+
         /** Longer apart, equal messages are two payments. Taking one for a repeat would lose it; the other way round the owner sees both. */
         private const val REPEAT_SECONDS = 20L
     }
 }
-
-/** What paid: a card, or the eWallet itself. */
-val PaymentNotice.source: PaymentSource get() = card?.let(PaymentSource::card) ?: PaymentSource.Tng
