@@ -6,10 +6,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.itskxi.money.MoneyApplication
+import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.capture.CaptureAccounts
 import com.itskxi.money.data.capture.CaptureApp
 import com.itskxi.money.data.capture.CaptureApps
-import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.capture.CaptureRepository
 import com.itskxi.money.data.capture.PaymentRecorder
 import com.itskxi.money.data.capture.PaymentSource
@@ -31,8 +31,8 @@ data class PaymentSourceUi(
     val accountId: String?,
     /** Payments that came before it had an account; they are added once it is chosen. */
     val waiting: Int = 0,
-    /** Accounts in Singapore dollars fit too. */
-    val anyCurrency: Boolean = false,
+    /** Accounts in this currency can pay for it. */
+    val fits: (currency: String) -> Boolean = { true },
 )
 
 /** Everything the Auto-add payments page shows. */
@@ -41,7 +41,7 @@ data class CaptureUiState(
     val loading: Boolean = true,
     /** The owner allowed notification access in the phone's settings. */
     val allowed: Boolean = false,
-    /** Accounts that payments can go to; empty until there is one. The built-in sources take only MYR ones. */
+    /** Accounts that payments can go to; empty until there is one. Not every source takes all of them, see [PaymentSourceUi.fits]. */
     val accounts: List<AccountOption> = emptyList(),
     /** The owner's name as banks write it, or empty. */
     val ownName: String = "",
@@ -107,7 +107,7 @@ class CaptureViewModel(
             sources = (payers + seen.map { it.first }).distinctBy { it.key }.map { source ->
                 val account = accountFor(source, accountList, chosen[source.key])?.id
                 val waiting = if (account != null) 0 else seen.count { (from, open) -> open && from.key == source.key }
-                PaymentSourceUi(source.key, source.label, account, waiting, source.anyCurrency)
+                PaymentSourceUi(source.key, source.label, account, waiting, source::fits)
             },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CaptureUiState())

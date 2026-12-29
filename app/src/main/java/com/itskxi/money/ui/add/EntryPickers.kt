@@ -52,12 +52,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.itskxi.money.R
-import com.itskxi.money.domain.MYR
-import com.itskxi.money.domain.SGD
+import com.itskxi.money.domain.Currencies
+import com.itskxi.money.domain.CurrencyPair
 import com.itskxi.money.domain.amountInputText
 import com.itskxi.money.domain.parseAmountSen
 import com.itskxi.money.domain.parseRateMicros
 import com.itskxi.money.domain.rateText
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -178,9 +179,9 @@ fun AccountPickerSheet(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
-                            if (account.currency == SGD) {
+                            if (account.currency != Currencies.home) {
                                 Text(
-                                    text = stringResource(R.string.add_currency_code_sgd),
+                                    text = account.currency,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.inkMuted,
@@ -345,14 +346,14 @@ fun EntryDateTimePicker(
  * @param currentFeeSen current fee in minor units (0 opens with an empty field).
  * @param onConfirm called with the validated non-negative fee in minor units.
  * @param onDismiss closes the dialog without changing the fee.
- * @param currency currency code of the paying account ("MYR" or "SGD"); controls the prefix.
+ * @param currency currency code of the paying account; controls the prefix.
  */
 @Composable
 fun TransferFeeDialog(
     currentFeeSen: Long,
     onConfirm: (Long) -> Unit,
     onDismiss: () -> Unit,
-    currency: String = MYR,
+    currency: String = Currencies.home,
 ) {
     val colors = MoneyTheme.colors
     var inputText by remember(currentFeeSen) {
@@ -365,9 +366,7 @@ fun TransferFeeDialog(
     }
     val isValid = parsedSen != null
     val isError = inputText.isNotBlank() && !isValid
-    val currencyPrefix = stringResource(
-        if (currency == SGD) R.string.add_currency_sgd else R.string.add_currency_rm,
-    )
+    val currencyPrefix = symbolOf(currency)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -428,7 +427,7 @@ fun TransferFeeDialog(
 }
 
 /**
- * Dialog for entering a custom MYR-per-SGD exchange rate for the current entry, or reverting to
+ * Dialog for entering a custom exchange rate for the current entry, or reverting to
  * the latest downloaded rate when a custom rate is active.
  *
  * @param currentRateMicros current rate in micros to prefill, or null when no rate is set yet.
@@ -436,6 +435,7 @@ fun TransferFeeDialog(
  * @param onConfirm called with the validated rate in micros from [parseRateMicros].
  * @param onUseToday reverts to the downloaded rate (passes null to the ViewModel).
  * @param onDismiss closes the dialog without changing the rate.
+ * @param foreign the currency the rate is for one of.
  */
 @Composable
 fun ExchangeRateDialog(
@@ -444,6 +444,7 @@ fun ExchangeRateDialog(
     onConfirm: (Long) -> Unit,
     onUseToday: () -> Unit,
     onDismiss: () -> Unit,
+    foreign: String = Currencies.travel,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         ExchangeRateDialogContent(
@@ -452,6 +453,7 @@ fun ExchangeRateDialog(
             onConfirm = onConfirm,
             onUseToday = onUseToday,
             onDismiss = onDismiss,
+            foreign = foreign,
         )
     }
 }
@@ -474,13 +476,15 @@ fun ExchangeRateDialogContent(
     onConfirm: (Long) -> Unit,
     onUseToday: () -> Unit,
     onDismiss: () -> Unit,
+    foreign: String = Currencies.travel,
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
     var inputText by remember(currentRateMicros) {
         mutableStateOf(currentRateMicros?.let(::rateText).orEmpty())
     }
-    val parsedRate = parseRateMicros(inputText)
+    val pair = CurrencyPair(Currencies.home, foreign)
+    val parsedRate = parseRateMicros(inputText, pair)
     val isValid = parsedRate != null
     val isError = inputText.isNotBlank() && !isValid
     val showUseToday = rateDate == null && currentRateMicros != null
@@ -507,7 +511,7 @@ fun ExchangeRateDialogContent(
                 onValueChange = { inputText = it },
                 prefix = {
                     Text(
-                        text = stringResource(R.string.add_rate_prefix),
+                        text = stringResource(R.string.add_rate_prefix, foreign, symbolOf(Currencies.home)),
                         modifier = Modifier.padding(end = 4.dp),
                     )
                 },
@@ -521,7 +525,7 @@ fun ExchangeRateDialogContent(
                 supportingText = if (!isValid) {
                     {
                         Text(
-                            text = stringResource(R.string.add_rate_error),
+                            text = stringResource(if (pair == Currencies.Usual) R.string.add_rate_error else R.string.add_rate_error_other),
                             color = if (isError) colors.danger else colors.inkMuted,
                         )
                     }

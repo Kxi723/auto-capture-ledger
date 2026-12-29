@@ -5,7 +5,7 @@ import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.db.PersonDao
 import com.itskxi.money.data.db.PersonEntity
 import com.itskxi.money.data.db.TransactionEntity
-import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.SplitShare
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
@@ -113,7 +113,7 @@ class SplitRepository(private val database: MoneyDatabase, private val clock: Cl
 
     /** IOUs are in ringgit only. */
     private suspend fun isPlainRinggit(entry: TransactionEntity): Boolean =
-        entry.originalCurrency == null && database.accountDao().byId(entry.accountId)?.currency == MYR
+        entry.originalCurrency == null && database.accountDao().byId(entry.accountId)?.currency == Currencies.home
 }
 
 /** The id of the person called [name] (cleaned already), adding them when they are new. */

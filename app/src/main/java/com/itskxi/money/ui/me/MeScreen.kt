@@ -41,7 +41,9 @@ import com.itskxi.money.data.ai.AiResult
 import com.itskxi.money.data.capture.PaymentNotificationListener
 import com.itskxi.money.data.update.CheckResult
 import com.itskxi.money.data.update.UpdateState
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.rateText
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.MePage
 import com.itskxi.money.ui.budgets.MonthBudgets
 import com.itskxi.money.ui.budgets.observeThisMonth
@@ -72,7 +74,8 @@ data class MeActions(
     val onOpenAiKey: () -> Unit = {},
     val onSetPalette: (ThemePalette) -> Unit = {},
     val onSetCountPending: (Boolean) -> Unit = {},
-    val onSetSingaporeMode: (Boolean) -> Unit = {},
+    val onSetTravelMode: (Boolean) -> Unit = {},
+    val onOpenCurrencies: () -> Unit = {},
     /** The owner turned adding payments off on purpose. */
     val onDismissCaptureNotice: () -> Unit = {},
     val onCheckForUpdate: () -> Unit = {},
@@ -175,6 +178,19 @@ fun MeRoute(
         )
     }
     var exporting by rememberSaveable { mutableStateOf(false) }
+    var choosingCurrencies by rememberSaveable { mutableStateOf(false) }
+    if (choosingCurrencies) {
+        val settings = container.currencySettings
+        val locks by produceState<CurrencyLocks?>(null) { value = CurrencyLocks(home = !settings.canChangeHome(), travel = !settings.canChangeTravel()) }
+        // A change starts the app's screens again, so the sheet needs no closing.
+        CurrencySheet(
+            Currencies.pair,
+            locks,
+            onHome = { container.applicationScope.launch { settings.setHome(it) } },
+            onTravel = { container.applicationScope.launch { settings.setTravel(it) } },
+            onDismiss = { choosingCurrencies = false },
+        )
+    }
     if (exporting) ExportRoute(onClose = { exporting = false }, onMessage = onMessage)
 
     MeScreen(
@@ -185,7 +201,8 @@ fun MeRoute(
             onOpenAiKey = { editingAiKey = true },
             onSetPalette = { container.preferences.setPaletteName(it.name) },
             onSetCountPending = container.preferences::setCountPending,
-            onSetSingaporeMode = container.fxRates::setSingaporeMode,
+            onSetTravelMode = container.fxRates::setTravelMode,
+            onOpenCurrencies = { choosingCurrencies = true },
             onCheckForUpdate = {
                 scope.launch {
                     when (updater.check(force = true)) {
@@ -276,12 +293,19 @@ fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier
                 onChange = actions.onSetCountPending,
             )
             RowDivider()
+            PageRow(
+                MoneyIcons.Wallet,
+                stringResource(R.string.currencies_title),
+                stringResource(R.string.currencies_value, Currencies.home, Currencies.travel),
+                onClick = actions.onOpenCurrencies,
+            )
+            RowDivider()
             SwitchRow(
                 icon = MoneyIcons.Globe,
-                title = stringResource(R.string.me_singapore),
-                hint = singaporeHint(state.fx),
-                checked = state.fx.singaporeMode,
-                onChange = actions.onSetSingaporeMode,
+                title = stringResource(R.string.me_singapore, Currencies.of(Currencies.travel)?.plural.orEmpty()),
+                hint = travelHint(state.fx),
+                checked = state.fx.travelMode,
+                onChange = actions.onSetTravelMode,
             )
         }
 
@@ -347,10 +371,10 @@ private fun budgetValue(budgets: MonthBudgets?, hide: Boolean): String? {
 
 /** The rate is only of interest while it is used. */
 @Composable
-private fun singaporeHint(fx: FxState): String {
-    if (!fx.singaporeMode) return stringResource(R.string.me_singapore_hint)
+private fun travelHint(fx: FxState): String {
+    if (!fx.travelMode) return stringResource(R.string.me_singapore_hint, Currencies.travel)
     val rate = fx.rateMicros ?: return stringResource(R.string.me_singapore_no_rate)
-    return stringResource(R.string.me_singapore_rate, rateText(rate), fx.rateDate?.format(ShortDay).orEmpty())
+    return stringResource(R.string.me_singapore_rate, Currencies.travel, symbolOf(Currencies.home), rateText(rate), fx.rateDate?.format(ShortDay).orEmpty())
 }
 
 /** When the last backup was made, or why there is none. */

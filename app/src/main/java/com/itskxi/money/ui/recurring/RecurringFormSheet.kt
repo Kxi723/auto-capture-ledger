@@ -68,17 +68,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.domain.ADD_SHEET_TYPES
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.ENTRY_NOTE_MAX
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.REPEAT_EVERY_MAX
 import com.itskxi.money.domain.RecurringDraft
 import com.itskxi.money.domain.RepeatUnit
-import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.amountInputText
 import com.itskxi.money.domain.nextRepeat
 import com.itskxi.money.domain.parseAmountSen
 import com.itskxi.money.domain.problems
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.ui.add.AccountPickerSheet
 import com.itskxi.money.ui.add.CategoryGrid
@@ -269,10 +270,8 @@ fun RecurringFormContent(
 
     val activeCurrency = selectedAccountOption?.currency
         ?: editing?.takeIf { it.draft.accountId == effectiveAccountId }?.currency
-        ?: MYR
-    val currencyPrefix = stringResource(
-        if (activeCurrency == SGD) R.string.recurring_currency_sgd else R.string.recurring_currency_rm,
-    )
+        ?: Currencies.home
+    val currencyPrefix = symbolOf(activeCurrency)
 
     val parsedAmountSen = parseAmountSen(amountText)?.takeIf { it > 0L }
     val amountError = amountText.isNotBlank() && parsedAmountSen == null

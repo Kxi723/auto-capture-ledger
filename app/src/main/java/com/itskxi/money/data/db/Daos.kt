@@ -13,6 +13,13 @@ import java.time.LocalDateTime
 /** Accounts, excluding soft-deleted ones. */
 @Dao
 interface AccountDao {
+    /** Also archived ones, whose balance is still shown. */
+    @Query("SELECT EXISTS (SELECT 1 FROM accounts WHERE currency = :currency AND deletedAt IS NULL)")
+    suspend fun hasCurrency(currency: String): Boolean
+
+    @Query("UPDATE accounts SET currency = :to WHERE currency = :from")
+    suspend fun changeCurrency(from: String, to: String)
+
     @Upsert
     suspend fun upsert(account: AccountEntity)
 
@@ -128,6 +135,9 @@ interface PersonDao {
 /** Ledger entries, excluding soft-deleted ones, newest first. */
 @Dao
 interface TransactionDao {
+    @Query("SELECT EXISTS (SELECT 1 FROM transactions WHERE deletedAt IS NULL)")
+    suspend fun hasAny(): Boolean
+
     @Upsert
     suspend fun upsert(transaction: TransactionEntity)
 

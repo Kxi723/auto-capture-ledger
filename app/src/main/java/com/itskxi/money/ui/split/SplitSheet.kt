@@ -56,10 +56,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.SplitProblem
 import com.itskxi.money.domain.amountInputText
 import com.itskxi.money.domain.formatSen
 import com.itskxi.money.domain.parseAmountSen
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.HIDDEN_AMOUNT
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
@@ -410,7 +412,7 @@ private fun SharerRow(
                 ) {
                     if (!hideAmounts) {
                         Text(
-                            text = stringResource(R.string.split_currency_rm),
+                            text = symbolOf(Currencies.home),
                             style = MoneyTheme.type.rowMeta.copy(
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,

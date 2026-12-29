@@ -39,6 +39,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
@@ -84,7 +85,7 @@ fun LedgerHeader(
     calendar: @Composable () -> Unit = {},
 ) {
     val colors = MoneyTheme.colors
-    val summaryCurrency = accountFilter?.currency ?: "MYR"
+    val summaryCurrency = accountFilter?.currency ?: Currencies.home
 
     Column(
         modifier = modifier

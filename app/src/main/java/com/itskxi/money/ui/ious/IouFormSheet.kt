@@ -55,6 +55,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.ENTRY_NOTE_MAX
 import com.itskxi.money.domain.IOU_MONEY_TYPES
 import com.itskxi.money.domain.IouDraft
@@ -66,6 +67,7 @@ import com.itskxi.money.domain.iouFormOptions
 import com.itskxi.money.domain.parseAmountSen
 import com.itskxi.money.domain.problems
 import com.itskxi.money.domain.settlingAmount
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.ui.add.AccountPickerSheet
 import com.itskxi.money.ui.add.EntryDateTimePicker
@@ -327,7 +329,7 @@ fun IouFormContent(
                 value = amountText,
                 onValueChange = { amountText = it },
                 label = { Text(stringResource(R.string.ious_form_amount_label)) },
-                prefix = { Text(stringResource(R.string.ious_currency_rm)) },
+                prefix = { Text(symbolOf(Currencies.home)) },
                 singleLine = true,
                 isError = amountError || isTooMuch,
                 textStyle = MoneyTheme.type.rowAmount.copy(

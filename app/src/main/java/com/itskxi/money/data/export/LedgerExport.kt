@@ -5,6 +5,7 @@ import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.PersonEntity
 import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.data.inMyr
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.formatSen
@@ -23,9 +24,9 @@ sealed interface Cell {
     data object Empty : Cell
 }
 
-val EXPORT_HEADER = listOf(
+val EXPORT_HEADER: List<String> get() = listOf(
     "Date", "Type", "Category", "Subcategory", "Account", "To account", "Amount", "Currency", "Fee",
-    "Amount in MYR", "Original amount", "Original currency", "Person", "Note", "Status", "Received amount", "Received currency",
+    "Amount in ${Currencies.home}", "Original amount", "Original currency", "Person", "Note", "Status", "Received amount", "Received currency",
 )
 
 /** The entries as table rows under [EXPORT_HEADER], oldest first. Amounts are positive; Type tells the direction. */

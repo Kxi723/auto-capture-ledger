@@ -1,6 +1,7 @@
 package com.itskxi.money.ui.me
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,12 +13,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.data.FxState
 import com.itskxi.money.data.ai.AiModelInfo
 import com.itskxi.money.data.update.AppUpdate
 import com.itskxi.money.data.update.UpdateState
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.budgetProgress
 import com.itskxi.money.ui.MePage
 import com.itskxi.money.ui.budgets.BudgetUi
@@ -50,7 +53,7 @@ class MeScreenshotTest {
 
     private fun me(palette: ThemePalette) = MeUiState(
         backup = BackupUiState(driveConnected = true, lastBackupAt = LocalDateTime.of(2026, 12, 18, 9, 0)),
-        fx = FxState(rateMicros = 3_209_100, rateDate = LocalDate.of(2026, 12, 18), singaporeMode = true),
+        fx = FxState(rateMicros = 3_209_100, rateDate = LocalDate.of(2026, 12, 18), travelMode = true),
         palette = palette,
         aiOn = true,
         captureOn = true,
@@ -133,5 +136,15 @@ class MeScreenshotTest {
                 ) }
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/me-ai-key.png")
+    }
+
+    @Test
+    fun currencies() = shoot("me-currencies", ThemePalette.Light) {
+        CurrencyContent(Currencies.Usual, CurrencyLocks(home = true, travel = false), {}, {}, Modifier.background(MoneyTheme.colors.bgSurface).padding(top = 20.dp))
+    }
+
+    @Test
+    fun currencyList() = shoot("me-currency-list", ThemePalette.Dark) {
+        CurrencyContent(Currencies.Usual, CurrencyLocks(home = false, travel = false), {}, {}, Modifier.background(MoneyTheme.colors.bgSurface).padding(top = 20.dp), choosing = false)
     }
 }

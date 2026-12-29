@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
@@ -17,11 +16,14 @@ import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.testFxRates
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
+import com.itskxi.money.domain.Currencies
+import com.itskxi.money.domain.CurrencyPair
 import com.itskxi.money.domain.EntryProblem
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.accounts.AccountsViewModel
+import com.itskxi.money.ui.closeAfter
 import com.itskxi.money.ui.ledger.LedgerViewModel
 import com.itskxi.money.ui.stats.StatsViewModel
 import kotlinx.coroutines.Dispatchers
@@ -141,7 +143,7 @@ class AddEntryCurrencyTest {
         viewModel.selectAccount(card)
         state { it.currency == SGD && it.accountId == card }
 
-        rates.setSingaporeMode(true)
+        rates.setTravelMode(true)
         viewModel.start()
         assertEquals(SGD, state { it.amountSen == 0L }.currency)
     }
@@ -172,5 +174,49 @@ class AddEntryCurrencyTest {
         assertEquals(3851L, all.summary.spentSen)
         assertEquals(3851L, all.categories.single().amountSen)
         assertEquals(all.summary.spentSen, all.pace!!.spent.last())
+    }
+
+    @Test
+    fun anEntryOfAnEarlierTripKeepsItsCurrencyAndRate() = runTest {
+        rates.refresh()
+        openWith("1200")
+        viewModel.selectAccount(card)
+        viewModel.toggleCurrency()
+        state { it.currency == SGD && it.rateMicros != null }
+        viewModel.save()
+        viewModel.events.first()
+        val old = ledger.observeAllActive().first().single { it.type == TransactionType.EXPENSE }
+        try {
+            // Now the owner goes somewhere else.
+            Currencies.use(CurrencyPair(MYR, "THB"))
+            rates.forget()
+            viewModel.start(old.id)
+            val edit = state { it.isEdit }
+            assertEquals(listOf<Any?>("1200", SGD, SGD, 3_209_100L, true), listOf(edit.keypadText, edit.currency, edit.foreign, edit.rateMicros, edit.canSave))
+            viewModel.pressKey('0')
+            state { it.amountSen == 12_000L }
+            viewModel.save()
+            viewModel.events.first()
+            val saved = ledger.byId(old.id)!!
+            assertEquals(listOf<Any?>(38_509L, 12_000L, SGD, 3_209_100L), listOf(saved.amountSen, saved.originalAmountMinor, saved.originalCurrency, saved.fxRateMicros))
+
+            // Two currencies beside the main one would need two rates, so that cannot be saved.
+            viewModel.start(old.id)
+            state { it.isEdit && it.currency == SGD }
+            val baht = accounts.create(AccountDraft("Baht", AccountType.CASH, "bank", currency = "THB"))
+            state { it.accounts.any { account -> account.id == baht } }
+            viewModel.selectAccount(baht)
+            assertFalse(state { it.accountId == baht }.canSave)
+            // The rate of that trip is not taken for another currency.
+            viewModel.toggleCurrency()
+            val other = state { it.currency == MYR }
+            assertNull(other.rateMicros)
+            assertEquals("THB", other.foreign)
+            viewModel.setRate(130_000)
+            val typed = state { it.rateMicros == 130_000L }
+            assertEquals("THB" to true, typed.converted?.currency to typed.canSave)
+        } finally {
+            Currencies.use(Currencies.Usual)
+        }
     }
 }

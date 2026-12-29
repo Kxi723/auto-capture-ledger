@@ -86,23 +86,25 @@ import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.domain.ADD_SHEET_TYPES
 import com.itskxi.money.domain.AmountKeypad
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.EntryProblem
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.rateText
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.ai.AiRow
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
+import kotlinx.coroutines.flow.drop
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.drop
 
 private val ScreenHorizontalPadding = 14.dp
 private val HeaderButtonSize = 48.dp
@@ -415,6 +417,7 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
     if (showRateDialog) {
         ExchangeRateDialog(
             currentRateMicros = state.rateMicros,
+            foreign = state.foreign,
             rateDate = state.rateDate,
             onConfirm = { rateMicros ->
                 actions.onSetRate(rateMicros)
@@ -544,14 +547,14 @@ private fun AmountPanel(state: AddEntryUiState, problem: String?, onSwapAccounts
                 )
             }
             if (state.type == TransactionType.TRANSFER) SwapButton(onSwapAccounts)
-            CurrencyTogglePill(currency = state.currency, onClick = onToggleCurrency)
+            CurrencyTogglePill(currency = state.currency, foreign = state.foreign, onClick = onToggleCurrency)
         }
         AnimatedVisibility(
             visible = state.usesRate,
             enter = expandVertically(tween(MoneyMotion.FAST_MILLIS, easing = MoneyMotion.Standard)) + fadeIn(tween(MoneyMotion.FAST_MILLIS)),
             exit = shrinkVertically(tween(MoneyMotion.FAST_MILLIS, easing = MoneyMotion.Standard)) + fadeOut(tween(MoneyMotion.FAST_MILLIS)),
         ) {
-            RateInfoRow(converted = state.converted, rateMicros = state.rateMicros, rateDate = state.rateDate, onEditRate = onEditRate)
+            RateInfoRow(converted = state.converted, foreign = state.foreign, rateMicros = state.rateMicros, rateDate = state.rateDate, onEditRate = onEditRate)
         }
     }
 }
@@ -596,28 +599,24 @@ private fun TransferShortcuts(shortcuts: List<TransferShortcutUi>, onApply: (Tra
 }
 
 /**
- * Pill button on the right of the amount that toggles between MYR and SGD while preserving
+ * Pill button on the right of the amount that toggles between the two currencies while preserving
  * a minimum 44dp touch target around the 34dp visual pill.
  *
- * @param currency currently active currency code ("MYR" or "SGD").
+ * @param currency currently active currency code.
+ * @param foreign the one beside the main currency.
  * @param onClick toggles the active input currency.
  */
 @Composable
 private fun CurrencyTogglePill(
     currency: String,
+    foreign: String,
     onClick: () -> Unit,
 ) {
     val colors = MoneyTheme.colors
-    val isSgd = currency == SGD
-    val currentCode = stringResource(
-        if (isSgd) R.string.add_currency_code_sgd else R.string.add_currency_code_myr,
-    )
-    val otherCode = stringResource(
-        if (isSgd) R.string.add_currency_code_myr else R.string.add_currency_code_sgd,
-    )
-    val description = stringResource(R.string.add_currency_toggle_cd, currentCode, otherCode)
-    val background = if (isSgd) colors.bgAccentSoft else colors.bgSubtle
-    val contentColor = if (isSgd) colors.accentInk else colors.inkSecondary
+    val isForeign = currency != Currencies.home
+    val description = stringResource(R.string.add_currency_toggle_cd, currency, if (isForeign) Currencies.home else foreign)
+    val background = if (isForeign) colors.bgAccentSoft else colors.bgSubtle
+    val contentColor = if (isForeign) colors.accentInk else colors.inkSecondary
 
     Box(
         modifier = Modifier
@@ -638,7 +637,7 @@ private fun CurrencyTogglePill(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = currentCode,
+                text = currency,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = contentColor,
@@ -656,8 +655,8 @@ private fun CurrencyTogglePill(
 }
 
 /**
- * Conversion and exchange-rate row under the amount, shown whenever Singapore dollars
- * are involved in the current entry.
+ * Conversion and exchange-rate row under the amount, shown whenever another currency
+ * is involved in the current entry.
  *
  * @param converted converted amount in the opposite currency, or null when zero or rate is missing.
  * @param rateMicros active exchange rate in micros, or null when no rate is available yet.
@@ -667,6 +666,7 @@ private fun CurrencyTogglePill(
 @Composable
 private fun RateInfoRow(
     converted: ConvertedAmountUi?,
+    foreign: String,
     rateMicros: Long?,
     rateDate: LocalDate?,
     onEditRate: () -> Unit,
@@ -686,11 +686,13 @@ private fun RateInfoRow(
             val rateLabel = if (rateDate != null) {
                 stringResource(
                     R.string.add_rate_value_with_date,
+                    foreign,
+                    symbolOf(Currencies.home),
                     formattedRate,
                     rateDate.format(RateDateFormatter),
                 )
             } else {
-                stringResource(R.string.add_rate_value, formattedRate)
+                stringResource(R.string.add_rate_value, foreign, symbolOf(Currencies.home), formattedRate)
             }
             Row(
                 modifier = Modifier

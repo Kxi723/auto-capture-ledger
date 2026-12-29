@@ -5,7 +5,7 @@ import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.data.inMyr
 import com.itskxi.money.domain.CategoryKind
-import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.TransactionType
 import java.time.LocalDate
 import java.time.YearMonth
@@ -68,7 +68,7 @@ private const val FEE_CATEGORY = "expense.finance.bankfees"
 
 /** The entries with amounts and fees in ringgit, for [monthTotals] and [categoryRanking]. */
 internal fun entriesInMyr(entries: List<TransactionEntity>, accounts: List<AccountEntity>, latestRate: Long?): List<TransactionEntity> {
-    val foreign = accounts.filter { it.currency != MYR }.associate { it.id to it.currency }
+    val foreign = accounts.filter { it.currency != Currencies.home }.associate { it.id to it.currency }
     if (foreign.isEmpty()) return entries
     return entries.map { entry ->
         val currency = foreign[entry.accountId] ?: return@map entry

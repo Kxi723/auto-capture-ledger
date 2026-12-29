@@ -53,10 +53,6 @@
     <string name="accounts_adjust_body">Enter what %1$s shows now. The difference is recorded as an adjustment.</string>
     <string name="accounts_adjust_diff">Adjustment %1$s</string>
     <string name="accounts_adjust_no_change">No change</string>
-    <string name="accounts_currency_rm">RM</string>
-    <string name="accounts_currency_sgd">S$</string>
-    <string name="accounts_editor_currency_myr">MYR (RM)</string>
-    <string name="accounts_editor_currency_sgd">SGD (S$)</string>
 
     <!-- Add entry (task 009). -->
     <string name="add_msg_saved">Saved</string>
@@ -75,7 +71,6 @@
     <string name="add_fee_value">Fee %1$s</string>
     <string name="add_fee_dialog_title">Transfer fee</string>
     <string name="add_fee_amount_error">Enter an amount like 0.50</string>
-    <string name="add_currency_rm">RM</string>
     <string name="add_date_today">Today %1$s</string>
     <string name="add_date_yesterday">Yesterday %1$s</string>
     <string name="add_time_picker_title">Select time</string>
@@ -102,18 +97,24 @@
     <string name="add_problem_account">Pick an account</string>
     <string name="add_problem_to_account">Pick where the money goes</string>
     <string name="add_problem_same_account">From and To must be different accounts</string>
-    <string name="add_currency_sgd">S$</string>
-    <string name="add_currency_code_myr">MYR</string>
-    <string name="add_currency_code_sgd">SGD</string>
     <string name="add_currency_toggle_cd">Currency %1$s, tap for %2$s</string>
     <string name="add_rate_approx">≈ %1$s</string>
-    <string name="add_rate_value">1 SGD = RM %1$s</string>
-    <string name="add_rate_value_with_date">1 SGD = RM %1$s · %2$s</string>
+    <string name="add_rate_value">1 %1$s = %2$s %3$s</string>
+    <string name="add_rate_value_with_date">1 %1$s = %2$s %3$s · %4$s</string>
     <string name="add_rate_set">Set the exchange rate</string>
     <string name="add_rate_edit_cd">Edit exchange rate</string>
     <string name="add_rate_dialog_title">Exchange rate</string>
-    <string name="add_rate_prefix">1 SGD = RM</string>
+    <string name="add_rate_prefix">1 %1$s = %2$s</string>
     <string name="add_rate_error">Enter a rate between 1 and 10</string>
+    <string name="add_rate_error_other">Enter a rate above 0</string>
+    <string name="currencies_title">Currencies</string>
+    <string name="currencies_value">%1$s, %2$s</string>
+    <string name="currencies_home">Main currency</string>
+    <string name="currencies_home_hint">All totals, budgets and IOUs are in it. Choose it first, because it cannot change once there are entries or balances.</string>
+    <string name="currencies_home_locked">All totals, budgets and IOUs are in it. It cannot change any more, because there are entries.</string>
+    <string name="currencies_travel">Second currency</string>
+    <string name="currencies_travel_hint">For trips and accounts in another country. Entries you already have keep their own rate.</string>
+    <string name="currencies_travel_locked">For trips and accounts in another country. It cannot change while you have an account in it.</string>
     <string name="add_rate_use_today">Use today\'s rate</string>
     <string name="add_problem_rate">Set the exchange rate first</string>
 
@@ -189,7 +190,7 @@
     <string name="ledger_detail_original">Original</string>
     <string name="ledger_detail_received">Received</string>
     <string name="ledger_detail_rate">Rate</string>
-    <string name="ledger_detail_rate_value">1 SGD = RM %1$s</string>
+    <string name="ledger_detail_rate_value">1 %1$s = %2$s %3$s</string>
 
     <!-- Me and backup (task 011). -->
     <string name="me_title">Me</string>
@@ -254,7 +255,7 @@
     <string name="me_off">Off</string>
     <string name="me_theme_light">Light</string>
     <string name="me_theme_dark">Dark</string>
-    <string name="me_singapore_hint">Start new entries in SGD when travelling</string>
+    <string name="me_singapore_hint">Start new entries in %1$s when travelling</string>
     <string name="me_backup_failed">Failed</string>
     <string name="me_backup_yesterday">Yesterday</string>
     <string name="backup_drive">Google Drive</string>
@@ -263,8 +264,8 @@
     <string name="me_recurring">Repeating entries</string>
     <string name="me_categories">Categories</string>
     <string name="me_captures">Auto-add payments</string>
-    <string name="me_singapore">Use Singapore dollars</string>
-    <string name="me_singapore_rate">1 SGD = RM %1$s on %2$s</string>
+    <string name="me_singapore">Use %1$s</string>
+    <string name="me_singapore_rate">1 %1$s = %2$s %3$s on %4$s</string>
     <string name="me_singapore_no_rate">The rate loads when you are online</string>
 
     <!-- Import from Money Manager (task 012). -->
@@ -292,7 +293,7 @@
     <string name="import_skip_zero">No amount</string>
     <string name="import_skip_future">Has not happened yet</string>
     <string name="import_skip_same">Transfer to the same account</string>
-    <string name="import_skip_currency">Not in MYR</string>
+    <string name="import_skip_currency">In another currency</string>
     <string name="import_skip_unreadable">Could not be read</string>
     <string name="import_row">Row %1$d</string>
     <string name="import_accounts_hint">Money Manager does not export opening balances. Enter what each account really holds now and the opening balance is worked out for you.</string>
@@ -303,7 +304,7 @@
     <string name="import_archive_hint">Keep the history, hide the card</string>
     <string name="import_balance_now">Balance now (optional)</string>
     <string name="import_balance_invalid">Enter an amount like 123.45</string>
-    <string name="import_balance_file">Entries add up to RM %1$s</string>
+    <string name="import_balance_file">Entries add up to %1$s</string>
     <string name="import_categories_hint">Tap a category to change where its entries go.</string>
     <string name="import_check">Check</string>
     <string name="import_msg_nothing_new">Nothing new to import</string>
@@ -393,7 +394,6 @@
     <string name="ious_back_cd">Back</string>
     <string name="ious_add_cd">Add IOU</string>
     <string name="ious_edit_person_cd">Edit person</string>
-    <string name="ious_currency_rm">RM</string>
     <string name="ious_meta_sep">%1$s · %2$s</string>
     <string name="ious_summary_owed_to_you">Owed to you</string>
     <string name="ious_summary_you_owe">You owe</string>

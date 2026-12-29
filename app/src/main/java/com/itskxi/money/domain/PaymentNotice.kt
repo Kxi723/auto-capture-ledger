@@ -53,10 +53,11 @@ fun readPaymentNotice(app: PaymentApp, title: String, text: String, reworded: Se
     val words = text.trim().replace(Regex("\\s+"), " ")
     val all = "$title $words"
     if (looksLikeSecurityCode(all) || moneyDidNotMove(all)) return null
-    return when (app) {
+    val notice = when (app) {
         PaymentApp.TNG -> readTng(words, reworded)
         PaymentApp.SAMSUNG_WALLET -> readSamsungWallet(title.trim(), words)
     }
+    return notice?.takeIf { (it.currency ?: MYR) in Currencies }
 }
 
 private fun readTng(text: String, reworded: Set<BuiltInRule>): PaymentNotice? {
@@ -75,10 +76,8 @@ internal fun firstSentence(text: String) = text.split(NEXT_SENTENCE, 2).first()
 
 private fun readSamsungWallet(title: String, text: String): PaymentNotice? {
     if (title.isEmpty()) return null
-    WALLET_PAID.matchEntire(text)?.let { return notice(PaymentKind.PAID, it.groupValues[2], it.groupValues[1], title) }
-    // In Singapore the same message names dollars.
-    val (shop, dollars) = WALLET_PAID_SGD.matchEntire(text)?.destructured ?: return null
-    return notice(PaymentKind.PAID, dollars, shop, title)?.copy(currency = SGD)
+    val (shop, sign, amount) = AmountPatterns.now.atTheEnd.matchEntire(text)?.destructured ?: return null
+    return notice(PaymentKind.PAID, amount, shop, title)?.copy(currency = AmountPatterns.now.currencyOf(sign))
 }
 
 private fun notice(kind: PaymentKind, amount: String, person: String? = null, card: String? = null): PaymentNotice? {
@@ -100,15 +99,12 @@ fun paymentNote(kind: PaymentKind, person: String?, payees: Boolean = false): St
     else -> null
 }
 
-private const val DECIMALS = """(\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?!\d)"""
+internal const val DECIMALS = """(\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?!\d)"""
 private const val AMOUNT = "RM ?$DECIMALS"
 private val TNG_PAID = Regex("^You have paid $AMOUNT (?:to|for) (\\S.*)", RegexOption.IGNORE_CASE)
 private val TNG_SENT = Regex("^$AMOUNT has been successfully transferred to (\\S.*)", RegexOption.IGNORE_CASE)
 private val TNG_RECEIVED = Regex("^(.+?) has transferred $AMOUNT to you\\b", RegexOption.IGNORE_CASE)
 
-/** Shop, then amount, and nothing after it. */
-private val WALLET_PAID = Regex("^(.*[^\\s\\-+]) $AMOUNT$", RegexOption.IGNORE_CASE)
-private val WALLET_PAID_SGD = Regex("^(.*[^\\s\\-+]) (?:SGD|S\\$|\\$) ?$DECIMALS$", RegexOption.IGNORE_CASE)
 
 private val NEXT_SENTENCE = Regex("""[.!]\s+(?=[A-Z][a-z]+\s+[a-z])""")
 

@@ -1,5 +1,7 @@
 package com.itskxi.money.data.importer
 
+import com.itskxi.money.domain.Currencies
+import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.MmFile
 import com.itskxi.money.domain.MmKind
 import com.itskxi.money.domain.MmRow
@@ -72,7 +74,7 @@ object MoneyManagerFile {
         val columns = HashMap<String, Int>()
         rows[headerAt].cells.toSortedMap().forEach { (column, title) -> columns.putIfAbsent(title.trim(), column) }
         val required = listOf("Date", "Account", "Category", "Income/Expense")
-        if (!columns.keys.containsAll(required) || ("Amount" !in columns && "MYR" !in columns)) {
+        if (!columns.keys.containsAll(required) || ("Amount" !in columns && Currencies.home !in columns)) {
             throw InvalidMoneyManagerFileException("The Money Manager columns are missing")
         }
 
@@ -88,11 +90,11 @@ object MoneyManagerFile {
                 "Transfer-Out" -> MmKind.TRANSFER_OUT
                 else -> null
             }
-            val amount = amountSen(cell("Amount").ifEmpty { cell("MYR") })
-            val currency = cell("Currency").ifEmpty { "MYR" }
+            val amount = amountSen(cell("Amount").ifEmpty { cell(Currencies.home) })
+            val currency = cell("Currency").ifEmpty { Currencies.home }
             val reason = when {
                 at == null || kind == null || amount == null || amount < 0 || cell("Account").isEmpty() -> MmSkipReason.Unreadable
-                currency != "MYR" -> MmSkipReason.OtherCurrency
+                currency != Currencies.home -> MmSkipReason.OtherCurrency
                 amount == 0L -> MmSkipReason.ZeroAmount
                 else -> null
             }

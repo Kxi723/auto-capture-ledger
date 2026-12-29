@@ -1,5 +1,6 @@
 package com.itskxi.money
 
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -13,12 +14,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.itskxi.money.data.capture.PaymentNotificationListener
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.MoneyApp
 import com.itskxi.money.ui.quick.QuickAdd
 import com.itskxi.money.ui.theme.ThemePalette
 import com.itskxi.money.ui.theme.transition.AnimatedMoneyTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -32,6 +35,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Not again after a rotation, when Android hands over the same intent.
         if (savedInstanceState == null) quickAdd = QuickAdd.typeOf(intent)
+        // What is on the screens was worked out with the old currencies, so all of them start again.
+        val seen = container.currencySettings.changes.value
+        lifecycleScope.launch {
+            container.currencySettings.changes.first { it != seen }
+            startActivity(Intent.makeRestartActivityTask(ComponentName(this@MainActivity, MainActivity::class.java)))
+        }
         setContent {
             val palette by preferences.paletteName.collectAsStateWithLifecycle()
             AnimatedMoneyTheme(ThemePalette.of(palette), onShown = ::dress) {

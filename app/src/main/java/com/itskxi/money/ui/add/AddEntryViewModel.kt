@@ -20,18 +20,17 @@ import com.itskxi.money.domain.AiEntry
 import com.itskxi.money.domain.AiInput
 import com.itskxi.money.domain.AmountKeypad
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.ENTRY_NOTE_MAX
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntryProblem
 import com.itskxi.money.domain.EntrySource
-import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.PastEntry
-import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.convertMoney
+import com.itskxi.money.domain.foreignCurrencies
 import com.itskxi.money.domain.guessAccount
-import com.itskxi.money.domain.involvesSgd
 import com.itskxi.money.domain.isTimePrinted
 import com.itskxi.money.domain.problems
 import kotlinx.coroutines.Job
@@ -68,7 +67,7 @@ data class CategoryOption(
 data class AccountOption(
     val id: String,
     val name: String,
-    val currency: String = MYR,
+    val currency: String = Currencies.home,
     /** App-private photo of its card; null for the plain one. */
     val coverImagePath: String? = null,
     val shape: AccountShape = AccountShape.CARD,
@@ -85,7 +84,7 @@ data class TransferShortcutUi(
     val toName: String,
     val amountSen: Long,
     /** Currency of the From account, which [amountSen] is in. */
-    val currency: String = MYR,
+    val currency: String = Currencies.home,
 )
 
 /** Everything the add sheet shows. */
@@ -123,18 +122,20 @@ data class AddEntryUiState(
     val note: String = "",
     /** Frequent transfer routes for the Transfer tab chips. */
     val transferShortcuts: List<TransferShortcutUi> = emptyList(),
-    /** Currency being typed, "MYR" or "SGD"; the button beside the amount switches it. */
-    val currency: String = MYR,
-    /** [amountSen] in the other currency; null unless Singapore dollars are involved and a rate is known. */
+    /** Currency being typed; the button beside the amount switches between the main one and [foreign]. */
+    val currency: String = Currencies.home,
+    /** The other one: that for trips, or the one the edited entry was made in. */
+    val foreign: String = Currencies.travel,
+    /** [amountSen] in the other currency; null unless [foreign] is involved and a rate is known. */
     val converted: ConvertedAmountUi? = null,
-    /** True when Singapore dollars are involved: show the rate, or a request for one when it is null. */
+    /** True when [foreign] is involved: show the rate, or a request for one when it is null. */
     val usesRate: Boolean = false,
-    /** MYR per SGD times 1,000,000 (show with rateText): the owner's own for this entry, or the latest. */
+    /** Main currency for one of [foreign], times 1,000,000 (show with rateText): the owner's own for this entry, or the latest. */
     val rateMicros: Long? = null,
     /** The day of the downloaded rate; null when the owner typed this rate. */
     val rateDate: LocalDate? = null,
     /** Currency of the paying account, which the transfer fee is in. */
-    val accountCurrency: String = MYR,
+    val accountCurrency: String = Currencies.home,
     /** Receipts and voice can be read, because there is a key. */
     val aiReady: Boolean = false,
     /** What the AI is reading now, or null. */
@@ -188,7 +189,9 @@ private data class Form(
     /** The owner picked the account (or is editing), so choosing a category leaves it alone. */
     val accountChosen: Boolean = false,
     val started: Boolean = false,
-    val currency: String = MYR,
+    val currency: String = Currencies.home,
+    /** The other currency; [ownRate] is for one of it. */
+    val foreign: String = Currencies.travel,
     /** The owner pressed the currency button (or is editing), so choosing an account leaves it alone. */
     val currencyChosen: Boolean = false,
     /** Rate typed by the owner, or the one the edited entry was made with. */
@@ -240,9 +243,12 @@ class AddEntryViewModel(
         }
         val names = accountList.associate { it.id to it.name }
         val currencies = accountList.associate { it.id to it.currency }
-        val draft = f.toDraft(fx.rateMicros)
-        val accountCurrency = currencies[f.accountId] ?: MYR
-        val usesRate = draft.involvesSgd(accountCurrency, currencies[f.toAccountId])
+        val accountCurrency = currencies[f.accountId] ?: Currencies.home
+        val draft = f.toDraft(fx.rateMicros, accountCurrency, currencies[f.toAccountId])
+        val involved = draft.foreignCurrencies(accountCurrency, currencies[f.toAccountId])
+        val usesRate = involved.isNotEmpty()
+        // Another account can bring in another currency than the entry was made in.
+        val foreign = involved.singleOrNull() ?: f.foreign
         AddEntryUiState(
             loading = !f.started,
             isEdit = f.editingId != null,
@@ -264,16 +270,17 @@ class AddEntryViewModel(
             transferShortcuts = f.shortcuts.mapNotNull { s ->
                 val from = names[s.fromAccountId] ?: return@mapNotNull null
                 val to = names[s.toAccountId] ?: return@mapNotNull null
-                TransferShortcutUi(s.fromAccountId, from, s.toAccountId, to, s.amountSen, currencies[s.fromAccountId] ?: MYR)
+                TransferShortcutUi(s.fromAccountId, from, s.toAccountId, to, s.amountSen, currencies[s.fromAccountId] ?: Currencies.home)
             },
             currency = f.currency,
+            foreign = foreign,
             converted = draft.rateMicros?.takeIf { usesRate && draft.amountSen > 0 }?.let { rate ->
-                val other = if (f.currency == SGD) MYR else SGD
+                val other = if (f.currency == Currencies.home) foreign else Currencies.home
                 ConvertedAmountUi(convertMoney(draft.amountSen, f.currency, other, rate), other)
             },
             usesRate = usesRate,
             rateMicros = draft.rateMicros,
-            rateDate = fx.rateDate.takeIf { f.ownRate == null },
+            rateDate = fx.rateDate.takeIf { f.ownRate == null || foreign != f.foreign },
             accountCurrency = accountCurrency,
             problems = draft.problems() + if (usesRate && draft.rateMicros == null) setOf(EntryProblem.RateMissing) else emptySet(),
         ).let { if (f.dateMissing || f.timeMissing) it.copy(problems = it.problems + EntryProblem.WhenMissing) else it }
@@ -340,6 +347,8 @@ class AddEntryViewModel(
                     type = existing.type,
                     keypadText = AmountKeypad.fromSen(existing.originalAmountMinor ?: existing.amountSen),
                     currency = existing.originalCurrency ?: currencyOf(existing.accountId),
+                    foreign = listOf(existing.originalCurrency, currencyOf(existing.accountId), existing.toAccountId?.let { currencyOf(it) })
+                        .firstOrNull { it != null && it != Currencies.home } ?: Currencies.travel,
                     currencyChosen = true,
                     ownRate = existing.fxRateMicros,
                     categoryId = existing.categoryId,
@@ -365,7 +374,7 @@ class AddEntryViewModel(
                     toAccountId = if (type == TransactionType.TRANSFER) toId?.takeIf { it in active } ?: active.firstOrNull { it != account } else null,
                     accountId = account,
                     accountChosen = fromId != null && account == fromId,
-                    currency = if (fxRates.state.value.singaporeMode) SGD else currencyOf(account),
+                    currency = if (fxRates.state.value.travelMode) Currencies.travel else currencyOf(account),
                     occurredAt = now,
                     shortcuts = shortcuts,
                     habits = habits,
@@ -416,21 +425,30 @@ class AddEntryViewModel(
         return copy(accountId = usual).withAccountCurrency()
     }
 
-    /** The amount follows the account's currency, unless the owner chose one or Singapore mode is on. */
+    /** The amount follows the account's currency, unless the owner chose one or uses the one for trips. */
     fun selectAccount(accountId: String) = form.update { it.copy(accountId = accountId, accountChosen = true).withAccountCurrency() }
 
-    /** Switches between typing ringgit and Singapore dollars; the digits stay. */
-    fun toggleCurrency() = form.update { it.copy(currency = if (it.currency == SGD) MYR else SGD, currencyChosen = true) }
+    /** Switches between typing the main currency and the other one; the digits stay. */
+    fun toggleCurrency() {
+        val foreign = state.value.foreign
+        form.update { it.copy(currency = if (it.currency == Currencies.home) foreign else Currencies.home, currencyChosen = true).withForeign(foreign) }
+    }
+
+    /** The rate the owner typed was for the currency before. */
+    private fun Form.withForeign(foreign: String) = if (foreign == this.foreign) this else copy(foreign = foreign, ownRate = null)
 
     /** Uses the bank's own rate for this entry (see parseRateMicros); null goes back to the latest one. */
-    fun setRate(rateMicros: Long?) = form.update { it.copy(ownRate = rateMicros) }
+    fun setRate(rateMicros: Long?) {
+        val foreign = state.value.foreign
+        form.update { it.copy(foreign = foreign, ownRate = rateMicros) }
+    }
 
     private fun Form.withAccountCurrency(): Form {
-        if (currencyChosen || fxRates.state.value.singaporeMode) return this
+        if (currencyChosen || fxRates.state.value.travelMode) return this
         return copy(currency = state.value.accounts.firstOrNull { it.id == accountId }?.currency ?: currency)
     }
 
-    private suspend fun currencyOf(accountId: String?): String = accountId?.let { accounts.byId(it)?.currency } ?: MYR
+    private suspend fun currencyOf(accountId: String?): String = accountId?.let { accounts.byId(it)?.currency } ?: Currencies.home
 
     fun selectToAccount(accountId: String) = form.update { it.copy(toAccountId = accountId) }
 
@@ -461,9 +479,10 @@ class AddEntryViewModel(
     /** Stores the entry when nothing blocks it; the screen closes on [AddEntryEvent.Saved]. */
     fun save() {
         val f = form.value
-        val draft = f.toDraft(fxRates.state.value.rateMicros)
         val currencies = state.value.accounts.associate { it.id to it.currency }
-        val needsRate = draft.involvesSgd(currencies[f.accountId] ?: MYR, currencies[f.toAccountId])
+        val accountCurrency = currencies[f.accountId] ?: Currencies.home
+        val draft = f.toDraft(fxRates.state.value.rateMicros, accountCurrency, currencies[f.toAccountId])
+        val needsRate = draft.foreignCurrencies(accountCurrency, currencies[f.toAccountId]).isNotEmpty()
         if (saving || f.dateMissing || f.timeMissing) return
         if (!f.started || draft.problems().isNotEmpty() || (needsRate && draft.rateMicros == null)) return
         saving = true
@@ -563,12 +582,12 @@ class AddEntryViewModel(
         eventChannel.send(AddEntryEvent.Filled)
     }
 
-    private suspend fun AiEntry.needsRate(): Boolean = currency == SGD || currencyOf(accountFor(this)) == SGD
+    private suspend fun AiEntry.needsRate(): Boolean = currency != Currencies.home || currencyOf(accountFor(this)) != Currencies.home
 
     /** Puts [entry] into the ledger to be confirmed. @return what is still open about it, or null when it needs a rate first. */
     private suspend fun store(entry: AiEntry, source: EntrySource): EvidenceEntity? {
         // Paying already made an entry from the notification; the receipt completes that one.
-        val captured = if (source == EntrySource.RECEIPT && entry.type == TransactionType.EXPENSE && entry.currency == MYR) {
+        val captured = if (source == EntrySource.RECEIPT && entry.type == TransactionType.EXPENSE && entry.currency == Currencies.home) {
             val chosen = form.value.accountId.takeIf { form.value.accountChosen }
             transactions.capturedLike(entry.amountSen, entry.at(), timeKnown = entry.date != null && entry.time != null, chosen)
         } else {
@@ -587,7 +606,7 @@ class AddEntryViewModel(
             currency = entry.currency,
             rateMicros = rate,
         )
-        if (rate == null && draft.involvesSgd(currencyOf(account), null)) return null
+        if (rate == null && draft.foreignCurrencies(currencyOf(account), null).isNotEmpty()) return null
         val id = captured?.id ?: "ai-${UUID.randomUUID()}"
         if (captured != null) transactions.update(id, draft) else transactions.addPending(id, draft, source)
         // Someone talking means now unless they say otherwise; a receipt has its own time, so ask for it.
@@ -611,6 +630,7 @@ class AddEntryViewModel(
                 type = entry.type,
                 keypadText = AmountKeypad.fromSen(entry.amountSen),
                 currency = entry.currency,
+                foreign = Currencies.travel,
                 currencyChosen = true,
                 categoryId = entry.categoryId,
                 accountId = account,
@@ -630,7 +650,21 @@ class AddEntryViewModel(
         return last?.takeIf { id -> active.any { it.id == id } } ?: active.firstOrNull()?.id
     }
 
-    private fun Form.toDraft(latestRate: Long?) = EntryDraft(
+    /** The rate for what is involved: the owner's own for [Form.foreign], or [latestRate] for the currency for trips. */
+    private fun Form.toDraft(latestRate: Long?, accountCurrency: String, toCurrency: String?): EntryDraft {
+        val draft = toDraft()
+        val involved = draft.foreignCurrencies(accountCurrency, toCurrency)
+        val rate = when {
+            // Two would need two rates; one of them has to go.
+            involved.size > 1 -> null
+            ownRate != null && (involved.isEmpty() || foreign in involved) -> ownRate
+            involved.isEmpty() || Currencies.travel in involved -> latestRate
+            else -> null
+        }
+        return draft.copy(rateMicros = rate)
+    }
+
+    private fun Form.toDraft() = EntryDraft(
         type = type,
         amountSen = AmountKeypad.totalSen(keypadText)?.coerceAtLeast(0) ?: 0L,
         categoryId = categoryId,
@@ -640,7 +674,6 @@ class AddEntryViewModel(
         occurredAt = occurredAt,
         note = note,
         currency = currency,
-        rateMicros = ownRate ?: latestRate,
     )
 
     companion object {

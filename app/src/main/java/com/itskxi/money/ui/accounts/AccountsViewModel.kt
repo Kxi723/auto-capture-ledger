@@ -17,9 +17,11 @@ import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountFlow
 import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AccountType
-import com.itskxi.money.domain.MYR
-import com.itskxi.money.domain.convertMoney
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.IouTotals
+import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.SGD
+import com.itskxi.money.domain.convertMoney
 import com.itskxi.money.domain.iouDelta
 import com.itskxi.money.domain.iouTotals
 import com.itskxi.money.domain.normalized
@@ -200,17 +202,17 @@ class AccountsViewModel(
     }
 }
 
-/** Total assets in MYR. SGD accounts join at [rateMicros], or not at all while no rate is known. */
+/** Total assets in the main currency. Other accounts join at [rateMicros], or not at all while no rate is known. */
 internal fun totalAssetsSen(cards: List<AccountCardUi>, rateMicros: Long?): Long {
     val byCurrency = cards.filter { it.includeInTotal }.groupBy({ it.currency }, { it.balanceSen })
     return byCurrency.entries.fold(0L) { sum, (currency, balances) -> Math.addExact(sum, toMyr(balances.sum(), currency, rateMicros)) }
 }
 
-/** [sen] of an account in MYR; 0 for SGD while no rate is known. */
+/** [sen] of an account in the main currency; 0 for another one while no rate is known. */
 internal fun toMyr(sen: Long, currency: String, rateMicros: Long?): Long = when {
-    currency == MYR -> sen
+    currency == Currencies.home -> sen
     rateMicros == null -> 0L
-    else -> convertMoney(sen, currency, MYR, rateMicros)
+    else -> convertMoney(sen, currency, Currencies.home, rateMicros)
 }
 
 private fun AccountEntity.toCardUi(balanceSen: Long, flow: AccountFlow) = AccountCardUi(

@@ -47,9 +47,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.amountInputText
 import com.itskxi.money.domain.budgetProgress
 import com.itskxi.money.domain.parseAmountSen
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -193,7 +195,7 @@ fun BudgetEditContent(
                 label = { Text(stringResource(R.string.budgets_field_amount)) },
                 prefix = {
                     Text(
-                        text = stringResource(R.string.budgets_currency_rm),
+                        text = symbolOf(Currencies.home),
                         modifier = Modifier.padding(end = 4.dp),
                     )
                 },

@@ -6,7 +6,7 @@ package com.itskxi.money.domain
  *
  * @property skinKey preset card face key (see ui.theme.CardSkin).
  * @property last4 last four digits for the card face, or null.
- * @property currency "MYR" or "SGD"; fixed once the account exists, so editing ignores it.
+ * @property currency one of [Currencies]; fixed once the account exists, so editing ignores it.
  */
 data class AccountDraft(
     val name: String,
@@ -14,7 +14,7 @@ data class AccountDraft(
     val skinKey: String,
     val last4: String? = null,
     val includeInTotal: Boolean = true,
-    val currency: String = MYR,
+    val currency: String = Currencies.home,
     val shape: AccountShape = AccountShape.CARD,
 )
 

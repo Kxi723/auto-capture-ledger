@@ -5,28 +5,28 @@ import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.data.db.CategoryEntity
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.db.TransactionEntity
+import com.itskxi.money.domain.ADD_SHEET_TYPES
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountFlow
 import com.itskxi.money.domain.BalanceEntry
 import com.itskxi.money.domain.CategoryKind
-import com.itskxi.money.domain.ADD_SHEET_TYPES
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.DefaultCategories
 import com.itskxi.money.domain.EntryAmounts
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntrySource
-import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.HABIT_DAYS
-import com.itskxi.money.domain.MYR
-import com.itskxi.money.domain.PastEntry
 import com.itskxi.money.domain.MealTag
-import com.itskxi.money.domain.TransferShortcut
-import com.itskxi.money.domain.frequentTransfers
+import com.itskxi.money.domain.PastEntry
+import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.domain.TransferShortcut
 import com.itskxi.money.domain.accountBalances
 import com.itskxi.money.domain.accountFlows
-import com.itskxi.money.domain.cleanCategoryName
 import com.itskxi.money.domain.amounts
+import com.itskxi.money.domain.cleanCategoryName
 import com.itskxi.money.domain.convertMoney
+import com.itskxi.money.domain.frequentTransfers
 import com.itskxi.money.domain.normalized
 import com.itskxi.money.domain.problems
 import kotlinx.coroutines.flow.Flow
@@ -418,7 +418,7 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
      * Saves edits to an entry made in the add sheet. Status, source and capture links are kept.
      *
      * @return false when the entry does not exist, was deleted, is not an expense, income or transfer, or is a
-     *   split bill that [draft] would make something else than spending in ringgit; the parts lent to others
+     *   split bill that [draft] would make something else than spending in the main currency; the parts lent to others
      *   depend on that.
      */
     suspend fun update(id: String, draft: EntryDraft): Boolean = database.withTransaction {
@@ -426,8 +426,8 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
         val current = dao.byId(id)?.takeIf { it.type in ADD_SHEET_TYPES } ?: return@withTransaction false
         val clean = draft.normalized()
         val parts = otherParts(current)
-        val inRinggit = clean.currency == MYR && database.accountDao().byId(requireNotNull(clean.accountId))?.currency == MYR
-        if (parts.isNotEmpty() && (clean.type != TransactionType.EXPENSE || !inRinggit)) return@withTransaction false
+        val inHome = clean.currency == Currencies.home && database.accountDao().byId(requireNotNull(clean.accountId))?.currency == Currencies.home
+        if (parts.isNotEmpty() && (clean.type != TransactionType.EXPENSE || !inHome)) return@withTransaction false
         val amounts = amountsOf(clean)
         dao.upsert(
             current.copy(
@@ -484,7 +484,7 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
     suspend fun usualSourceOf(accountId: String): String? {
         val sources = dao.recentOfType(TransactionType.TRANSFER, RECENT_TRANSFERS).filter { it.toAccountId == accountId }.map { it.accountId }
         val most = sources.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return null
-        return most.takeIf { id -> database.accountDao().byId(id)?.let { it.deletedAt == null && !it.archived && it.currency == MYR } == true }
+        return most.takeIf { id -> database.accountDao().byId(id)?.let { it.deletedAt == null && !it.archived && it.currency == Currencies.home } == true }
     }
 
     /**
@@ -504,7 +504,7 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
 
     private suspend fun amountsOf(draft: EntryDraft): EntryAmounts {
         suspend fun currencyOf(accountId: String?) = accountId?.let { database.accountDao().byId(it)?.currency }
-        return draft.amounts(currencyOf(draft.accountId) ?: MYR, currencyOf(draft.toAccountId))
+        return draft.amounts(currencyOf(draft.accountId) ?: Currencies.home, currencyOf(draft.toAccountId))
     }
 
     private suspend fun mealTagFor(draft: EntryDraft): MealTag? {
@@ -551,7 +551,7 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
             val expense = dao.inSplitGroup(groupId).firstOrNull { it.type == TransactionType.EXPENSE }
             // The bill was changed since, so this part can no longer be taken back out of it.
             val fits = expense != null && expense.amountSen > entry.amountSen && expense.originalCurrency == null &&
-                database.accountDao().byId(expense.accountId)?.currency == MYR
+                database.accountDao().byId(expense.accountId)?.currency == Currencies.home
             if (expense == null || !fits) return@withTransaction false
             dao.addToAmount(expense.id, -entry.amountSen, now)
         }
@@ -560,13 +560,13 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
 }
 
 /**
- * [sen] of this entry (its amount or fee, in the account's currency) in ringgit. Entries keep the rate
+ * [sen] of this entry (its amount or fee, in the account's currency) in the main currency. Entries keep the rate
  * they were made with; [latestRate] only helps those without one.
  */
 internal fun TransactionEntity.inMyr(sen: Long, accountCurrency: String?, latestRate: Long?): Long = when {
-    accountCurrency == null || accountCurrency == MYR -> sen
-    sen == amountSen && originalCurrency == MYR && originalAmountMinor != null -> originalAmountMinor
-    else -> (fxRateMicros ?: latestRate)?.let { convertMoney(sen, accountCurrency, MYR, it) } ?: 0L
+    accountCurrency == null || accountCurrency == Currencies.home -> sen
+    sen == amountSen && originalCurrency == Currencies.home && originalAmountMinor != null -> originalAmountMinor
+    else -> (fxRateMicros ?: latestRate)?.let { convertMoney(sen, accountCurrency, Currencies.home, it) } ?: 0L
 }
 
 /** The entries that count in totals: all of them, or only confirmed ones when [countPending] is off. */

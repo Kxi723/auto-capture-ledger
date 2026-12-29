@@ -2,6 +2,8 @@ package com.itskxi.money.data.backup
 
 import androidx.room.withTransaction
 import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.domain.Currencies
+import com.itskxi.money.domain.CurrencyPair
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -55,6 +57,8 @@ class BackupManager(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** Starts the name of every backup this app makes. The test app has its own, see [prefixFor]. */
     private val prefix: String = PREFIX,
+    /** Takes over the currencies of a backup that was restored. */
+    private val useCurrencies: (CurrencyPair) -> Unit = {},
 ) {
     private val dao = database.backupDao()
 
@@ -71,7 +75,7 @@ class BackupManager(
     suspend fun write(out: OutputStream): BackupInfo = withContext(ioDispatcher) {
         // One read transaction, so the snapshot is consistent even if an entry is saved meanwhile.
         val data = database.withTransaction {
-            BackupData(dao.accounts(), dao.categories(), dao.persons(), dao.transactions(), dao.recurringRules(), dao.budgets())
+            BackupData(dao.accounts(), dao.categories(), dao.persons(), dao.transactions(), dao.recurringRules(), dao.budgets(), Currencies.pair)
         }
         val coverFiles = data.accounts.mapNotNull { it.coverImagePath?.let(::File) }
             .filter { it.isFile && it.parentFile?.canonicalPath == coversDir.canonicalPath }
@@ -172,6 +176,7 @@ class BackupManager(
             dao.insertRecurringRules(backup.data.recurringRules)
             dao.insertBudgets(backup.data.budgets)
         }
+        useCurrencies(backup.data.currencies)
         // Remove photos no account uses any more (from the ledger that was replaced).
         val keep = accounts.mapNotNull { it.coverImagePath }.toSet()
         coversDir.listFiles()?.filter { it.absolutePath !in keep }?.forEach { it.delete() }

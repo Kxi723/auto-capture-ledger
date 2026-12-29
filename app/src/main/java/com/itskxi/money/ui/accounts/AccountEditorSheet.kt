@@ -67,10 +67,10 @@ import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountProblem
 import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AccountType
-import com.itskxi.money.domain.MYR
-import com.itskxi.money.domain.SGD
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.parseAmountSen
 import com.itskxi.money.domain.problems
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.CardSkin
 import com.itskxi.money.ui.theme.MoneyRadius
@@ -181,7 +181,7 @@ fun AccountEditorContent(
 
     var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
     var nameTouched by remember(existing?.id) { mutableStateOf(false) }
-    var currency by remember(existing?.id) { mutableStateOf(existing?.currency ?: MYR) }
+    var currency by remember(existing?.id) { mutableStateOf(existing?.currency ?: Currencies.home) }
     var pickedCoverUri by remember(existing?.id) { mutableStateOf<Uri?>(null) }
     var openingText by remember(existing?.id) { mutableStateOf("") }
     var shape by remember(existing?.id) { mutableStateOf(existing?.shape ?: AccountShape.CARD) }
@@ -280,8 +280,8 @@ fun AccountEditorContent(
         if (!isEdit) {
             SegmentToggle(
                 options = listOf(
-                    MYR to stringResource(R.string.accounts_editor_currency_myr),
-                    SGD to stringResource(R.string.accounts_editor_currency_sgd),
+                    Currencies.home to codeAndSymbol(Currencies.home),
+                    Currencies.travel to codeAndSymbol(Currencies.travel),
                 ),
                 selected = currency,
                 onSelect = { currency = it },
@@ -322,9 +322,7 @@ fun AccountEditorContent(
         }
 
         if (!isEdit) {
-            val currencyPrefix = stringResource(
-                if (currency == SGD) R.string.accounts_currency_sgd else R.string.accounts_currency_rm,
-            )
+            val currencyPrefix = symbolOf(currency)
             OutlinedTextField(
                 value = openingText,
                 onValueChange = { openingText = it },
@@ -629,3 +627,6 @@ private fun AccountEditorEditPreview() {
         }
     }
 }
+
+/** "MYR (RM)", or only the code when that is its sign too. */
+private fun codeAndSymbol(currency: String) = symbolOf(currency).let { if (it == currency) it else "$currency ($it)" }

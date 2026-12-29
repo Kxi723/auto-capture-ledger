@@ -49,11 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.data.db.CategoryEntity
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.MmCategoryKey
 import com.itskxi.money.domain.MmSkipReason
 import com.itskxi.money.domain.MmSkipped
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.formatSen
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -243,13 +245,13 @@ private fun AccountRow(row: ImportAccountRow, actions: ImportActions, onPick: (S
                 value = row.balanceText,
                 onValueChange = { actions.onSetBalance(account.name, it) },
                 label = { Text(stringResource(R.string.import_balance_now)) },
-                prefix = { Text("RM ") },
+                prefix = { Text("${symbolOf(Currencies.home)} ") },
                 supportingText = {
                     Text(
                         if (row.balanceInvalid) {
                             stringResource(R.string.import_balance_invalid)
                         } else {
-                            stringResource(R.string.import_balance_file, formatSen(account.balanceSen))
+                            stringResource(R.string.import_balance_file, "${symbolOf(Currencies.home)} ${formatSen(account.balanceSen)}")
                         },
                     )
                 },

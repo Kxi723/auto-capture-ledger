@@ -14,8 +14,8 @@ val ADD_SHEET_TYPES = listOf(TransactionType.EXPENSE, TransactionType.INCOME, Tr
  * @property accountId account paying or receiving; for transfers the "From" account.
  * @property toAccountId "To" account; transfers only.
  * @property feeSen transfer fee charged to [accountId], in that account's currency; transfers only.
- * @property currency "MYR" or "SGD", whichever the amount was typed in.
- * @property rateMicros MYR per SGD times 1,000,000; needed only when SGD is involved.
+ * @property currency whichever the amount was typed in.
+ * @property rateMicros main currency for one of the other, times 1,000,000; needed only when another one is involved.
  */
 data class EntryDraft(
     val type: TransactionType,
@@ -26,7 +26,7 @@ data class EntryDraft(
     val feeSen: Long = 0,
     val occurredAt: LocalDateTime,
     val note: String? = null,
-    val currency: String = MYR,
+    val currency: String = Currencies.home,
     val rateMicros: Long? = null,
 )
 

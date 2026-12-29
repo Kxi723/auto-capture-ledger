@@ -13,7 +13,6 @@
     <string name="split_new">New</string>
     <string name="split_add">Add</string>
     <string name="split_name_placeholder">Name</string>
-    <string name="split_currency_rm">RM</string>
     <string name="split_remove_cd">Remove %1$s</string>
     <string name="split_equally">Split equally</string>
     <string name="split_error_too_much">The others pay more than the bill allows</string>

@@ -12,7 +12,7 @@ import com.itskxi.money.domain.RecurringDraft
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.amounts
-import com.itskxi.money.domain.involvesSgd
+import com.itskxi.money.domain.foreignCurrencies
 import com.itskxi.money.domain.nextRepeat
 import com.itskxi.money.domain.problems
 import kotlinx.coroutines.flow.Flow
@@ -102,7 +102,7 @@ class RecurringRepository(
             rateMicros = fxRates.state.value.rateMicros,
         )
         // Without a rate yet, wait: the rule stays due and is made after the first download.
-        if (draft.involvesSgd(from.currency, to?.currency) && draft.rateMicros == null) return 0
+        if (draft.foreignCurrencies(from.currency, to?.currency).isNotEmpty() && draft.rateMicros == null) return 0
         val amounts = draft.amounts(from.currency, to?.currency)
         var next = rule.nextOn
         var added = 0

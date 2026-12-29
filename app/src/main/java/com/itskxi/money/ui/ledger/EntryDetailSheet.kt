@@ -46,12 +46,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.domain.ADD_SHEET_TYPES
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.rateText
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyRadius
@@ -212,7 +214,7 @@ fun EntryDetailContent(
             add(
                 DetailField(
                     label = stringResource(R.string.ledger_detail_received),
-                    value = formatMoney(toAmountSen, row.toAccount?.currency ?: MYR, hide = hideAmounts),
+                    value = formatMoney(toAmountSen, row.toAccount?.currency ?: Currencies.home, hide = hideAmounts),
                     tabular = true,
                 ),
             )
@@ -222,7 +224,7 @@ fun EntryDetailContent(
             add(
                 DetailField(
                     label = stringResource(R.string.ledger_detail_rate),
-                    value = stringResource(R.string.ledger_detail_rate_value, rateText(fxRateMicros)),
+                    value = stringResource(R.string.ledger_detail_rate_value, row.foreign.orEmpty(), symbolOf(Currencies.home), rateText(fxRateMicros)),
                     tabular = true,
                 ),
             )

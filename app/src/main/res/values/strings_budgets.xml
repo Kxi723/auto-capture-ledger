@@ -19,7 +19,6 @@
     <string name="budgets_sheet_new">New budget</string>
     <string name="budgets_sheet_edit">Edit budget</string>
     <string name="budgets_field_amount">Amount</string>
-    <string name="budgets_currency_rm">RM</string>
     <string name="budgets_last_3_months">Last 3 months: %1$s a month</string>
     <string name="budgets_save">Save</string>
     <string name="budgets_remove">Remove budget</string>

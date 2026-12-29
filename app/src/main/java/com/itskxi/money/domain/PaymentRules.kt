@@ -165,7 +165,7 @@ private fun readReworded(app: PaymentApp, title: String, text: String, words: Ma
         BuiltInRule.TNG_SENT -> PaymentKind.SENT to payeeIn(line)
         else -> PaymentKind.PAID to payeeIn(line)
     }
-    return PaymentNotice(kind, amount.minor, person, currency = amount.currency ?: MYR)
+    return PaymentNotice(kind, amount.minor, person, currency = amount.currency ?: MYR).takeIf { (it.currency ?: MYR) in Currencies }
 }
 
 /** "to KOPI STALL" up to the end of the sentence. */
@@ -183,32 +183,30 @@ private fun mayHoldCode(text: String) = CODE_HINT.containsMatchIn(text) && CODE_
 data class NoticeAmount(val minor: Long, val currency: String?)
 
 /**
- * The amount a rule records: the first one in ringgit or Singapore dollars, or else the first number with two
+ * The amount a rule records: the first one in one of the two [Currencies], or else the first number with two
  * decimals, unless it belongs to another currency. The owner confirms every entry, so the first one will do.
  */
 fun noticeAmount(title: String, text: String): NoticeAmount? {
     fun sen(digits: String) = parseAmountSen(digits)?.takeIf { it > 0 }
+    val patterns = AmountPatterns.now
     for (part in listOf(text, title)) {
-        ANY_AMOUNT.findAll(part).firstNotNullOfOrNull { match ->
+        patterns.any.findAll(part).firstNotNullOfOrNull { match ->
             val (before, digits, decimals, afterDecimals, whole, afterWhole) = match.destructured
-            sen(digits + decimals + whole)?.let { NoticeAmount(it, currencyOf(before + afterDecimals + afterWhole)) }
+            sen(digits + decimals + whole)?.let { NoticeAmount(it, patterns.currencyOf(before + afterDecimals + afterWhole)) }
         }?.let { return it }
     }
     for (part in listOf(text, title)) {
-        PLAIN_AMOUNT.findAll(part).firstNotNullOfOrNull { sen(it.groupValues[1]) }?.let { return NoticeAmount(it, null) }
+        patterns.plain.findAll(part).firstNotNullOfOrNull { sen(it.groupValues[1]) }?.let { return NoticeAmount(it, null) }
     }
     return null
 }
-
-/** The app knows two currencies, so a dollar without a country is Singapore's. */
-private fun currencyOf(sign: String) = if (sign.uppercase() in setOf("RM", "MYR")) MYR else SGD
 
 /**
  * Pieces of a notification that could be the words of a rule: what is left when amounts and full stops are cut out,
  * the most telling last part first.
  */
 fun ruleWordChoices(title: String, text: String): List<String> =
-    (ANY_AMOUNT.split(text).flatMap(WORD_BREAK::split).asReversed() + title)
+    (AmountPatterns.now.any.split(text).flatMap(WORD_BREAK::split).asReversed() + title)
         .map { it.squeezed().firstWords().trim('.', ',', '-', '+', '!', ':', ' ') }
         .filter { piece -> piece.length in RULE_WORDS_MIN..RULE_WORDS_MAX && piece.any { it.isLetter() } }
         .distinctBy { it.lowercase() }
@@ -227,22 +225,3 @@ private val CODE_HINT = Regex("""\b(codes?|kod|pin|token|login|log in)\b|码|碼
 private val CODE_NUMBER = Regex("""(?<![\d.,])\d{3}[ -]?\d{1,5}(?![\d.,]\d|\d)""")
 private val PAYEE = Regex("""\b(?:to|for) (\S.*)$""", RegexOption.IGNORE_CASE)
 private val WORD_BREAK = Regex("""[!\n]|\.(?=\s|$)""")
-private const val DIGITS = """(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?![\d,]*\d|\.\d)"""
-
-private const val FOREIGN = "USD|EUR|GBP|IDR|THB|JPY|AUD|CNY|RMB|HKD|TWD|KRW|PHP|VND|INR|NZD|CAD|CHF|BND"
-
-/**
- * "RM 12.50", "S$12.50" and "$5", or "12.50 SGD"; not the dollars of other countries, as in "$5 USD" or "US $5".
- * A number before the currency is no amount when a better one comes right after it, as in "card 4321 RM 12.50", but
- * a date or time after it changes nothing, as in "12.50 SGD 14:30".
- */
-private val ANY_AMOUNT = Regex(
-    """(?<![A-Za-z$])(RM|MYR|SGD|S\$|(?<!\b(?:US|AU|HK|NZ|CA|NT|$FOREIGN) )\$) ?$DIGITS(?! ?(?:$FOREIGN)\b)|""" +
-        """(?<![\d.,:/])(\d{1,3}(?:,\d{3})+\.\d{1,2}|\d+\.\d{1,2})(?![\d,]*\d|\.\d) ?(RM|MYR|SGD)\b(?! ?\d[\d,]*\.\d{2}(?!\d))|""" +
-        """(?<![\d.,:/])(\d{1,3}(?:,\d{3})+|\d+)(?![\d,.]*\d) ?(RM|MYR|SGD)\b(?! ?\d[\d,]*(?:\.\d{1,2})?(?![\d,.]*[-/:\d]))""",
-    RegexOption.IGNORE_CASE,
-)
-private val PLAIN_AMOUNT = Regex(
-    """(?<![\d.,:/])(?<!(?:$FOREIGN) ?)(?<!(?:Rp|[A-Z]\$|[$\u20AC\u00A3\u00A5\u0E3F]) ?)(\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?![\d%:/]|\.\d| ?(?:$FOREIGN|%))""",
-    RegexOption.IGNORE_CASE,
-)

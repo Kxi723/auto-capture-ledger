@@ -7,6 +7,7 @@ import com.itskxi.money.data.AccountRepository
 import com.itskxi.money.data.BudgetRepository
 import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.CoverStore
+import com.itskxi.money.data.CurrencySettings
 import com.itskxi.money.data.FxRates
 import com.itskxi.money.data.IouRepository
 import com.itskxi.money.data.RecurringRepository
@@ -45,6 +46,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import java.time.Clock
+import java.util.Currency
+import java.util.Locale
 
 /**
  * Hand-written dependency container: one instance per app process, created in [MoneyApplication].
@@ -60,7 +63,7 @@ class AppContainer(
     val textFinder: TextFinder,
     captureSettings: SharedPreferences,
     /** Whether an older version of the app was on this phone. */
-    isUpdate: () -> Boolean = { true },
+    isUpdate: Boolean = true,
     val budgetAlerts: BudgetAlerts,
     val aiKey: AiKey,
     aiModel: AiModel = GeminiClient(),
@@ -69,10 +72,15 @@ class AppContainer(
     val appUpdater: AppUpdater,
     backupPrefix: String = BackupManager.PREFIX,
     val driveFiles: DriveFiles = DriveRestClient(),
+    currencyPrefs: SharedPreferences,
+    /** The currency of the place the phone is set to. */
+    regionCurrency: String? = null,
     val clock: Clock = Clock.systemDefaultZone(),
     /** Lives as long as the process; for work that must not be cancelled with a screen. */
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
+    /** Not lazy: every amount needs it. */
+    val currencySettings = CurrencySettings(currencyPrefs, database, isUpdate, regionCurrency) { fxRates.forget() }
     val categoryRepository by lazy { CategoryRepository(database, clock) }
     val accountRepository by lazy { AccountRepository(database, clock) }
     val transactionRepository by lazy { TransactionRepository(database, clock) }
@@ -83,17 +91,22 @@ class AppContainer(
     val budgetRepository by lazy { BudgetRepository(database, clock) }
     val captureAccounts by lazy { CaptureAccounts(captureSettings) }
     val paymentRecorder by lazy { PaymentRecorder(database, transactionRepository, captureAccounts) { fxRates.state.value.rateMicros } }
-    val captureApps by lazy { CaptureApps(captureSettings, isUpdate()) }
+    val captureApps by lazy { CaptureApps(captureSettings, isUpdate) }
     val paymentRules by lazy { PaymentRuleStore(captureSettings) }
     private val captures by lazy { captureDatabase() }
     val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, transactionRepository, paymentRules, captureApps, clock) }
     val evidenceStore by lazy { EvidenceStore({ captures }, database.transactionDao(), evidenceDirectory) }
     val screenshotImporter by lazy { ScreenshotImporter(paymentRecorder, textFinder) }
-    val backupManager by lazy { BackupManager(database, coverStore.directory, clock, prefix = backupPrefix) }
+    val backupManager by lazy { BackupManager(database, coverStore.directory, clock, prefix = backupPrefix, useCurrencies = currencySettings::change) }
     val driveBackup by lazy { DriveBackup(backupManager, driveAuth, driveFiles, backupSettings, clock) }
     val moneyManagerImporter by lazy { MoneyManagerImporter(database, clock) }
 
     companion object {
+        /** Asked at the start of the app, before anything is written that only an older version would have left. */
+        private fun hadOlderVersion(context: Context): Boolean =
+            context.packageManager.getPackageInfo(context.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime } ||
+                context.applicationContext.getDatabasePath(MoneyDatabase.FILE_NAME).exists()
+
         /** Container backed by the on-device database file. */
         fun create(context: Context): AppContainer = AppContainer(
             database = Room.databaseBuilder(
@@ -110,13 +123,15 @@ class AppContainer(
             textFinder = OnDeviceTextFinder(context.applicationContext),
             captureSettings = context.applicationContext
                 .getSharedPreferences(CaptureAccounts.FILE_NAME, Context.MODE_PRIVATE),
-            isUpdate = { context.packageManager.getPackageInfo(context.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime } },
+            isUpdate = hadOlderVersion(context),
             budgetAlerts = BudgetAlerts.create(context),
             aiKey = AiKey.create(context),
             backupSettings = SharedPrefsBackupSettings(context),
             driveAuth = GoogleDriveAuth(context),
             appUpdater = AppUpdater.create(context),
             backupPrefix = BackupManager.prefixFor(context.packageName),
+            currencyPrefs = context.applicationContext.getSharedPreferences(CurrencySettings.FILE_NAME, Context.MODE_PRIVATE),
+            regionCurrency = runCatching { Currency.getInstance(Locale.getDefault())?.currencyCode }.getOrNull(),
         )
     }
 }

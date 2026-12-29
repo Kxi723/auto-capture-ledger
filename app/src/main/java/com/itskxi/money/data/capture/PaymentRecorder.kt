@@ -7,15 +7,15 @@ import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.data.db.AccountEntity
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.db.TransactionEntity
-import com.itskxi.money.domain.ENTRY_NOTE_MAX
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.Currencies
+import com.itskxi.money.domain.ENTRY_NOTE_MAX
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.PaymentKind
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
-import com.itskxi.money.domain.SGD
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.convertMoney
 import com.itskxi.money.domain.guessCategory
@@ -33,8 +33,10 @@ data class PaymentSource(
     val key: String,
     val label: String,
 ) {
-    /** The built-in ones only speak of ringgit accounts. */
     val anyCurrency: Boolean get() = key.startsWith(APP)
+
+    /** The eWallet only has ringgit, and a card is billed in the main currency. */
+    fun fits(currency: String): Boolean = anyCurrency || currency == if (key == Tng.key) MYR else Currencies.home
 
     companion object {
         private const val APP = "app:"
@@ -105,7 +107,7 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
  * the owner has to choose.
  */
 fun accountFor(source: PaymentSource, accounts: List<AccountEntity>, chosenId: String?): AccountEntity? {
-    val usable = accounts.filter { source.anyCurrency || it.currency == MYR }
+    val usable = accounts.filter { source.fits(it.currency) }
     usable.firstOrNull { it.id == chosenId }?.let { return it }
     if (source == PaymentSource.Tng) return usable.filter { TNG_NAMES.containsMatchIn(it.name) }.singleOrNull()
     // "Card ending 4321" of an app is the account with those last digits.
@@ -188,7 +190,7 @@ class PaymentRecorder(
     private val database: MoneyDatabase,
     private val transactions: TransactionRepository,
     val accounts: CaptureAccounts,
-    /** Ringgit for one Singapore dollar, times 1,000,000; null without a rate yet. */
+    /** Main currency for one of the other, times 1,000,000; null without a rate yet. */
     private val rate: () -> Long? = { null },
 ) {
     /**
@@ -205,7 +207,7 @@ class PaymentRecorder(
     /** The account the owner's own money comes from: the chosen one, or else the usual one. */
     suspend fun ownBank(walletId: String): String? {
         val chosen = accounts.chosen.value[CaptureAccounts.OWN_BANK]
-        return database.accountDao().observeActive().first().firstOrNull { it.id == chosen && it.id != walletId && it.currency == MYR }?.id
+        return database.accountDao().observeActive().first().firstOrNull { it.id == chosen && it.id != walletId && it.currency == Currencies.home }?.id
             ?: transactions.usualSourceOf(walletId)
     }
 
@@ -223,7 +225,10 @@ class PaymentRecorder(
         val payer = if (outcome?.result == RuleResult.TRANSFER) chosen(outcome.accountId) ?: return@withTransaction RecordResult.NoAccount else account
         val currency = payment.currency ?: payer.currency
         val rateNow = rate()
-        val needsRate = currency == SGD || payer.currency == SGD || account.currency == SGD
+        val involved = setOf(currency, payer.currency, account.currency)
+        // Nothing is known about what others are worth.
+        if (involved.any { it !in Currencies }) return@withTransaction RecordResult.NoAccount
+        val needsRate = Currencies.travel in involved
         // It waits for the first download of a rate, like one without an account.
         if (needsRate && rateNow == null) return@withTransaction RecordResult.NoAccount
         val moved = if (currency == payer.currency) payment.amountSen else convertMoney(payment.amountSen, currency, payer.currency, requireNotNull(rateNow)).coerceAtLeast(1)

@@ -9,6 +9,8 @@ import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.domain.AccountShape
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.Currencies
+import com.itskxi.money.domain.CurrencyPair
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.MealTag
 import com.itskxi.money.domain.RepeatUnit
@@ -29,6 +31,8 @@ data class BackupData(
     val recurringRules: List<RecurringRuleEntity> = emptyList(),
     /** Empty in backups made before budgets existed. */
     val budgets: List<BudgetEntity> = emptyList(),
+    /** Ringgit and Singapore dollars in backups made before there was a choice. */
+    val currencies: CurrencyPair = Currencies.Usual,
 )
 
 /**
@@ -45,6 +49,8 @@ object BackupCodec {
         .put("transactions", JSONArray(data.transactions.map(::transaction)))
         .put("recurringRules", JSONArray(data.recurringRules.map(::recurringRule)))
         .put("budgets", JSONArray(data.budgets.map(::budget)))
+        .put("mainCurrency", data.currencies.home)
+        .put("travelCurrency", data.currencies.travel)
 
     /** @throws org.json.JSONException or IllegalArgumentException when the JSON is not a backup. */
     fun decode(json: JSONObject): BackupData = BackupData(
@@ -54,6 +60,7 @@ object BackupCodec {
         transactions = json.getJSONArray("transactions").objects().map(::transaction),
         recurringRules = json.optJSONArray("recurringRules")?.objects().orEmpty().map(::recurringRule),
         budgets = json.optJSONArray("budgets")?.objects().orEmpty().map(::budget),
+        currencies = if (json.has("mainCurrency")) CurrencyPair(json.getString("mainCurrency"), json.getString("travelCurrency")) else Currencies.Usual,
     )
 
     private fun account(a: AccountEntity) = JSONObject()

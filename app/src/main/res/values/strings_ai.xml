@@ -18,7 +18,7 @@
     <string name="ai_limit">No uses of this model left for now. Try later, or choose another in Me.</string>
     <string name="ai_model_gone">Google no longer offers this model. Choose another in Me, AI settings.</string>
     <string name="ai_offline">No internet connection</string>
-    <string name="ai_no_rate">Some of it is in Singapore dollars, but there is no exchange rate yet. Nothing was added. Try again online.</string>
+    <string name="ai_no_rate">Some of it is in another currency, but there is no exchange rate yet. Nothing was added. Try again online.</string>
     <string name="ai_failed">Google could not read it this time. Try again.</string>
     <string name="add_when_both">Set date and time</string>
     <string name="add_when_date">%1$s, set date</string>

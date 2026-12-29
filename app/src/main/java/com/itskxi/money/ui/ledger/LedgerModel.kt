@@ -1,5 +1,6 @@
 package com.itskxi.money.ui.ledger
 
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.MYR
 import com.itskxi.money.domain.TransactionStatus
@@ -64,22 +65,25 @@ data class LedgerRowUi(
     val originalCurrency: String? = null,
     /** What arrived in [toAccount] when its currency differs from [account]'s. */
     val toAmountSen: Long? = null,
-    /** MYR per SGD times 1,000,000, when the entry used one. */
+    /** Main currency for one of [foreign], times 1,000,000, when the entry used one. */
     val fxRateMicros: Long? = null,
     /** What others owe for a split bill; [amountSen] is only the owner's part. */
     val split: List<LedgerSplitUi> = emptyList(),
     val evidence: LedgerEvidenceUi? = null,
 ) {
+    /** The currency beside the main one, when there is one. */
+    val foreign: String? get() = listOf(originalCurrency, account.currency, toAccount?.currency).firstOrNull { it != null && it != Currencies.home }
+
     /** What was paid in all, the parts of the others included. */
     val totalPaidSen: Long get() = amountSen + split.sumOf { it.amountSen }
 
-    private val isPlainRinggit: Boolean get() = account.currency == MYR && originalCurrency == null
+    private val isPlain: Boolean get() = account.currency == Currencies.home && originalCurrency == null
 
     /** An expense that can be shared with others, or is already. */
-    val canSplit: Boolean get() = type == TransactionType.EXPENSE && isPlainRinggit
+    val canSplit: Boolean get() = type == TransactionType.EXPENSE && isPlain
 
     /** Income that may really be someone paying the owner back. */
-    val canBePaidBack: Boolean get() = type == TransactionType.INCOME && isPlainRinggit
+    val canBePaidBack: Boolean get() = type == TransactionType.INCOME && isPlain
 
     val isPending: Boolean get() = status == TransactionStatus.PENDING
 }

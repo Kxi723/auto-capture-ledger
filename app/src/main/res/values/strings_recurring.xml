@@ -34,8 +34,6 @@
     <string name="recurring_type_expense">Expense</string>
     <string name="recurring_type_income">Income</string>
     <string name="recurring_type_transfer">Transfer</string>
-    <string name="recurring_currency_rm">RM</string>
-    <string name="recurring_currency_sgd">S$</string>
     <string name="recurring_form_amount_label">Amount</string>
     <string name="recurring_form_category">Category</string>
     <string name="recurring_form_choose_category">Choose a category</string>

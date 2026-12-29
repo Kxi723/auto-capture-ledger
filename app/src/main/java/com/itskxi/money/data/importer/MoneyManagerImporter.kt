@@ -11,6 +11,7 @@ import com.itskxi.money.data.toBalanceEntry
 import com.itskxi.money.domain.ACCOUNT_NAME_MAX
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.MealTag
 import com.itskxi.money.domain.MmCategoryKey
@@ -95,7 +96,7 @@ class MoneyManagerImporter(
                         id = id,
                         name = account.name.take(ACCOUNT_NAME_MAX),
                         type = guessAccountType(account.name),
-                        currency = "MYR",
+                        currency = Currencies.home,
                         skinKey = "bank",
                         sortOrder = ++sortOrder,
                         archived = choice.archived,

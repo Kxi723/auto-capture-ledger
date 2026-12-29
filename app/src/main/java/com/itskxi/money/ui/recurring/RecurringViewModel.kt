@@ -12,7 +12,7 @@ import com.itskxi.money.data.RecurringRepository
 import com.itskxi.money.data.UiPreferences
 import com.itskxi.money.data.db.RecurringRuleEntity
 import com.itskxi.money.domain.CategoryKind
-import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.RecurringDraft
 import com.itskxi.money.domain.problems
 import com.itskxi.money.ui.add.AccountOption
@@ -103,7 +103,7 @@ class RecurringViewModel(
                 categoryIconKey = category?.iconKey,
                 accountName = accountsById[rule.accountId]?.name.orEmpty(),
                 toAccountName = rule.toAccountId?.let { accountsById[it]?.name },
-                currency = accountsById[rule.accountId]?.currency ?: MYR,
+                currency = accountsById[rule.accountId]?.currency ?: Currencies.home,
                 nextOn = rule.nextOn,
                 paused = rule.paused,
             )

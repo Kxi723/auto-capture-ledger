@@ -37,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
@@ -74,7 +75,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
     var selectedEntryId by remember { mutableStateOf<String?>(null) }
 
     val today = remember { LocalDate.now() }
-    val summaryCurrency = state.accountFilter?.currency ?: "MYR"
+    val summaryCurrency = state.accountFilter?.currency ?: Currencies.home
 
     val pager = rememberMonthPager(state.month, onShowMonth = actions.onShowMonth)
     val month = pager.month

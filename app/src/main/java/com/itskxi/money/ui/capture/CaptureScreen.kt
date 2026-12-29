@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.data.capture.CaptureApp
-import com.itskxi.money.domain.MYR
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.ui.add.AccountPickerSheet
 import com.itskxi.money.ui.icons.MoneyIcons
@@ -140,7 +140,7 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
     if (chooseBank) {
         AccountPickerSheet(
             title = stringResource(R.string.capture_own_bank),
-            accounts = state.accounts.filter { it.currency == MYR },
+            accounts = state.accounts.filter { it.currency == Currencies.home },
             selectedAccountId = state.ownBankId,
             onSelect = actions.onChooseOwnBank,
             onDismiss = { chooseBank = false },
@@ -149,7 +149,7 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
     state.sources.firstOrNull { it.key == chooseAccountFor }?.let { source ->
         AccountPickerSheet(
             title = stringResource(R.string.capture_account_for, source.label),
-            accounts = state.accounts.filter { source.anyCurrency || it.currency == MYR },
+            accounts = state.accounts.filter { source.fits(it.currency) },
             selectedAccountId = source.accountId,
             onSelect = { actions.onChooseAccount(source, it) },
             onDismiss = { chooseAccountFor = null },

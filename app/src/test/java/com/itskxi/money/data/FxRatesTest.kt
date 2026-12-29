@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.itskxi.money.domain.Currencies
+import com.itskxi.money.domain.CurrencyPair
+import com.itskxi.money.domain.MYR
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -33,7 +36,7 @@ class FxRatesTest {
     fun downloadsOnceADayAndRemembers() = runTest {
         val prefs = newPrefs()
         var calls = 0
-        suspend fun download(): String { calls++; return RATE_JSON }
+        suspend fun download(url: String): String { calls++; return RATE_JSON }
         val rates = FxRates(prefs, clock("2026-12-20"), ::download)
         assertNull(rates.state.value.rateMicros)
         rates.refresh()
@@ -62,9 +65,43 @@ class FxRatesTest {
     }
 
     @Test
-    fun singaporeModeIsRemembered() {
+    fun travelModeIsRemembered() {
         val prefs = newPrefs()
-        FxRates(prefs, clock("2026-12-20")) { RATE_JSON }.setSingaporeMode(true)
-        assertTrue(FxRates(prefs, clock("2026-12-20")) { RATE_JSON }.state.value.singaporeMode)
+        FxRates(prefs, clock("2026-12-20")) { RATE_JSON }.setTravelMode(true)
+        assertTrue(FxRates(prefs, clock("2026-12-20")) { RATE_JSON }.state.value.travelMode)
+    }
+
+    @Test
+    fun aSmallRateIsAskedTheOtherWayRound() = runTest {
+        try {
+            Currencies.use(CurrencyPair("MYR", "IDR"))
+            val asked = mutableListOf<String>()
+            val rates = FxRates(newPrefs(), clock("2026-12-20")) { url ->
+                asked += url.substringAfter('?')
+                if ("base=IDR" in url) RATE_JSON.replace("3.2091", "0.00028") else RATE_JSON.replace(""""MYR":3.2091""", """"IDR":3554.1""")
+            }
+            rates.refresh()
+            assertEquals(281L, rates.state.value.rateMicros)
+            assertEquals(listOf("base=IDR&symbols=MYR", "base=MYR&symbols=IDR"), asked)
+            rates.setTravelMode(true)
+            rates.forget()
+            assertEquals(FxState(travelMode = true), rates.state.value)
+        } finally {
+            Currencies.use(Currencies.Usual)
+        }
+    }
+
+    @Test
+    fun aRateThatArrivesAfterAChangeIsNotKept() = runTest {
+        try {
+            val rates = FxRates(newPrefs(), clock("2026-12-20")) {
+                Currencies.use(CurrencyPair("MYR", "THB"))
+                RATE_JSON
+            }
+            rates.refresh()
+            assertNull(rates.state.value.rateMicros)
+        } finally {
+            Currencies.use(Currencies.Usual)
+        }
     }
 }

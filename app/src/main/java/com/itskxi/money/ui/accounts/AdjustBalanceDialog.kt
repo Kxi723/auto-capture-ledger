@@ -24,6 +24,7 @@ import com.itskxi.money.R
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.amountInputText
 import com.itskxi.money.domain.parseAmountSen
+import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.theme.CardSkin
 import com.itskxi.money.ui.theme.MoneyTheme
@@ -58,9 +59,7 @@ fun AdjustBalanceDialog(
     }
     val isValid = parsedSen != null && diffSen != null
     val isError = inputText.isNotBlank() && !isValid
-    val currencyPrefix = stringResource(
-        if (card.currency == "SGD") R.string.accounts_currency_sgd else R.string.accounts_currency_rm,
-    )
+    val currencyPrefix = symbolOf(card.currency)
 
     AlertDialog(
         onDismissRequest = onDismiss,

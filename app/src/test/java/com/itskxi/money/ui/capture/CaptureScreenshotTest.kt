@@ -5,9 +5,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
-import androidx.compose.ui.unit.dp
 import com.itskxi.money.data.capture.CaptureApp
 import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.PaymentApp
@@ -54,7 +54,7 @@ class CaptureScreenshotTest {
         accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
         sources = listOf(
             PaymentSourceUi("tng_account", "TnG eWallet", "acc-2"),
-            PaymentSourceUi("app:com.example.bank", "Sample Bank", "acc-1", anyCurrency = true),
+            PaymentSourceUi("app:com.example.bank", "Sample Bank", "acc-1"),
             PaymentSourceUi("card:sample debit card", "Sample Debit Card", null, waiting = 2),
         ),
     )

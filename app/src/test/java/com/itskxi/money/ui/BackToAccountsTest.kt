@@ -6,6 +6,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -17,13 +18,17 @@ import com.itskxi.money.MainActivity
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
+import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.TransactionType
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDateTime
@@ -45,6 +50,32 @@ class TestApplication : MoneyApplication() {
 class BackToAccountsTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    /** The real app takes the currency of the place the phone is set to; other tests expect the usual ones. */
+    @After
+    fun tearDown() = Currencies.use(Currencies.Usual)
+
+    @Test
+    fun anotherMainCurrencyStartsTheScreensAgain() {
+        val app = compose.activity.application as MoneyApplication
+        // A new phone, set to the United States by the test.
+        assertEquals("USD", Currencies.home)
+        assertEquals(emptyList<Any>(), app.container.captureApps.chosen.value)
+        runBlocking { app.container.accountRepository.create(AccountDraft("Wallet", AccountType.CASH, "bank")) }
+        compose.onNodeWithText("Me").performClick()
+        waitFor("Currencies")
+        text("Currencies").performClick()
+        waitFor("Main currency")
+        compose.waitUntilAtLeastOneExists(hasText("US dollar") and hasClickAction() and isEnabled(), 10_000)
+        text("US dollar").performClick()
+        waitFor("Australian dollar")
+        text("Australian dollar").performClick()
+        compose.waitUntil(10_000) { Currencies.home == "AUD" }
+        compose.waitForIdle()
+        val next = shadowOf(app).nextStartedActivity
+        assertEquals(MainActivity::class.java.name, next.component?.className)
+        assertEquals(listOf("AUD"), runBlocking { app.container.accountRepository.observeActive().first() }.map { it.currency })
+    }
 
     private fun back() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
     private fun text(name: String) = compose.onNode(hasText(name) and hasClickAction())
