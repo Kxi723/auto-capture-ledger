@@ -1,6 +1,7 @@
 package com.itskxi.money.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -16,6 +17,8 @@ import com.itskxi.money.MainActivity
 import com.itskxi.money.MoneyApplication
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
+import com.itskxi.money.domain.EntryDraft
+import com.itskxi.money.domain.TransactionType
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -23,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDateTime
 
 /** The app's own [MoneyApplication]; on the JVM nothing else starts the scheduler of the daily backup. */
 class TestApplication : MoneyApplication() {
@@ -68,6 +72,36 @@ class BackToAccountsTest {
         back()
         compose.waitForIdle()
         compose.onNodeWithText("Total assets").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPartOfACategoryOpensItsEntriesAndBackReturnsToStats() {
+        val container = (compose.activity.application as MoneyApplication).container
+        runBlocking {
+            container.categoryRepository.seedDefaultsIfEmpty()
+            val account = container.accountRepository.create(AccountDraft("One", AccountType.BANK, "bank"))
+            fun entry(category: String, note: String) = EntryDraft(TransactionType.EXPENSE, 1000, category, account, occurredAt = LocalDateTime.now(), note = note)
+            container.transactionRepository.add(entry("expense.food.meals", "Sample rice"))
+            container.transactionRepository.add(entry("expense.food.drinks", "Sample tea"))
+        }
+        compose.onNodeWithText("Stats").performClick()
+        val tile = hasContentDescription("Food & Drinks", substring = true) and hasClickAction()
+        compose.waitUntilAtLeastOneExists(tile, 10_000)
+        compose.onNode(tile).performClick()
+        waitFor("Meals")
+        text("Meals").performClick()
+        waitFor("Meals \u00B7 Sample rice")
+        compose.onNodeWithText("Meals \u00B7 Sample rice").assertIsDisplayed()
+        compose.onNodeWithText("Drinks \u00B7 Sample tea").assertDoesNotExist()
+
+        back()
+        waitFor("Meals")
+        compose.onNode(hasText("See all 2 entries")).performClick()
+        waitFor("Drinks \u00B7 Sample tea")
+        // The chip gives the whole ledger back, and then Back does not lead to Stats any more.
+        compose.onNodeWithContentDescription("Clear Food & Drinks filter").performClick()
+        compose.waitUntilDoesNotExist(hasContentDescription("Clear Food & Drinks filter"), 10_000)
+        compose.onNodeWithText("Meals \u00B7 Sample rice").assertIsDisplayed()
     }
 
     /** Opens the add sheet and tells whether [name] is the card in the middle; it closes again. */

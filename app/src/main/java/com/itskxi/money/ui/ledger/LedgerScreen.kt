@@ -99,6 +99,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             month = month,
             isCurrentMonth = page?.isCurrentMonth ?: state.isCurrentMonth,
             accountFilter = state.accountFilter,
+            categoryFilter = state.categoryFilter,
             summary = page?.summary ?: LedgerSummary(),
             hideAmounts = state.hideAmounts,
             actions = actions,
@@ -139,7 +140,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
                 LedgerPage(
                     page = shown,
                     listState = pager.listOf(pageMonth, pageDay),
-                    filtered = state.accountFilter != null,
+                    filtered = state.accountFilter != null || state.categoryFilter != null,
                     day = pageDay,
                     today = today,
                     currency = summaryCurrency,

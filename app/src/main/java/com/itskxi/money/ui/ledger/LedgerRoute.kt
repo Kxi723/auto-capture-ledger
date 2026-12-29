@@ -34,6 +34,8 @@ data class LedgerActions(
     val onThisMonth: () -> Unit = {},
     /** The ✕ on the account chip: show every account again. */
     val onClearAccountFilter: () -> Unit = {},
+    /** The ✕ on the category chip. */
+    val onClearCategory: () -> Unit = {},
     /** "Edit" in the detail sheet: opens the add sheet for this entry. */
     val onEdit: (entryId: String) -> Unit = {},
     /** "Delete" in the detail sheet. */
@@ -57,6 +59,8 @@ data class LedgerActions(
  *
  * @param accountFilterId account chosen on the Accounts tab, or null for all accounts.
  * @param onClearAccountFilter clears [accountFilterId] in the app shell.
+ * @param category entries chosen on the Stats tab, or null for all.
+ * @param onClearCategory clears [category] in the app shell.
  * @param onEdit opens the add sheet to edit an entry.
  * @param onMessage shows a one-line result.
  * @param onUndoMessage shows a result with an Undo action that calls the given function.
@@ -69,6 +73,8 @@ fun LedgerRoute(
     onMessage: (String) -> Unit,
     onUndoMessage: (text: String, undo: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    category: LedgerCategoryRequest? = null,
+    onClearCategory: () -> Unit = {},
     viewModel: LedgerViewModel = viewModel(factory = LedgerViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -77,6 +83,7 @@ fun LedgerRoute(
     val showUndo by rememberUpdatedState(onUndoMessage)
 
     LaunchedEffect(accountFilterId) { viewModel.setAccountFilter(accountFilterId) }
+    LaunchedEffect(category) { viewModel.setCategory(category) }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -97,13 +104,14 @@ fun LedgerRoute(
     splittingId?.let { SplitRoute(it, state.hideAmounts, onClose = { splittingId = null }, onMessage = onMessage) }
     paidBackId?.let { PaidBackRoute(it, state.hideAmounts, onClose = { paidBackId = null }, onMessage = onMessage) }
 
-    val actions = remember(viewModel, onClearAccountFilter, onEdit) {
+    val actions = remember(viewModel, onClearAccountFilter, onClearCategory, onEdit) {
         LedgerActions(
             onShowMonth = viewModel::showMonth,
             onPreviousMonth = viewModel::previousMonth,
             onNextMonth = viewModel::nextMonth,
             onThisMonth = viewModel::thisMonth,
             onClearAccountFilter = onClearAccountFilter,
+            onClearCategory = onClearCategory,
             onEdit = onEdit,
             onDelete = viewModel::delete,
             onConfirm = viewModel::confirm,

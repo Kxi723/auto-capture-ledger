@@ -90,6 +90,26 @@ private fun TransactionEntity.counted(): Counted? = when {
 }
 
 /**
+ * Entries behind a number of the Stats tab.
+ *
+ * @property categoryId a top-level category or a subcategory.
+ * @property whole true for everything under a top-level category; false for [categoryId] alone, which for a
+ *   top-level one is what was put directly on it.
+ */
+data class StatsEntries(val kind: CategoryKind, val categoryId: String, val whole: Boolean)
+
+/** True when this entry is part of the number [wanted] stands for, by the same rules as [categoryRanking]. */
+internal fun TransactionEntity.isPartOf(wanted: StatsEntries, categories: Map<String, CategoryEntity>): Boolean {
+    val item = counted()?.takeIf { it.kind == wanted.kind } ?: return false
+    val category = item.categoryId?.let(categories::get)
+    val top = category?.parentId ?: category?.id ?: otherOf(wanted.kind)
+    return wanted.categoryId == if (wanted.whole) top else category?.id ?: top
+}
+
+/** Where entries without a known category are counted. */
+private fun otherOf(kind: CategoryKind) = if (kind == CategoryKind.EXPENSE) "expense.other" else "income.other"
+
+/**
  * Last month of the charts. It stays on the current month while [chosen] is within the last
  * [STATS_MONTHS] months, so tapping a bar does not move the bars. An older month stands among its neighbours, three
  * before it and two after; a month still to come is the last one itself.
@@ -126,7 +146,7 @@ internal fun categoryRanking(
     kind: CategoryKind,
     categories: Map<String, CategoryEntity>,
 ): List<StatsCategoryUi> {
-    val other = if (kind == CategoryKind.EXPENSE) "expense.other" else "income.other"
+    val other = otherOf(kind)
     val items = entries.filter { YearMonth.from(it.occurredAt) == month }
         .mapNotNull { it.counted() }
         .filter { it.kind == kind }

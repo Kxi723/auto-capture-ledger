@@ -14,6 +14,8 @@ import com.itskxi.money.data.testFxRates
 import com.itskxi.money.data.db.TransactionEntity
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
+import com.itskxi.money.domain.CategoryKind
+import com.itskxi.money.ui.stats.StatsEntries
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
@@ -100,6 +102,34 @@ class LedgerViewModelTest {
         assertEquals("Food & Drinks", lunch.parentCategoryName)
         assertEquals("Wallet", lunch.account.name)
         assertEquals("Bank", state.days[1].rows.first { it.type == TransactionType.TRANSFER }.account.name)
+    }
+
+    @Test
+    fun aCategoryFromStatsShowsItsEntriesInItsMonth() = runTest {
+        awaitState { !it.loading }
+        val december = YearMonth.of(2026, 12)
+        fun request(id: String, whole: Boolean, visit: Int, month: YearMonth = december) = LedgerCategoryRequest(StatsEntries(CategoryKind.EXPENSE, id, whole), month, visit)
+        viewModel.setCategory(request("expense.food.meals", false, 1))
+        val meals = awaitState { it.categoryFilter != null }
+        assertEquals(LedgerCategoryUi("Meals"), meals.categoryFilter)
+        assertEquals(1320L to 1, meals.summary.spentSen to meals.days.sumOf { it.rows.size })
+
+        viewModel.setCategory(request("expense.food", true, 2))
+        assertEquals(1770L, awaitState { it.categoryFilter == LedgerCategoryUi("Food & Drinks") }.summary.spentSen)
+        viewModel.setCategory(request("expense.food", false, 3))
+        assertEquals(450L, awaitState { it.categoryFilter?.isGeneral == true }.summary.spentSen)
+
+        val november = december.minusMonths(1)
+        viewModel.setCategory(request("expense.transport", true, 4, november))
+        assertEquals(999L, awaitState { it.month == november && it.days.isNotEmpty() }.summary.spentSen)
+        // Asked for once more after looking at another month, it goes back.
+        viewModel.nextMonth()
+        awaitState { it.month == december && it.days.isEmpty() }
+        viewModel.setCategory(request("expense.transport", true, 5, november))
+        awaitState { it.month == november }
+
+        viewModel.setCategory(null)
+        assertEquals(november, awaitState { it.categoryFilter == null }.month)
     }
 
     @Test

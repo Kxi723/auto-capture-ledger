@@ -179,6 +179,7 @@
 ## 8. 统计页、我的页
 
 - **Stats**（2026-12-27 定案）：月份切换，也可以左右滑（和账本同一套翻页，`ui/MonthPager.kt`；翻过去停在同一个位置，方便逐月比较同一张卡；按住 `Month so far` 的图再移动是看某一天，不会翻页）；`Income / Spending` 切换；总额；**分类色块**（treemap，圆角 12dp，间隔 6dp，花得越多越大、越深，格子里有图标、名称、占比和整数金额；4% 以下的合并成 `N more`；点格子在下方展开子分类和笔数）；近 6 个月收支横条，最新的在上（更早的月份改为显示它前 3 个月到后 2 个月，标题写成 `Mar to Aug 2026`），写出整数金额；`Month so far`（这个月每天累计花费，对比前 3 个月的平均，按住图可以看某一天；已结束的月份叫 `Whole month`）；说明 “Transfers, balance adjustments and IOUs are not counted”。上方没有收支汇总，也没有余额走势和环形图（项目主人 2026-12-27 决定；五个方案的样图在 `design/stats/category-options.png`）。很小的格子会画得比实际大一些，才放得下字，准确的占比看数字。
+  - 点开的分类下面，每个子分类一行，至少 48dp 高、名称和金额 15sp；点一行就到账本，只看那个月、那个子分类的账，最后一行 `See all … entries` 看整个分类。账本上方有可清除的小药丸，按返回回到 Stats 原来的位置（项目主人 2026-12-30 提出）。
 - **Me**（2026-12-26 重新分类，名称由 Gemini 建议）：每个设定只占一行，分四组，内容多的另开一页。2026-12-27 定案：`Budgets` 和 `Repeating entries` 右边写出现况（剩多少、下一次哪天）；付款通知权限被系统收回或备份失败时，最上方才出现提示，点了去处理，通知那条可以按 `×` 不再提醒；算账相关的两个开关移到 `Tracking`；`Money Manager import` 移进 `Backup and restore`。最底部是版本号和 `Check for updates`；有新版时最上方出现蓝色提示，点了显示下载进度，再交给 Android 安装。
 - **合并子分类**（2026-12-27 定案）：子分类的编辑窗口有 `Merge into another`，选同一组里的另一个，账目和重复账目（包括已删除的）全部移过去，原来的消失，可以按 Undo 还原。
   - Tracking：Categories、Budgets、Repeating entries

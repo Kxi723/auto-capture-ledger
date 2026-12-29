@@ -24,6 +24,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,7 +69,8 @@ private val CardModifier = Modifier.padding(bottom = CardGap)
 fun StatsScreen(state: StatsUiState, actions: StatsActions, modifier: Modifier = Modifier) {
     val pager = rememberMonthPager(state.month, onShowMonth = actions.onSelectMonth)
     val month = pager.month
-    val places = remember { StatsPlaces() }
+    // Coming back from the entries of a category finds the page where it was.
+    val places = rememberSaveable(saver = StatsPlaces.Saver) { StatsPlaces() }
 
     // Every month opens at the part that was being read, so one card can be compared from month to month.
     LaunchedEffect(pager, places) {
@@ -118,15 +122,18 @@ fun StatsScreen(state: StatsUiState, actions: StatsActions, modifier: Modifier =
 }
 
 /** Where each month's page is scrolled to. */
-private class StatsPlaces {
+private class StatsPlaces(private var last: Pair<Int, Int> = 0 to 0) {
     private val lists = HashMap<YearMonth, LazyListState>()
-    private var last = 0 to 0
 
     fun at(month: YearMonth): LazyListState = lists.getOrPut(month) { LazyListState(last.first, last.second) }
 
     fun moveOthers(shown: YearMonth, place: Pair<Int, Int>) {
         last = place
         lists.forEach { (month, list) -> if (month != shown && list.place() != place) list.requestScrollToItem(place.first, place.second) }
+    }
+
+    companion object {
+        val Saver: Saver<StatsPlaces, Any> = listSaver({ listOf(it.last.first, it.last.second) }, { StatsPlaces(it[0] to it[1]) })
     }
 }
 
@@ -163,6 +170,7 @@ private fun StatsPage(
                 hideAmounts = hideAmounts,
                 onSetKind = actions.onSetKind,
                 onToggleCategory = actions.onToggleCategory,
+                onOpenEntries = { actions.onOpenEntries(page.month, it) },
                 modifier = CardModifier,
             )
         }

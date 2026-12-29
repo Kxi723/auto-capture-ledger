@@ -67,6 +67,7 @@ private val FilterChipHeight = 28.dp
  * @param hideAmounts true when every amount should render as "RM ***".
  * @param actions screen callbacks wired to the ViewModel.
  * @param selectedDay active calendar day filter, or null when showing the whole month.
+ * @param categoryFilter category chosen on the Stats tab, or null for all.
  * @param calendar the pull-down calendar and its handle, between the month and the summary.
  */
 @Composable
@@ -79,6 +80,7 @@ fun LedgerHeader(
     actions: LedgerActions,
     modifier: Modifier = Modifier,
     selectedDay: LocalDate? = null,
+    categoryFilter: LedgerCategoryUi? = null,
     calendar: @Composable () -> Unit = {},
 ) {
     val colors = MoneyTheme.colors
@@ -105,14 +107,18 @@ fun LedgerHeader(
             calendar()
 
             Spacer(Modifier.height(4.dp))
-            if (accountFilter != null || selectedDay != null) {
+            if (accountFilter != null || categoryFilter != null || selectedDay != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (selectedDay != null) DayFilterChip(day = selectedDay, onClear = { actions.onSelectDay(null) })
-                    if (accountFilter != null) AccountFilterPill(accountName = accountFilter.name, onClear = actions.onClearAccountFilter)
+                    if (accountFilter != null) FilterPill(name = accountFilter.name, onClear = actions.onClearAccountFilter)
+                    if (categoryFilter != null) {
+                        val name = if (categoryFilter.isGeneral) stringResource(R.string.ledger_category_general, categoryFilter.name) else categoryFilter.name
+                        FilterPill(name = name, onClear = actions.onClearCategory)
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
             }
@@ -200,12 +206,12 @@ private fun MonthSwitcher(
 }
 
 @Composable
-private fun AccountFilterPill(
-    accountName: String,
+private fun FilterPill(
+    name: String,
     onClear: () -> Unit,
 ) {
     val colors = MoneyTheme.colors
-    val clearLabel = stringResource(R.string.ledger_clear_account_filter_cd, accountName)
+    val clearLabel = stringResource(R.string.ledger_clear_account_filter_cd, name)
 
     Row(
         modifier = Modifier
@@ -220,7 +226,7 @@ private fun AccountFilterPill(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text(
-            text = accountName,
+            text = name,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.accentInk,

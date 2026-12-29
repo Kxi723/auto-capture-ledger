@@ -128,6 +128,7 @@
     <string name="ledger_next_month_cd">Next month</string>
     <string name="ledger_this_month_action">Jump to current month</string>
     <string name="ledger_clear_account_filter_cd">Clear %1$s filter</string>
+    <string name="ledger_category_general">%1$s, general</string>
     <string name="ledger_summary_spent">Spent</string>
     <string name="ledger_summary_income">Income</string>
     <string name="ledger_summary_net">Net</string>
@@ -353,6 +354,10 @@
     <string name="stats_trend_bar_cd">%1$s, spent %2$s, income %3$s</string>
     <string name="stats_more_categories">%1$d more</string>
     <string name="stats_tile_cd">%1$s, %2$s, %3$s</string>
+    <plurals name="stats_see_all">
+        <item quantity="one">See %1$d entry</item>
+        <item quantity="other">See all %1$d entries</item>
+    </plurals>
     <plurals name="stats_entries">
         <item quantity="one">%1$d entry</item>
         <item quantity="other">%1$d entries</item>
@@ -367,7 +372,7 @@
     <string name="stats_pace_usual">Usual</string>
     <string name="stats_pace_not_yet">Not yet</string>
     <string name="stats_pace_explained">Usual is the average of up to 3 months before</string>
-    <string name="stats_footnote">Transfers, balance adjustments and IOUs are not counted</string>
+    <string name="stats_footnote">Transfers, balance adjustments and IOUs are not counted. What you wrote off is.</string>
 
     <!-- IOUs (task 014). -->
     <string name="ious_entry_lend">Lent to %1$s</string>

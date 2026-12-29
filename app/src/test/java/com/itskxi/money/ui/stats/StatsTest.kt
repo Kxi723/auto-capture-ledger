@@ -28,6 +28,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.itskxi.money.data.db.TransactionEntity
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -113,6 +114,27 @@ class StatsTest {
         val food = ranking.first()
         assertEquals(0.6f, food.share, 0.0001f)
         assertEquals(listOf("Meals" to 3000L, "Drinks" to 2000L, null to 1000L), food.children.map { it.name to it.amountSen })
+    }
+
+    /** What a tap opens in the ledger must add up to the number that was tapped. */
+    @Test
+    fun everyNumberIsMadeOfTheEntriesItOpens() = runTest {
+        ledger.save(TransactionEntity(id = "lost", type = TransactionType.WRITE_OFF, occurredAt = noon, accountId = bank, categoryId = "expense.other", amountSen = 250, createdAt = noon, updatedAt = noon))
+        ledger.save(TransactionEntity(id = "odd", type = TransactionType.EXPENSE, occurredAt = noon, accountId = bank, categoryId = null, amountSen = 40, createdAt = noon, updatedAt = noon))
+        val all = ledger.observeAllActive().first().filter { YearMonth.from(it.occurredAt) == december }
+        val categories = (db.categoryDao().observeAllByKind(CategoryKind.EXPENSE).first() + db.categoryDao().observeAllByKind(CategoryKind.INCOME).first()).associateBy { it.id }
+        fun opened(entries: StatsEntries) = all.filter { it.isPartOf(entries, categories) }
+        for (kind in CategoryKind.entries) {
+            val ranking = categoryRanking(all, december, kind, categories)
+            assertTrue(ranking.isNotEmpty())
+            for (category in ranking) {
+                assertEquals(category.name, category.entries, opened(StatsEntries(kind, category.id, whole = true)).size)
+                for (part in category.children) {
+                    val rows = opened(StatsEntries(kind, part.id, whole = false))
+                    assertEquals(category.name + part.name, part.entries to part.amountSen, rows.size to rows.sumOf { if (it.type == TransactionType.TRANSFER) it.feeSen else it.amountSen })
+                }
+            }
+        }
     }
 
     @Test

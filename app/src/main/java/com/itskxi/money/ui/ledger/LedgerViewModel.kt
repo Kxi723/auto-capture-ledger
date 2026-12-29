@@ -20,6 +20,8 @@ import com.itskxi.money.data.inMyr
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
+import com.itskxi.money.ui.stats.StatsEntries
+import com.itskxi.money.ui.stats.isPartOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -63,6 +65,8 @@ data class LedgerUiState(
     val isCurrentMonth: Boolean = true,
     /** Set when the ledger was opened from a card on the Accounts tab; show a clearable chip. */
     val accountFilter: LedgerAccountUi? = null,
+    /** Set when the ledger was opened from a category on the Stats tab; show a clearable chip. */
+    val categoryFilter: LedgerCategoryUi? = null,
     /** Set when a calendar day was tapped: [days] holds only that day; show a clearable chip. */
     val selectedDay: LocalDate? = null,
     /** The pull-down calendar of [month] (after the account filter). */
@@ -88,6 +92,21 @@ data class LedgerUiState(
     }
 }
 
+/** Shows only the entries behind a number of the Stats tab. */
+data class LedgerCategoryRequest(
+    val entries: StatsEntries,
+    val month: YearMonth,
+    /** Different each time, so asking for the same entries again goes back to [month]. */
+    val visit: Int,
+)
+
+/** The chosen category, for the chip that clears it. */
+data class LedgerCategoryUi(
+    val name: String,
+    /** Only what was put directly on the top-level category. */
+    val isGeneral: Boolean = false,
+)
+
 /** One-off results to show in a snackbar. */
 sealed interface LedgerEvent {
     /** An entry was deleted; offer Undo, which calls [LedgerViewModel.undoDelete]. */
@@ -100,6 +119,7 @@ sealed interface LedgerEvent {
 private data class Controls(
     val month: YearMonth,
     val accountId: String? = null,
+    val category: LedgerCategoryRequest? = null,
     val day: LocalDate? = null,
 )
 
@@ -165,7 +185,8 @@ class LedgerViewModel(
         val splits = entries.filter { it.splitGroupId != null && it.type == TransactionType.LEND }
             .groupBy({ it.splitGroupId }, { LedgerSplitUi(personNames[it.personId].orEmpty(), it.amountSen) })
         val today = LocalDate.now(clock)
-        val rowsByMonth = entries.mapNotNull { entry ->
+        val wanted = c.category?.entries
+        val rowsByMonth = entries.filter { wanted == null || it.isPartOf(wanted, cats) }.mapNotNull { entry ->
                 val split = if (entry.type == TransactionType.EXPENSE) entry.splitGroupId?.let(splits::get) else null
                 entry.toRow(accountsById, cats, personNames, fx.rateMicros)?.copy(split = split.orEmpty(), evidence = proofs[entry.id]?.takeIf { entry.status == TransactionStatus.PENDING }?.toUi())
             }
@@ -195,6 +216,7 @@ class LedgerViewModel(
             month = c.month,
             isCurrentMonth = current.isCurrentMonth,
             accountFilter = c.accountId?.let(accountsById::get),
+            categoryFilter = wanted?.let { LedgerCategoryUi(cats[it.categoryId]?.name ?: "Other", isGeneral = !it.whole && cats[it.categoryId]?.parentId == null) },
             selectedDay = c.day,
             calendar = current.calendar,
             showCalendarHint = !hintSeen,
@@ -227,6 +249,11 @@ class LedgerViewModel(
     /** Shows only entries touching [accountId] (both sides of transfers); null shows all. */
     fun setAccountFilter(accountId: String?) = controls.update {
         if (it.accountId == accountId) it else it.copy(accountId = accountId, day = null)
+    }
+
+    /** Shows only the entries of [request], in its month; null shows all again and stays where it is. */
+    fun setCategory(request: LedgerCategoryRequest?) = controls.update {
+        if (it.category == request) it else it.copy(category = request, month = request?.month ?: it.month, day = null)
     }
 
     /** Soft-deletes an entry and emits [LedgerEvent.Deleted] so the screen can offer Undo. */

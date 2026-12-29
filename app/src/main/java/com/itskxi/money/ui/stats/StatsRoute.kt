@@ -23,6 +23,8 @@ data class StatsActions(
     val onSetKind: (CategoryKind) -> Unit = {},
     /** Tapping a category: opens the category, or closes the open one. */
     val onToggleCategory: (categoryId: String) -> Unit = {},
+    /** Tapping a subcategory, or "See all" of a category: shows those entries of the month in the ledger. */
+    val onOpenEntries: (YearMonth, StatsEntries) -> Unit = { _, _ -> },
     /** Tapping the budget card. */
     val onOpenBudgets: () -> Unit = {},
 )
@@ -31,11 +33,13 @@ data class StatsActions(
 @Composable
 fun StatsRoute(
     onOpenBudgets: () -> Unit,
+    onOpenEntries: (YearMonth, StatsEntries) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: StatsViewModel = viewModel(factory = StatsViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val openBudgets by rememberUpdatedState(onOpenBudgets)
+    val openEntries by rememberUpdatedState(onOpenEntries)
     val actions = remember(viewModel) {
         StatsActions(
             onPreviousMonth = viewModel::previousMonth,
@@ -44,6 +48,7 @@ fun StatsRoute(
             onSelectMonth = viewModel::selectMonth,
             onSetKind = viewModel::setKind,
             onToggleCategory = viewModel::toggleCategory,
+            onOpenEntries = { month, entries -> openEntries(month, entries) },
             onOpenBudgets = { openBudgets() },
         )
     }
