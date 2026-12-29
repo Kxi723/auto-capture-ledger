@@ -5,15 +5,27 @@ App 每天第一次打开时，从这个公开仓库的 `updates` 分支读一�
 - 请求里没有任何账目或个人资料。
 - 下载后先核对 SHA-256、包名、版本号和签名；Android 安装时再核对一次签名，所以别人的安装包装不进来。
 - 更新不会动账目。编号（`versionCode`）一定要比手机上的大，否则不会提示。
-- 测试版（Kept Dev）和正式版（Kept）各有自己的版本文件，互不影响。
+- 2026-12-30 起只发布正式版（Kept）；测试版（Kept Dev）只在需要时用 USB 安装。
 - 任何人都能下载这个 App，但里面没有账目、API Key 或任何密钥。
 - `updates` 分支每次发布都整个覆盖，只留最新的安装包，不和 `main` 混在一起。
 - 仓库改名或改回私人，手机就找不到更新。
 
+## 版本号
+
+`1.1.0 (7)`：前面给人看，括号里的编号给 Android 比较新旧，每次发布都加 1。
+
+| 改了什么 | 例子 |
+|---|---|
+| 只修问题，没有新功能 | 1.1.0 → 1.1.1 |
+| 有新功能 | 1.1.0 → 1.2.0 |
+| 大改版，用法很不一样 | 1.x → 2.0.0 |
+
 ## 每次发布新版
 
-1. `tools/publish-update.ps1 -Channel release -Notes "What is new"` 打包正式版，编号加 1；再执行 `tools/publish-update.ps1 -KeepNumber -Notes "What is new"` 打包同编号的测试版。
-2. 提交 `app/build.gradle.kts` 里新的编号。
-3. `tools/push-update.ps1` 把安装包推送到 `updates` 分支。GitHub 可能要过大约 5 分钟才给出新的版本文件。
+1. 写 `docs/releases/v1.2.0.md`（英文，给下载的人看）。
+2. `tools/publish-update.ps1 -VersionName 1.2.0 -Notes "What is new"` 打包，编号加 1。
+3. 提交并推送 `main`。
+4. `tools/push-update.ps1` 把安装包推送到 `updates` 分支，手机就能更新。GitHub 可能要过大约 5 分钟才给出新的版本文件。
+5. 推送标签 `v1.2.0`。GitHub Actions 会从 `updates` 分支拿已经签名的安装包，核对后自动建立 Release 页面。签名钥匙不会离开项目主人的电脑。
 
 编号 3 和更早的版本只认得旧网址 `kept.itskxi.com`，要先从那里更新到编号 4。

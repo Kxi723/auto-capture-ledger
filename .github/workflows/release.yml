@@ -1,0 +1,35 @@
+# Makes the release page when a version tag such as v1.1.0 is pushed.
+# The app is not built here, because the signing key never leaves the owner's computer. This takes the signed app
+# from the "updates" branch, checks it, and attaches it. The words come from docs/releases/<tag>.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      SOURCE: ${{ github.server_url }}/${{ github.repository }}.git
+    steps:
+      - name: Fetch the notes and the signed app
+        run: |
+          git clone --quiet --depth 1 --branch "$TAG" "$SOURCE" source
+          git clone --quiet --depth 1 --branch updates "$SOURCE" updates
+      - name: Check the app and unpack it
+        run: |
+          info=updates/com.itskxi.money.json
+          test "v$(jq -r .versionName "$info")" = "$TAG"
+          gunzip -c "updates/$(jq -r .file "$info")" > "Kept-${TAG#v}.apk"
+          echo "$(jq -r .sha256 "$info")  Kept-${TAG#v}.apk" | sha256sum --check
+      - name: Make the release
+        run: |
+          gh release create "$TAG" "Kept-${TAG#v}.apk" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Kept ${TAG#v}" --notes-file "source/docs/releases/$TAG.md"

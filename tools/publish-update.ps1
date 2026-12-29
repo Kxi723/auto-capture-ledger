@@ -1,10 +1,10 @@
 # Makes a new version of the app and the files phones need to update themselves.
 # It uploads nothing; push-update.ps1 does. The folder holds the newest version of each app.
 #
-#   .\tools\publish-update.ps1 -Notes "What is new"                      the test app (Kept Dev)
-#   .\tools\publish-update.ps1 -Channel release -Notes "What is new"     the real app (Kept), asks for no password
+#   .\tools\publish-update.ps1 -VersionName 1.2.0 -Notes "What is new"     the real app (Kept), asks for no password
+#   .\tools\publish-update.ps1 -Channel dev -Notes "What is new"           the test app (Kept Dev), no longer published
 param(
-    [ValidateSet('dev', 'release')][string]$Channel = 'dev',
+    [ValidateSet('dev', 'release')][string]$Channel = 'release',
     [string]$Notes = '',
     # For example 1.1.0; left out, the name stays and only the number behind it goes up.
     [string]$VersionName = '',

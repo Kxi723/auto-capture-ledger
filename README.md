@@ -8,11 +8,15 @@ A native Android bookkeeping app that records most of my spending by itself. Pay
 
 All names, cards and amounts in the pictures are made up.
 
+## Download
+
+Get the newest version from the [releases page](https://github.com/Kxi723/auto-capture-ledger/releases/latest). It needs Android 12 or newer and a 64 bit ARM phone.
+
 ## What it does
 
 | Area | Details |
 |---|---|
-| Automatic entries | Reads payment notifications from two payment apps and payment screenshots shared to it. The same payment seen twice is recorded once. |
+| Automatic entries | Reads payment notifications from two payment apps and payment screenshots shared to it. The same payment seen twice is recorded once. The user can see and change the rules behind it, and add new ones. |
 | Receipts and voice | Sends a photo or a recording to the Gemini API with the user's own key. The result always waits to be confirmed next to its proof. |
 | Ledger | Months turn like pages, a calendar pulls down from the top, and each row shows the card that paid. |
 | Accounts | Cards in a fan with the user's own card photos. Dragging one card onto another starts a transfer. |
@@ -40,7 +44,7 @@ Kotlin, Jetpack Compose, Material 3, Room, WorkManager, ML Kit text recognition 
 | `app/src/main/java/com/itskxi/money/domain` | Business rules in plain Kotlin |
 | `app/src/main/java/com/itskxi/money/data` | Database, repositories, backup, import, export and updates |
 | `app/src/main/java/com/itskxi/money/ui` | One package for each screen, and the theme |
-| `app/src/test` | 425 unit, database and screenshot tests |
+| `app/src/test` | More than 450 unit, database and screenshot tests |
 | `docs` | Plan, design specification and setup notes, written in Chinese |
 | `design` | Prototypes and design drafts |
 
@@ -60,4 +64,4 @@ The last command writes a picture of every screen to `app/build/outputs/roborazz
 
 This is a personal project made with AI tools. I set the goals, chose the design, made the product decisions and tested every version on my own phone. Claude planned the architecture, wrote much of the code and reviewed it. Gemini drew many of the screens from written tasks. The tasks and the reports are kept in `tasks` and `reports`, so the whole process can be followed.
 
-The code is public to read. No license is granted for reuse.
+You are welcome to install the app. The code is public to read, and no license is granted for reuse.
