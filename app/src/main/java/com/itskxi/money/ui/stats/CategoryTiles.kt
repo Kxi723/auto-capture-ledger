@@ -74,7 +74,7 @@ private val TileShape = RoundedCornerShape(12.dp)
 private val PanelShape = RoundedCornerShape(12.dp)
 
 /** Easy to read and to hit. */
-private val PartMinHeight = 48.dp
+private val PartMinHeight = 44.dp
 
 /**
  * What the month went to, or came from: the Income / Spending switch, the total, and a tile for each category, the
@@ -289,7 +289,7 @@ private fun CategoryLine(category: StatsCategoryUi, hideAmounts: Boolean, modifi
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(MoneyIcons.byKey(category.iconKey), contentDescription = null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(category.name, style = MoneyTheme.type.rowTitle.copy(fontSize = 15.sp, lineHeight = 20.sp), color = colors.inkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(category.name, style = MoneyTheme.type.rowTitle.copy(fontSize = 14.sp), color = colors.inkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Text(
                 text = percentText(category.share) + " \u00B7 " + pluralStringResource(R.plurals.stats_entries, category.entries, category.entries),
                 style = MoneyTheme.type.rowMeta.copy(fontSize = 12.5.sp),
@@ -297,7 +297,7 @@ private fun CategoryLine(category: StatsCategoryUi, hideAmounts: Boolean, modifi
                 maxLines = 1,
             )
         }
-        Text(formatMoney(category.amountSen, hide = hideAmounts), style = MoneyTheme.type.rowAmount.copy(fontSize = 15.sp), color = colors.inkPrimary, maxLines = 1)
+        Text(formatMoney(category.amountSen, hide = hideAmounts), style = MoneyTheme.type.rowAmount.copy(fontSize = 14.sp), color = colors.inkPrimary, maxLines = 1)
     }
 }
 
@@ -316,8 +316,8 @@ private fun CategoryParts(category: StatsCategoryUi, kind: CategoryKind, hideAmo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = pluralStringResource(R.plurals.stats_see_all, category.entries, category.entries),
-                style = MoneyTheme.type.rowTitle.copy(fontSize = 14.sp),
+                text = stringResource(R.string.stats_see_all),
+                style = MoneyTheme.type.rowTitle.copy(fontSize = 13.sp),
                 color = colors.accentInk,
                 modifier = Modifier.weight(1f),
             )
@@ -388,28 +388,21 @@ private fun KindSegment(
 private fun SubcategoryRow(child: StatsSubcategoryUi, hideAmounts: Boolean, onClick: () -> Unit) {
     val colors = MoneyTheme.colors
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = PartMinHeight).padding(vertical = 7.dp),
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = PartMinHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = child.name ?: stringResource(R.string.stats_subcategory_general),
-                style = MoneyTheme.type.rowTitle.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                color = colors.inkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = percentText(child.share) + " \u00B7 " + pluralStringResource(R.plurals.stats_entries, child.entries, child.entries),
-                style = MoneyTheme.type.rowMeta.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
-                color = colors.inkMuted,
-                maxLines = 1,
-            )
-        }
+        Text(
+            text = child.name ?: stringResource(R.string.stats_subcategory_general),
+            style = MoneyTheme.type.rowTitle.copy(fontSize = 13.sp),
+            color = colors.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.width(8.dp))
         Text(
             text = formatMoney(child.amountSen, hide = hideAmounts),
-            style = MoneyTheme.type.rowAmount.copy(fontSize = 15.sp, lineHeight = 20.sp),
+            style = MoneyTheme.type.rowAmount.copy(fontSize = 13.sp),
             color = colors.inkPrimary,
             maxLines = 1,
         )

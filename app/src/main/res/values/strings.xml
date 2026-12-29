@@ -354,10 +354,7 @@
     <string name="stats_trend_bar_cd">%1$s, spent %2$s, income %3$s</string>
     <string name="stats_more_categories">%1$d more</string>
     <string name="stats_tile_cd">%1$s, %2$s, %3$s</string>
-    <plurals name="stats_see_all">
-        <item quantity="one">See %1$d entry</item>
-        <item quantity="other">See all %1$d entries</item>
-    </plurals>
+    <string name="stats_see_all">See all</string>
     <plurals name="stats_entries">
         <item quantity="one">%1$d entry</item>
         <item quantity="other">%1$d entries</item>

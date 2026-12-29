@@ -96,7 +96,7 @@ class BackToAccountsTest {
 
         back()
         waitFor("Meals")
-        compose.onNode(hasText("See all 2 entries")).performClick()
+        compose.onNode(hasText("See all")).performClick()
         waitFor("Drinks \u00B7 Sample tea")
         // The chip gives the whole ledger back, and then Back does not lead to Stats any more.
         compose.onNodeWithContentDescription("Clear Food & Drinks filter").performClick()
