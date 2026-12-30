@@ -1,10 +1,13 @@
 package com.itskxi.money.ui.capture
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -22,6 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.R
 import com.itskxi.money.data.capture.CaptureApp
 import com.itskxi.money.data.capture.PaymentNotificationListener
+import com.itskxi.money.ui.budgets.BudgetAlerts
 
 /** Callbacks of the Auto-add payments page; do-nothing defaults for previews and screenshot tests. */
 @Immutable
@@ -38,6 +42,7 @@ data class CaptureActions(
     val onAddApp: (CaptureApp) -> String = { "" },
     val onRemoveApp: (packageName: String) -> Unit = {},
     val onNotesPayees: (Boolean) -> Unit = {},
+    val onAskAfterPaying: (Boolean) -> Unit = {},
 )
 
 /** The Auto-add payments page wired to its [CaptureViewModel]. It takes the place of the Me tab's content. */
@@ -56,8 +61,15 @@ fun CaptureRoute(
 
     var rulesOpen by rememberSaveable { mutableStateOf(false) }
 
+    var canNotify by remember { mutableStateOf(BudgetAlerts.canNotify(context)) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        canNotify = granted
+        if (granted) viewModel.setAsksAfterPaying(true) else showMessage(resources.getString(R.string.prompt_no_permission))
+    }
+
     LifecycleResumeEffect(viewModel) {
         viewModel.setAllowed(PaymentNotificationListener.isAllowed(context))
+        canNotify = BudgetAlerts.canNotify(context)
         onPauseOrDispose { }
     }
     val actions = remember(viewModel, context, resources) {
@@ -72,6 +84,9 @@ fun CaptureRoute(
             onAddApp = viewModel::addApp,
             onRemoveApp = viewModel::removeApp,
             onNotesPayees = viewModel::setNotesPayees,
+            onAskAfterPaying = { on ->
+                if (on && !BudgetAlerts.canNotify(context)) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else viewModel.setAsksAfterPaying(on)
+            },
         )
     }
     if (rulesOpen) {
@@ -79,7 +94,7 @@ fun CaptureRoute(
         return
     }
     BackHandler(onBack = actions.onBack)
-    CaptureScreen(state = state, actions = actions, modifier = modifier)
+    CaptureScreen(state = state.copy(asksAfterPaying = state.asksAfterPaying && canNotify), actions = actions, modifier = modifier)
 }
 
 /** This app's own switch when the phone has that page, else the list of all apps. */

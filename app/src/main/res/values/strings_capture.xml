@@ -28,7 +28,7 @@
     <string name="capture_own_name_hint">As your bank writes it. It stays on this phone.</string>
     <string name="capture_own_bank">From account</string>
     <string name="capture_own_hint">Money you send to yourself is added as a transfer, not as income. This needs a rule that reads who sent it.</string>
-    <string name="payees_group">Notes</string>
+    <string name="payees_group">Each payment</string>
     <string name="payees_title">Note who you paid</string>
     <string name="payees_hint">The shop or person goes into the note of the entry when the rule reads the name. Who sent you money is noted even when this is off.</string>
 
@@ -84,6 +84,7 @@
     <string name="rules_words_hint">Choose what stays the same every time. At least %1$d characters, or %2$d in Chinese, Japanese, Korean or Thai.</string>
     <string name="rules_sender">Who sent it</string>
     <string name="rules_payee">Who was paid</string>
+    <string name="rules_payee_hint">Point out the shop and Kept remembers the category you confirm for it. Only a fingerprint of the name is kept, on this phone.</string>
     <string name="rules_card">Card or account</string>
     <string name="rules_place_none">Not read</string>
     <string name="rules_place_set">Read from the notification</string>
@@ -111,4 +112,17 @@
     <string name="rules_deleted">Rule deleted</string>
     <string name="rules_no_message">The notification of this entry is no longer on this phone</string>
     <string name="rules_change">Change rule</string>
+
+    <!-- The notification right after a payment. -->
+    <string name="prompt_title">Ask right after paying</string>
+    <string name="prompt_hint">A silent notification lets you confirm the payment or choose its category.</string>
+    <string name="prompt_channel">Payments to confirm</string>
+    <string name="prompt_spent">Spent %1$s</string>
+    <string name="prompt_received">Received %1$s</string>
+    <string name="prompt_moved">Moved %1$s</string>
+    <string name="prompt_route">%1$s to %2$s</string>
+    <string name="prompt_confirm">Confirm</string>
+    <string name="prompt_category">Choose category</string>
+    <string name="prompt_gone">This entry no longer waits to be confirmed</string>
+    <string name="prompt_no_permission">Allow notifications for Kept in the settings of the phone first</string>
 </resources>

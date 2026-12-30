@@ -8,6 +8,7 @@ Kept is a personal bookkeeping app for Android. It has no server, no account, no
 
 * Your entries, accounts, categories, budgets, IOUs, card pictures and settings are kept in the private storage of the app.
 * If you allow notification access, Kept reads notifications only from the apps you choose. A payment it recognises is kept for up to 30 days, and one it does not recognise for up to 7 days. Messages that look like a one time code are not kept.
+* If a rule points out the shop, Kept remembers which category you gave it. Only a fingerprint of the name is stored, on this phone, and it is part of no backup.
 * The API key for receipts and voice is encrypted by Android and is not part of any backup made by the app.
 
 If backup is turned on in the settings of your phone, Android may include app data in its own backup to your Google Account. Notifications and the API key are left out of it.

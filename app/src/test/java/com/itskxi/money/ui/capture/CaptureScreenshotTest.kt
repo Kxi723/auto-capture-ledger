@@ -52,6 +52,7 @@ class CaptureScreenshotTest {
         ownBankId = "acc-1",
         unread = 2,
         hasRules = true,
+        notesPayees = false,
         apps = listOf(CaptureApp(tng, "TnG eWallet"), CaptureApp(wallet, "Samsung Wallet"), CaptureApp("com.example.bank", "Sample Bank")),
         accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
         sources = listOf(

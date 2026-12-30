@@ -6,4 +6,5 @@
     <exclude domain="database" path="captures.db-shm" />
     <exclude domain="sharedpref" path="ai_settings.xml" />
     <exclude domain="sharedpref" path="capture_settings.xml" />
+    <exclude domain="sharedpref" path="shop_categories.xml" />
 </full-backup-content>

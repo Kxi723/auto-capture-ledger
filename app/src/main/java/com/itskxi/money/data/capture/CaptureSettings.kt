@@ -41,7 +41,7 @@ class CaptureSettings(
         accounts.replace(choices, ::isChoice)
     }
 
-    private fun isChoice(key: String) = PaymentSource.isKey(key) || key == CaptureAccounts.OWN_BANK || key == CaptureAccounts.NOTE_PAYEES
+    private fun isChoice(key: String) = PaymentSource.isKey(key) || key == CaptureAccounts.OWN_BANK || key == CaptureAccounts.NOTE_PAYEES || key == CaptureAccounts.ASK_AFTER
 
     companion object {
         private const val APPS = "apps"

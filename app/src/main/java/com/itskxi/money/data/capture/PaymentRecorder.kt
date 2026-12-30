@@ -85,11 +85,20 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
         return own.isNotEmpty() && own == person.orEmpty().lettersOnly()
     }
 
+    /** Whether a notification asks to confirm each payment right after it was made. */
+    val asksAfterPaying: Boolean get() = state.value[ASK_AFTER] != NO
+
+    fun setAsksAfterPaying(on: Boolean) {
+        val value = if (on) YES else NO
+        prefs.edit { putString(ASK_AFTER, value) }
+        state.value += ASK_AFTER to value
+    }
+
     /** Also note who was paid, not only who sent money. */
     val notesPayees: Boolean get() = state.value[NOTE_PAYEES] == YES
 
     fun setNotesPayees(on: Boolean) {
-        val value = if (on) YES else "no"
+        val value = if (on) YES else NO
         prefs.edit { putString(NOTE_PAYEES, value) }
         state.value += NOTE_PAYEES to value
     }
@@ -109,7 +118,9 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
         const val OWN_BANK = "own_bank"
 
         internal const val NOTE_PAYEES = "note_payees"
+        internal const val ASK_AFTER = "ask_after_paying"
         private const val YES = "yes"
+        private const val NO = "no"
     }
 }
 
@@ -190,6 +201,8 @@ data class CapturedPayment(
     val outcome: RuleOutcome,
     /** Of [amountSen]; null for the account's own. */
     val currency: String? = null,
+    /** Where the owner put this shop before; a category of the rule comes first. */
+    val shopCategoryId: String? = null,
 )
 
 sealed interface RecordResult {
@@ -258,7 +271,7 @@ class PaymentRecorder(
             note?.let { dao.categoryOfNote(type, it) }
                 ?: if (payment.kind == PaymentKind.PAID) guessCategory(transactions.habits(type, payment.at), payment.at, account.id) else null
         }
-        val wanted = outcome.categoryId?.takeIf { usableCategory(it, type) }
+        val wanted = listOfNotNull(outcome.categoryId, payment.shopCategoryId).firstOrNull { usableCategory(it, type) }
         transactions.addPending(
             id = payment.id,
             draft = EntryDraft(

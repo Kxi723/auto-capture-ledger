@@ -233,4 +233,16 @@ class RulesViewModelTest {
         viewModel.newRule()
         assertEquals("com.samsung.android.spay", form().packageName)
     }
+
+    @Test
+    fun aRuleOfTheListComesWithANotificationItReads() = runTest {
+        captures.saveRule(PaymentRule("all", tng, "You have paid", RuleOutcome(RuleResult.EXPENSE)))
+        captures.capture(tng, "Payment", "You have paid RM12.50 to KOPI STALL", noon)
+        viewModel.edit(captures.rules.value.own.single())
+        assertEquals("You have paid RM12.50 to KOPI STALL" to true, form().let { it.sample?.text to it.canSave })
+        viewModel.setName(WordPlace.of("", form().sample!!.text, false, 5, 6))
+        viewModel.save()
+        viewModel.events.first()
+        assertEquals("KOPI STALL", captures.rules.value.own.single().name?.find("", "You have paid RM1.00 to KOPI STALL"))
+    }
 }

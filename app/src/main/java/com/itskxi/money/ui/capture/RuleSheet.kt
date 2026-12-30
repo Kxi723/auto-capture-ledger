@@ -159,8 +159,9 @@ fun RuleFormContent(form: RuleForm, state: RulesUiState, actions: RuleFormAction
                     onClick = { picker = RulePicker.Category },
                     trailingAction = category?.let { { ClearButton { actions.onCategory(null) } } },
                 )
-                if (result == RuleResult.INCOME || state.notesPayees) {
-                    PlaceRow(if (result == RuleResult.INCOME) R.string.rules_sender else R.string.rules_payee, form.name, form, { actions.onName(null) }) { picker = RulePicker.Name }
+                PlaceRow(if (result == RuleResult.INCOME) R.string.rules_sender else R.string.rules_payee, form.name, form, { actions.onName(null) }) { picker = RulePicker.Name }
+                if (result == RuleResult.EXPENSE && form.sample != null) {
+                    Text(stringResource(R.string.rules_payee_hint), fontSize = 12.5.sp, lineHeight = 17.sp, color = colors.inkMuted)
                 }
                 if (form.asksCard) PlaceRow(R.string.rules_card, form.card, form, { actions.onCard(null) }) { picker = RulePicker.Card }
             }

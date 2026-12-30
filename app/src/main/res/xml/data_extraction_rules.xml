@@ -7,6 +7,7 @@
         <exclude domain="database" path="captures.db-shm" />
         <exclude domain="sharedpref" path="ai_settings.xml" />
         <exclude domain="sharedpref" path="capture_settings.xml" />
+        <exclude domain="sharedpref" path="shop_categories.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="captures.db" />
@@ -14,5 +15,6 @@
         <exclude domain="database" path="captures.db-shm" />
         <exclude domain="sharedpref" path="ai_settings.xml" />
         <exclude domain="sharedpref" path="capture_settings.xml" />
+        <exclude domain="sharedpref" path="shop_categories.xml" />
     </device-transfer>
 </data-extraction-rules>

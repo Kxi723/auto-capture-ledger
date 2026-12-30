@@ -67,6 +67,10 @@
         </service>
 
         <receiver
+            android:name=".ui.capture.PaymentPrompts$ConfirmReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".ui.quick.MoneyWidget"
             android:exported="false">
             <intent-filter>

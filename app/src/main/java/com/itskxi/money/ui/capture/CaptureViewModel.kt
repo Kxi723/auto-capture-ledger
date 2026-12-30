@@ -50,6 +50,8 @@ data class CaptureUiState(
     val apps: List<CaptureApp> = emptyList(),
     /** Shops and people who were paid are noted too. */
     val notesPayees: Boolean = false,
+    /** A notification asks to confirm each payment right after it. */
+    val asksAfterPaying: Boolean = true,
     /** Without one nothing is added. */
     val hasRules: Boolean = false,
     /** Notifications of the last week that no rule fits. */
@@ -98,6 +100,7 @@ class CaptureViewModel(
         CaptureUiState(
             loading = false,
             notesPayees = captureAccounts.notesPayees,
+            asksAfterPaying = captureAccounts.asksAfterPaying,
             allowed = allowed,
             unread = unread.size,
             ruleLacksAccount = rules.own.any { rule -> rule.outcome.accountIds.any { id -> accountList.none { it.id == id } } },
@@ -134,6 +137,8 @@ class CaptureViewModel(
         captureApps.add(app)
         return PaymentSource.app(app).key
     }
+
+    fun setAsksAfterPaying(on: Boolean) = captureAccounts.setAsksAfterPaying(on)
 
     fun setNotesPayees(on: Boolean) = captureAccounts.setNotesPayees(on)
 

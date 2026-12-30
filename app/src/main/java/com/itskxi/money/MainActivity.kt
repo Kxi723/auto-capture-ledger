@@ -24,6 +24,8 @@ import com.itskxi.money.data.capture.PaymentNotificationListener
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.MoneyApp
 import com.itskxi.money.ui.budgets.BudgetAlerts
+import com.itskxi.money.ui.capture.EntryRequest
+import com.itskxi.money.ui.capture.PaymentPrompts
 import com.itskxi.money.ui.me.HealthNotices
 import com.itskxi.money.ui.quick.QuickAdd
 import com.itskxi.money.ui.theme.ThemePalette
@@ -41,6 +43,9 @@ class MainActivity : ComponentActivity() {
     /** A notice about something that has stopped was tapped; the Me tab says more. */
     private var openMe by mutableStateOf(false)
 
+    /** Asked for by the notification of a payment. */
+    private var entryRequest by mutableStateOf<EntryRequest?>(null)
+
     private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,9 +54,11 @@ class MainActivity : ComponentActivity() {
         dress(ThemePalette.of(preferences.paletteName.value))
         super.onCreate(savedInstanceState)
         // Not again after a rotation, when Android hands over the same intent.
-        if (savedInstanceState == null) {
+        // Nor from the list of recent apps, which hands over the one that started the app last time.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             quickAdd = QuickAdd.typeOf(intent)
             openMe = HealthNotices.isRequest(intent)
+            entryRequest = PaymentPrompts.requestOf(intent)
         }
         // What is on the screens was worked out with the old currencies, so all of them start again.
         val seen = container.currencySettings.changes.value
@@ -81,7 +88,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val palette by preferences.paletteName.collectAsStateWithLifecycle()
             AnimatedMoneyTheme(ThemePalette.of(palette), onShown = ::dress) {
-                MoneyApp(quickAdd = quickAdd, onQuickAddOpened = { quickAdd = null }, openMe = openMe, onMeOpened = { openMe = false })
+                MoneyApp(quickAdd = quickAdd, onQuickAddOpened = { quickAdd = null }, openMe = openMe, onMeOpened = { openMe = false }, entryRequest = entryRequest, onEntryRequestOpened = { entryRequest = null })
             }
         }
     }
@@ -99,6 +106,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         QuickAdd.typeOf(intent)?.let { quickAdd = it }
         if (HealthNotices.isRequest(intent)) openMe = true
+        PaymentPrompts.requestOf(intent)?.let { entryRequest = it }
     }
 
     /** Every time the app comes to the front: today's exchange rate, then the entries that are due. */

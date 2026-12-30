@@ -62,6 +62,8 @@ import com.itskxi.money.ui.ious.IousRoute
 import com.itskxi.money.ui.ledger.LedgerCategoryRequest
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itskxi.money.MoneyApplication
+import com.itskxi.money.ui.capture.ConfirmCategoryRoute
+import com.itskxi.money.ui.capture.EntryRequest
 import com.itskxi.money.ui.ledger.LedgerRoute
 import com.itskxi.money.ui.me.BackupRoute
 import com.itskxi.money.ui.me.ImportRoute
@@ -97,11 +99,12 @@ enum class MePage { Recurring, Categories, Budgets, Captures, Backup, Import }
  *
  * @param initialTab tab shown first; tests use it to capture each screen.
  * @param quickAdd kind of entry to open the add sheet for right away, or null.
+ * @param entryRequest entry to edit or to choose a category for, because of the notification of a payment.
  * @param openMe show the first page of the Me tab, because of a notice that was tapped.
  * @param onQuickAddOpened called once that sheet is open, so it does not open again.
  */
 @Composable
-fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = null, onQuickAddOpened: () -> Unit = {}, openMe: Boolean = false, onMeOpened: () -> Unit = {}) {
+fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = null, onQuickAddOpened: () -> Unit = {}, openMe: Boolean = false, onMeOpened: () -> Unit = {}, entryRequest: EntryRequest? = null, onEntryRequestOpened: () -> Unit = {}) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -152,6 +155,20 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
         }
     }
 
+    var categoryOf by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(entryRequest) {
+        if (entryRequest != null) {
+            when (entryRequest.kind) {
+                EntryRequest.Kind.ChooseCategory -> categoryOf = entryRequest.entryId
+                // A sheet that is open already keeps what was typed.
+                EntryRequest.Kind.Edit -> if (addSession == null) {
+                    categoryOf = null
+                    openAddSheet(entryRequest.entryId, TransactionType.EXPENSE)
+                }
+            }
+            onEntryRequestOpened()
+        }
+    }
     LaunchedEffect(openMe) {
         if (openMe) {
             tab = MainTab.Me
@@ -281,6 +298,8 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                 }
             }
         }
+        // One sheet at a time; this one waits until the other is closed.
+        categoryOf?.takeIf { addSession == null }?.let { ConfirmCategoryRoute(it, onClose = { categoryOf = null }, onMessage = showMessage) }
         addSession?.let { session ->
             AddEntryRoute(
                 session = session,

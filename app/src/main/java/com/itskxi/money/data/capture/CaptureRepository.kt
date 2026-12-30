@@ -2,15 +2,18 @@ package com.itskxi.money.data.capture
 
 import com.itskxi.money.data.TransactionRepository
 import com.itskxi.money.domain.NoticeReading
+import com.itskxi.money.domain.PaymentKind
 import com.itskxi.money.domain.PaymentNotice
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.PaymentRules
 import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.domain.TransactionStatus
+import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.domain.noticeAmount
 import com.itskxi.money.domain.readNotice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
@@ -30,6 +33,9 @@ class CaptureRepository(
     private val ruleStore: PaymentRuleStore,
     private val apps: CaptureApps,
     private val clock: Clock,
+    private val shops: ShopMemory? = null,
+    /** A payment was just made, and [entryId] waits to be confirmed. `person` is who was paid or sent the money. */
+    private val onPayment: (entryId: String, person: String?) -> Unit = { _, _ -> },
 ) {
     private val dao = database.captureDao()
     private val unread = database.unreadDao()
@@ -70,13 +76,14 @@ class CaptureRepository(
         val capture = CaptureEntity(UUID.randomUUID().toString(), packageName, title.trim(), text.trim(), postedAt)
         // One at a time, or two copies arriving together would both look new.
         return mutex.withLock {
-            when (read(capture)) {
+            when (val reading = read(capture)) {
                 is NoticeReading.Payment -> {
                     deleteOldNow()
                     if (dao.existsSince(packageName, capture.title, capture.text, postedAt.minusSeconds(REPEAT_SECONDS))) return@withLock false
                     recordWaitingNow(null)
+                    learnShopsNow()
                     dao.insert(capture)
-                    record(capture)
+                    (record(capture) as? RecordResult.Added)?.let { onPayment(it.entryId, reading.notice.person) }
                     true
                 }
                 NoticeReading.Unread -> {
@@ -120,6 +127,7 @@ class CaptureRepository(
             at = capture.postedAt.truncatedTo(ChronoUnit.MINUTES),
             outcome = notice.outcome,
             currency = notice.currency,
+            shopCategoryId = if (notice.kind == PaymentKind.PAID) shops?.categoryOf(notice.person) else null,
         )
         val result = recorder.record(payment, taken = dao.entryIdsOf(capture.packageName).toSet(), heardElsewhere = dao.entryIdsOfOthers(capture.packageName).toSet())
         when (result) {
@@ -163,6 +171,7 @@ class CaptureRepository(
 
     /** Stops reading an app: its rules and its unread notifications go, its entries stay. */
     suspend fun removeApp(packageName: String) = mutex.withLock {
+        learnShopsNow()
         apps.remove(packageName)
         ruleStore.deleteOf(packageName)
         unread.deleteOf(packageName)
@@ -170,13 +179,17 @@ class CaptureRepository(
 
     /** Entries it made stay as they are. */
     suspend fun deleteRule(id: String) = mutex.withLock {
+        learnShopsNow()
         ruleStore.delete(id)
         sortWaitingNow()
         recordWaitingNow(null)
     }
 
     private suspend fun change(entryId: String?, save: () -> Unit): Int = mutex.withLock {
+        // By the rules as they were, and by the new ones, which may point out more shops.
+        learnShopsNow()
         save()
+        learnShopsNow()
         sortWaitingNow()
         entryId?.let { remake(it) }
         var added = 0
@@ -226,10 +239,33 @@ class CaptureRepository(
 
     private suspend fun deleteOldNow() {
         val now = LocalDateTime.now(clock)
-        dao.deleteBefore(now.minusDays(KEEP_DAYS))
+        // While the notifications still tell which shop an entry was for.
+        val oldest = now.minusDays(KEEP_DAYS)
+        if (dao.hasBefore(oldest)) learnShopsNow()
+        dao.deleteBefore(oldest)
         unread.deleteBefore(now.minusDays(UNREAD_DAYS))
         sortWaitingNow()
     }
+
+    /** The categories the owner confirmed, also those they changed since; the newest payment of a shop counts. */
+    private suspend fun learnShopsNow() {
+        if (shops == null) return
+        val learned = mutableListOf<Pair<String, String>>()
+        val recorded = dao.recorded()
+        val entries = transactions.byIds(recorded.mapNotNull { it.entryId }).associateBy { it.id }
+        for (capture in recorded) {
+            val entry = entries[capture.entryId] ?: continue
+            val category = entry.categoryId?.takeIf { entry.type == TransactionType.EXPENSE && entry.status == TransactionStatus.CONFIRMED && entry.deletedAt == null }
+            // "Other" is where payments go that nobody sorted.
+            if (category == null || category == OTHER) continue
+            notice(capture)?.takeIf { it.kind == PaymentKind.PAID }?.person?.let { learned += it to category }
+        }
+        shops.learn(learned)
+    }
+
+    /** The newest notification that [rule] reads, to show it with. */
+    suspend fun sampleOf(rule: PaymentRule): CaptureEntity? =
+        observe().first().firstOrNull { ruleStore.rules.value.ownFor(it.packageName, it.title, it.text)?.id == rule.id }
 
     /** What waits for an account although its rule is gone becomes unread again. When it is too old for that list, it waits on for another rule. */
     private suspend fun sortWaitingNow() {
@@ -252,6 +288,7 @@ class CaptureRepository(
         /** An entry made from a notification is named after it. */
         private const val ENTRY_PREFIX = "capture-"
 
+        private const val OTHER = "expense.other"
         private const val MISSING = 3
 
         /** A chatty app must not fill the phone. */

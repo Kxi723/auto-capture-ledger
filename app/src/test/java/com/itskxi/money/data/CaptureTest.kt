@@ -1,5 +1,6 @@
 package com.itskxi.money.data
 
+import com.itskxi.money.data.capture.ShopMemory
 import android.app.Notification
 import android.content.Context
 import androidx.room.Room
@@ -58,6 +59,9 @@ class CaptureTest {
     private lateinit var apps: CaptureApps
     private var rate: Long? = 3_200_000L
     private lateinit var captures: CaptureRepository
+    private val shopPrefs = prefs()
+    private val shops = ShopMemory(shopPrefs)
+    private val asked = mutableListOf<Pair<String, String?>>()
 
     @Before
     fun setUp() {
@@ -68,7 +72,7 @@ class CaptureTest {
         choices = CaptureAccounts(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
         rules = PaymentRuleStore(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
         apps = CaptureApps(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
-        captures = CaptureRepository(db, PaymentRecorder(money, ledger, choices) { rate }, ledger, rules, apps, clock)
+        captures = CaptureRepository(db, PaymentRecorder(money, ledger, choices) { rate }, ledger, rules, apps, clock, shops) { id, person -> asked += id to person }
         // What somebody with these two apps would set up.
         rules.save(PaymentRule("paid", tng, "You have paid", RuleOutcome(RuleResult.EXPENSE)))
         rules.save(PaymentRule("got", tng, "has transferred", RuleOutcome(RuleResult.INCOME), name = WordPlace(false, "", "has transferred")))
@@ -704,5 +708,106 @@ class CaptureTest {
         rules.replace(com.itskxi.money.domain.PaymentRules(listOf(rule("Payment of", RuleOutcome(RuleResult.EXPENSE)))))
         assertEquals(1, captures.rulesReplaced())
         assertEquals(listOf(300L), entries().map { it.amountSen })
+    }
+
+    /** The shop is pointed out, so its category can be learned. */
+    private suspend fun readShops() = captures.saveRule(
+        PaymentRule("paid", tng, "You have paid", RuleOutcome(RuleResult.EXPENSE), name = WordPlace(false, "RM1.00 to", "")),
+    )
+
+    private suspend fun pay(shop: String, at: LocalDateTime): com.itskxi.money.data.db.TransactionEntity {
+        captures.capture(tng, "Payment", "You have paid RM5.00 to $shop", at)
+        return ledger.byId(asked.last().first)!!
+    }
+
+    @Test
+    fun aShopKeepsTheCategoryTheOwnerConfirmed() = runTest {
+        setUpAccounts()
+        readShops()
+        val first = pay("KOPI STALL", noon)
+        assertEquals("expense.other", first.categoryId)
+        // Not confirmed yet, so nothing is learned.
+        assertEquals("expense.other", pay("KOPI STALL", noon.plusMinutes(20)).categoryId)
+        assertTrue(ledger.confirm(first.id, "expense.food.drinks"))
+        assertEquals("expense.food.drinks", pay("Kopi  Stall", noon.plusMinutes(40)).categoryId)
+        assertEquals("expense.other", pay("TEH HOUSE", noon.plusMinutes(60)).categoryId)
+        // Changed later: the newest payment of the shop counts.
+        val next = pay("KOPI STALL", noon.plusMinutes(80))
+        ledger.confirm(next.id, "expense.food.meals")
+        assertEquals("expense.food.meals", pay("KOPI STALL", noon.plusMinutes(100)).categoryId)
+        // Neither the note nor the memory holds the name.
+        assertTrue(entries().all { it.note == null })
+        assertFalse(shopPrefs.all.toString().contains("kopi", ignoreCase = true))
+        // An archived category is not given to anything new.
+        CategoryRepository(money, clock).setArchived("expense.food.meals", true)
+        assertEquals("expense.other", pay("KOPI STALL", noon.plusMinutes(120)).categoryId)
+    }
+
+    @Test
+    fun aShopIsRememberedAfterItsNotificationIsGone() = runTest {
+        setUpAccounts()
+        readShops()
+        ledger.confirm(pay("KOPI STALL", noon.minusDays(31)).id, "expense.food.drinks")
+        captures.deleteOld()
+        assertEquals(emptyList<String>(), kept())
+        assertEquals("expense.food.drinks", ShopMemory(shopPrefs).categoryOf("KOPI STALL"))
+        // The category of a rule comes first.
+        captures.saveRule(PaymentRule("k", tng, "KOPI STALL", RuleOutcome(RuleResult.EXPENSE, categoryId = "expense.food.meals"), name = WordPlace(false, "RM1.00 to", "")))
+        assertEquals("expense.food.meals", pay("KOPI STALL", noon).categoryId)
+    }
+
+    @Test
+    fun theLastChoiceForAShopCountsHoweverItIsWritten() = runTest {
+        setUpAccounts()
+        readShops()
+        for ((minute, pay) in listOf("Grab" to "expense.transport", "GRAB" to "expense.food", "Grab" to "expense.shopping").withIndex()) {
+            ledger.confirm(pay(pay.first, noon.plusMinutes(minute * 20L)).id, pay.second)
+        }
+        repeat(2) { assertEquals("expense.shopping", pay("GRAB", noon.plusMinutes(100L + it * 20)).categoryId) }
+    }
+
+    @Test
+    fun whatWasLearnedOutlivesTheRule() = runTest {
+        setUpAccounts()
+        readShops()
+        ledger.confirm(pay("KOPI STALL", noon).id, "expense.food.drinks")
+        captures.deleteRule("paid")
+        assertEquals("expense.food.drinks", shops.categoryOf("KOPI STALL"))
+        readShops()
+        ledger.confirm(pay("TEH HOUSE", noon.plusMinutes(20)).id, "expense.food.meals")
+        captures.removeApp(tng)
+        assertEquals("expense.food.meals", shops.categoryOf("TEH HOUSE"))
+    }
+
+    @Test
+    fun asksOnlyAboutAPaymentThatWasJustMade() = runTest {
+        captures.capture(tng, "Payment", paid("2.00"), noon.minusMinutes(9))
+        assertEquals(0, asked.size)
+        val (wallet, _) = setUpAccounts()
+        // Added now, but it was made before.
+        assertEquals(1, captures.recordWaiting())
+        captures.capture(tng, "Payment", "Payment of RM3.00 done", noon.minusMinutes(8))
+        captures.saveRule(rule("Payment of", RuleOutcome(RuleResult.EXPENSE)))
+        assertEquals(0, asked.size)
+        captures.capture(tng, "", "MEI has transferred RM 4.00 to you.", noon)
+        assertEquals(listOf("MEI"), asked.map { it.second })
+        // Told twice, or typed by hand already.
+        captures.capture(tng, "", "MEI has transferred RM 4.00 to you.", noon.plusSeconds(3))
+        ledger.add(EntryDraft(TransactionType.EXPENSE, 700, "expense.food", wallet, occurredAt = noon))
+        captures.capture(tng, "Payment", paid("7.00"), noon.plusMinutes(1))
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun confirmsWithACategoryOnlyWhatWaits() = runTest {
+        setUpAccounts()
+        captures.capture(tng, "Payment", paid("4.50"), noon)
+        val id = entries().single().id
+        assertTrue(ledger.confirm(id, "expense.food.meals"))
+        assertEquals(listOf(TransactionStatus.CONFIRMED, "expense.food.meals"), entries().single().let { listOf(it.status, it.categoryId) })
+        assertEquals(com.itskxi.money.domain.MealTag.LUNCH, entries().single().mealTag)
+        assertFalse(ledger.confirm(id, "expense.food.drinks"))
+        assertFalse(ledger.confirm("gone", "expense.food.drinks"))
+        assertEquals("expense.food.meals", entries().single().categoryId)
     }
 }

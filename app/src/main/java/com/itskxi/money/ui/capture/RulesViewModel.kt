@@ -56,8 +56,6 @@ data class RulesUiState(
     val accounts: List<AccountOption> = emptyList(),
     val expenseCategories: List<CategoryOption> = emptyList(),
     val incomeCategories: List<CategoryOption> = emptyList(),
-    /** Shops and people who were paid are noted, so a rule can say where their name is. */
-    val notesPayees: Boolean = false,
 ) {
     /** True when [outcome] names an account that was archived, so its payments wait. */
     fun lacksAccount(outcome: RuleOutcome): Boolean = outcome.accountIds.any { id -> accounts.none { it.id == id } }
@@ -146,7 +144,6 @@ class RulesViewModel(
             rules = rules,
             unread = unread.map { RuleSampleUi(it.id, it.packageName, it.title, it.text, it.postedAt) },
             apps = chosen.associate { it.packageName to it.label },
-            notesPayees = captureAccounts.notesPayees,
             accounts = accountList.map { AccountOption(it.id, it.name, it.currency) },
             expenseCategories = categoryTree(expense),
             incomeCategories = categoryTree(income),
@@ -163,7 +160,11 @@ class RulesViewModel(
 
     /** Opens a rule of the list. */
     fun edit(rule: PaymentRule) {
-        viewModelScope.launch { mutableForm.value = rule.toForm().withoutArchived() }
+        viewModelScope.launch {
+            // With a notification it reads, names and cards can be pointed out in it.
+            val sample = captures.sampleOf(rule)?.let { RuleSampleUi(it.id, it.packageName, it.title, it.text, it.postedAt) }
+            mutableForm.value = rule.toForm().copy(sample = sample).withoutArchived()
+        }
     }
 
     /** A rule for a notification that none fits. */

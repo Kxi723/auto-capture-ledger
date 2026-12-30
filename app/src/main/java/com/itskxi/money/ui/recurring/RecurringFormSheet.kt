@@ -856,6 +856,8 @@ internal fun CategoryPickerSheet(
     selectedCategoryId: String?,
     onSelectCategory: (String) -> Unit,
     onDismiss: () -> Unit,
+    doneLabel: String = stringResource(R.string.recurring_form_category_done),
+    onDone: () -> Unit = onDismiss,
 ) {
     val colors = MoneyTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -889,11 +891,11 @@ internal fun CategoryPickerSheet(
                     modifier = Modifier.padding(start = 4.dp),
                 )
                 TextButton(
-                    onClick = onDismiss,
+                    onClick = onDone,
                     modifier = Modifier.defaultMinSize(minHeight = ActionButtonMinHeight),
                 ) {
                     Text(
-                        text = stringResource(R.string.recurring_form_category_done),
+                        text = doneLabel,
                         color = colors.accentInk,
                         fontWeight = FontWeight.Bold,
                     )

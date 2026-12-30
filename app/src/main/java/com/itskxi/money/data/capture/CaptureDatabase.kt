@@ -118,6 +118,13 @@ interface CaptureDao {
     @Query("SELECT * FROM captures ORDER BY postedAt DESC, id")
     fun observeAll(): Flow<List<CaptureEntity>>
 
+    /** Those that an entry stands for, oldest first. */
+    @Query("SELECT * FROM captures WHERE entryId IS NOT NULL ORDER BY postedAt, id")
+    suspend fun recorded(): List<CaptureEntity>
+
+    @Query("SELECT EXISTS (SELECT 1 FROM captures WHERE postedAt < :before)")
+    suspend fun hasBefore(before: LocalDateTime): Boolean
+
     /** An equal message since [since]: apps post the same notification again when they update it. */
     @Query(
         "SELECT EXISTS (SELECT 1 FROM captures WHERE packageName = :packageName AND title = :title " +

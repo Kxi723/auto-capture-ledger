@@ -40,10 +40,12 @@ import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.data.capture.CaptureSettings
 import com.itskxi.money.data.capture.HeardUntil
 import com.itskxi.money.data.capture.PaymentNotificationListener
+import com.itskxi.money.data.capture.ShopMemory
 import com.itskxi.money.data.health.HealthCheck
 import com.itskxi.money.data.importer.MoneyManagerImporter
 import com.itskxi.money.data.update.AppUpdater
 import com.itskxi.money.ui.budgets.BudgetAlerts
+import com.itskxi.money.ui.capture.PaymentPrompts
 import com.itskxi.money.ui.me.HealthNotices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +87,9 @@ class AppContainer(
     regionCurrency: String? = null,
     /** Makes the check for what has stopped; it needs the phone. */
     healthCheck: (AppContainer) -> HealthCheck,
+    private val shopMemory: ShopMemory? = null,
+    /** Asks to confirm a payment that was just made; the person is who was paid or sent the money. */
+    private val onPayment: suspend (AppContainer, entryId: String, person: String?) -> Unit = { _, _, _ -> },
     val clock: Clock = Clock.systemDefaultZone(),
     /** Lives as long as the process; for work that must not be cancelled with a screen. */
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
@@ -104,7 +109,7 @@ class AppContainer(
     val captureApps by lazy { CaptureApps(captureSettings, isUpdate) }
     val paymentRules by lazy { PaymentRuleStore(captureSettings) }
     private val captures by lazy { captureDatabase() }
-    val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, transactionRepository, paymentRules, captureApps, clock) }
+    val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, transactionRepository, paymentRules, captureApps, clock, shopMemory) { entryId, person -> applicationScope.launch { onPayment(this@AppContainer, entryId, person) } } }
     private val autoAdd by lazy { CaptureSettings(captureSettings, captureApps, paymentRules, captureAccounts) }
     val heardUntil by lazy { HeardUntil(captureSettings) }
 
@@ -174,6 +179,8 @@ class AppContainer(
                     hide = { HealthNotices.hide(app, it) },
                 )
             },
+            shopMemory = ShopMemory(context.applicationContext.getSharedPreferences(ShopMemory.FILE_NAME, Context.MODE_PRIVATE)),
+            onPayment = { container, entryId, person -> PaymentPrompts.show(context.applicationContext, container, entryId, person) },
             regionCurrency = runCatching { Currency.getInstance(Locale.getDefault())?.currencyCode }.getOrNull(),
         )
     }

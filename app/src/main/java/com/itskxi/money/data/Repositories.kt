@@ -342,6 +342,9 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
 
     suspend fun byId(id: String): TransactionEntity? = dao.byId(id)
 
+    /** Those of [ids] that exist. SQLite takes only so many values at once. */
+    suspend fun byIds(ids: List<String>): List<TransactionEntity> = ids.distinct().chunked(500).flatMap { dao.byIds(it) }
+
     /**
      * Records a new confirmed entry from the add sheet. Food expenses get a meal tag
      * from their time (docs/CATEGORIES.md).
@@ -525,6 +528,20 @@ class TransactionRepository(private val database: MoneyDatabase, private val clo
 
     /** @return true when a pending entry was confirmed. */
     suspend fun confirm(id: String): Boolean = dao.confirm(id, LocalDateTime.now(clock)) > 0
+
+    /**
+     * Confirms a pending expense or income in the category [categoryId].
+     *
+     * @return false when it is no longer pending, or is neither.
+     */
+    suspend fun confirm(id: String, categoryId: String): Boolean = database.withTransaction {
+        val current = dao.byId(id)?.takeIf { it.status == TransactionStatus.PENDING && it.deletedAt == null } ?: return@withTransaction false
+        if (current.type != TransactionType.EXPENSE && current.type != TransactionType.INCOME) return@withTransaction false
+        val draft = EntryDraft(current.type, current.amountSen, categoryId, current.accountId, occurredAt = current.occurredAt)
+        val now = LocalDateTime.now(clock)
+        dao.upsert(current.copy(categoryId = categoryId, mealTag = mealTagFor(draft), updatedAt = now))
+        dao.confirm(id, now) > 0
+    }
 
     /** Hides an entry everywhere without erasing it. @return true when it was deleted. */
     suspend fun delete(id: String): Boolean = database.withTransaction {

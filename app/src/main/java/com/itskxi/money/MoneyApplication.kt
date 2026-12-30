@@ -5,10 +5,12 @@ import com.itskxi.money.data.backup.DailyBackupWorker
 import com.itskxi.money.data.health.HealthWorker
 import com.itskxi.money.ui.ai.ReceiptPhoto
 import com.itskxi.money.ui.budgets.observeThisMonth
+import com.itskxi.money.ui.capture.PaymentPrompts
 import com.itskxi.money.ui.quick.MoneyWidget
 import com.itskxi.money.ui.quick.QuickAdd
 import com.itskxi.money.ui.theme.ThemePalette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
@@ -33,6 +35,9 @@ open class MoneyApplication : Application() {
                 container.budgetAlerts.check(month)
                 with(container.preferences) { MoneyWidget.show(this@MoneyApplication, month, hideAmounts.value, ThemePalette.of(paletteName.value)) }
             }
+        }
+        container.applicationScope.launch {
+            container.transactionRepository.observePendingCount().combine(container.preferences.hideAmounts) { _, _ -> }.conflate().collect { PaymentPrompts.tidy(this@MoneyApplication, container) }
         }
         QuickAdd.publishShortcuts(this)
         DailyBackupWorker.schedule(this)

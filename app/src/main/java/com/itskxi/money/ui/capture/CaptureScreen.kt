@@ -103,6 +103,8 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
                 }
                 if (state.apps.isNotEmpty()) {
                     SettingsGroup(stringResource(R.string.payees_group)) {
+                        SwitchRow(stringResource(R.string.prompt_title), stringResource(R.string.prompt_hint), state.asksAfterPaying, actions.onAskAfterPaying)
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.borderHairline)
                         SwitchRow(stringResource(R.string.payees_title), stringResource(R.string.payees_hint), state.notesPayees, actions.onNotesPayees)
                     }
                 }

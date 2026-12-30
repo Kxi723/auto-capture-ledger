@@ -154,6 +154,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id AND deletedAt IS NULL")
     suspend fun byId(id: String): TransactionEntity?
 
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    suspend fun byIds(ids: List<String>): List<TransactionEntity>
+
     /** Account of the newest entry of [type] up to [until]; null when there is none. */
     @Query(
         "SELECT accountId FROM transactions WHERE deletedAt IS NULL AND type = :type AND occurredAt <= :until " +
