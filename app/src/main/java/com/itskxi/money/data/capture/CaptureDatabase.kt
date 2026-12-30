@@ -132,6 +132,10 @@ interface CaptureDao {
     @Query("UPDATE captures SET entryId = :entryId WHERE id = :id")
     suspend fun setEntry(id: String, entryId: String?)
 
+    /** When this app last told of a payment. */
+    @Query("SELECT MAX(postedAt) FROM captures WHERE packageName = :packageName")
+    suspend fun lastOf(packageName: String): LocalDateTime?
+
     @Query("SELECT * FROM captures WHERE id = :id")
     suspend fun byId(id: String): CaptureEntity?
 

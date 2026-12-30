@@ -19,7 +19,9 @@ class DailyBackupWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as MoneyApplication).container
-        return when (container.driveBackup.runScheduled()) {
+        val done = container.driveBackup.runScheduled()
+        container.health.check(tell = true)
+        return when (done) {
             ScheduledBackupResult.RetryLater -> Result.retry()
             ScheduledBackupResult.Done, ScheduledBackupResult.Skipped, ScheduledBackupResult.NeedsReconnect -> Result.success()
         }

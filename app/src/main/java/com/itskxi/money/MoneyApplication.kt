@@ -2,6 +2,7 @@ package com.itskxi.money
 
 import android.app.Application
 import com.itskxi.money.data.backup.DailyBackupWorker
+import com.itskxi.money.data.health.HealthWorker
 import com.itskxi.money.ui.ai.ReceiptPhoto
 import com.itskxi.money.ui.budgets.observeThisMonth
 import com.itskxi.money.ui.quick.MoneyWidget
@@ -35,5 +36,6 @@ open class MoneyApplication : Application() {
         }
         QuickAdd.publishShortcuts(this)
         DailyBackupWorker.schedule(this)
+        HealthWorker.schedule(this)
     }
 }

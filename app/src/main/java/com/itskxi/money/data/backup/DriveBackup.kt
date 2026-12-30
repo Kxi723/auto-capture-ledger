@@ -79,7 +79,8 @@ class DriveBackup(
                 ScheduledBackupResult.NeedsReconnect
             }
             is DriveAccess.Failed -> {
-                settings.recordError(access.message)
+                // Without a network it is not known whether Drive is connected again.
+                if (settings.lastError.value != RECONNECT_MESSAGE) settings.recordError(access.message)
                 ScheduledBackupResult.RetryLater
             }
             is DriveAccess.Granted -> try {

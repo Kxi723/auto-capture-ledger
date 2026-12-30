@@ -36,8 +36,13 @@ data class PaymentSource(
     val name: String = label,
 ) {
     companion object {
+        private const val START = "app:"
+
+        /** Whether the setting [key] is the account of an app or card. */
+        fun isKey(key: String): Boolean = key.startsWith(START)
+
         fun app(app: CaptureApp, card: String? = null) =
-            if (card == null) PaymentSource("app:${app.packageName}", app.label) else PaymentSource("app:${app.packageName}:${card.lowercase()}", "${app.label} $card", card)
+            if (card == null) PaymentSource("$START${app.packageName}", app.label) else PaymentSource("$START${app.packageName}:${card.lowercase()}", "${app.label} $card", card)
     }
 }
 
@@ -55,6 +60,16 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
     fun choose(sourceKey: String, accountId: String) {
         prefs.edit { putString(sourceKey, accountId) }
         state.value += sourceKey to accountId
+    }
+
+    /** Takes over the [choices] of a backup in place of all that [isOne] of them; the rest stays. */
+    fun replace(choices: Map<String, String>, isOne: (key: String) -> Boolean) {
+        val old = state.value.keys.filter(isOne)
+        prefs.edit {
+            old.forEach(::remove)
+            choices.forEach(::putString)
+        }
+        state.value = state.value - old.toSet() + choices
     }
 
     /** The owner's name as banks write it; money from this name comes from their own account. */
@@ -93,7 +108,7 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
         /** Key of the account the owner's own transfers come from; unset means the usual one. */
         const val OWN_BANK = "own_bank"
 
-        private const val NOTE_PAYEES = "note_payees"
+        internal const val NOTE_PAYEES = "note_payees"
         private const val YES = "yes"
     }
 }

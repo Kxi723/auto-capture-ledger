@@ -676,4 +676,33 @@ class CaptureTest {
         captures.capture(tng, "Payment", paid("4.50"), noon.plusMinutes(1))
         assertEquals(0 to 1, entries().size to unread().size)
     }
+
+    @Test
+    fun noticesAnAppThatChangedItsWords() = runTest {
+        setUpAccounts()
+        suspend fun missing() = captures.appsMissingPayments().map { it.packageName }
+        fun changed(amount: Int) = "Payment of RM$amount.00 done"
+        for (minute in 1..2L) captures.capture(tng, "Payment", changed(minute.toInt()), noon.plusMinutes(minute))
+        captures.capture(tng, "News", "Try the new page", noon.plusMinutes(3))
+        assertEquals(emptyList<String>(), missing())
+        captures.capture(tng, "Payment", changed(3), noon.plusMinutes(4))
+        assertEquals(listOf(tng), missing())
+        // One that is read shows that the rules still fit.
+        captures.capture(tng, "Payment", paid("4.00"), noon.plusMinutes(5))
+        assertEquals(emptyList<String>(), missing())
+        // Without a rule for payments nothing is expected of an app.
+        apps.add(bankApp)
+        for (minute in 1..4L) captures.capture(bankApp.packageName, "Card", changed(minute.toInt()), noon.plusMinutes(minute))
+        captures.saveRule(PaymentRule("i", bankApp.packageName, "promo", RuleOutcome(RuleResult.IGNORE)))
+        assertEquals(emptyList<String>(), missing())
+    }
+
+    @Test
+    fun theRulesOfABackupReadWhatIsStillUnread() = runTest {
+        setUpAccounts()
+        captures.capture(tng, "Payment", "Payment of RM3.00 done", noon)
+        rules.replace(com.itskxi.money.domain.PaymentRules(listOf(rule("Payment of", RuleOutcome(RuleResult.EXPENSE)))))
+        assertEquals(1, captures.rulesReplaced())
+        assertEquals(listOf(300L), entries().map { it.amountSen })
+    }
 }

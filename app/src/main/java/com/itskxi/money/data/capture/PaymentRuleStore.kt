@@ -33,43 +33,55 @@ class PaymentRuleStore(private val prefs: SharedPreferences) {
     /** Forgets every rule for an app. */
     fun deleteOf(packageName: String) = write { rules -> PaymentRules(rules.own.filter { it.packageName != packageName }) }
 
+    /** Takes over the rules of a backup. */
+    fun replace(rules: PaymentRules) = write { rules }
+
     @Synchronized
     private fun write(change: (PaymentRules) -> PaymentRules) {
         val next = change(mutable.value)
-        val own = JSONArray(next.own.map { it.outcome.toJson().put("id", it.id).put("app", it.packageName).put("words", it.words).putOpt("name", it.name?.toJson()).putOpt("card", it.card?.toJson()) })
-        prefs.edit { putString(KEY, JSONObject().put("own", own).toString()) }
+        prefs.edit { putString(KEY, toJson(next)) }
         mutable.value = next
     }
 
     private fun read(): PaymentRules = try {
-        val json = JSONObject(prefs.getString(KEY, null) ?: "{}")
-        val own = json.optJSONArray("own") ?: JSONArray()
-        // Versions before 1.7.0 also had rules of their own, and wrote what was changed in them. Those are gone.
-        val isOld = json.has("changed")
-        val rules = (0 until own.length()).map(own::getJSONObject).map {
-            PaymentRule(it.getString("id"), OldCapture.packageOf(it.getString("app")), it.getString("words"), it.toOutcome(), it.placeOrNull("name"), it.placeOrNull("card"))
-        }
-        // Of two that fitted, the one with more words counted.
-        PaymentRules(if (isOld) rules.map(OldCapture::withCard).sortedBy { it.words.length } else rules)
+        fromJson(prefs.getString(KEY, null) ?: "{}")
     } catch (_: JSONException) {
         PaymentRules()
     } catch (_: IllegalArgumentException) {
         PaymentRules()
     }
 
-    private fun RuleOutcome.toJson() = JSONObject().put("result", result.name)
-        .putOpt("accountId", accountId).putOpt("toAccountId", toAccountId).putOpt("categoryId", categoryId)
+    companion object {
+        private const val KEY = "payment_rules"
 
-    private fun JSONObject.toOutcome() =
-        RuleOutcome(RuleResult.valueOf(getString("result")), textOrNull("accountId"), textOrNull("toAccountId"), textOrNull("categoryId"))
+        fun toJson(rules: PaymentRules): String {
+            val own = JSONArray(rules.own.map { it.outcome.toJson().put("id", it.id).put("app", it.packageName).put("words", it.words).putOpt("name", it.name?.toJson()).putOpt("card", it.card?.toJson()) })
+            return JSONObject().put("own", own).toString()
+        }
 
-    private fun WordPlace.toJson() = JSONObject().put("title", inTitle).put("before", before).put("after", after)
+        /** @throws JSONException or IllegalArgumentException when these are no rules. */
+        fun fromJson(text: String): PaymentRules {
+            val json = JSONObject(text)
+            val own = json.optJSONArray("own") ?: JSONArray()
+            // Versions before 1.7.0 also had rules of their own, and wrote what was changed in them. Those are gone.
+            val isOld = json.has("changed")
+            val rules = (0 until own.length()).map(own::getJSONObject).map {
+                PaymentRule(it.getString("id"), OldCapture.packageOf(it.getString("app")), it.getString("words"), it.toOutcome(), it.placeOrNull("name"), it.placeOrNull("card"))
+            }
+            // Of two that fitted, the one with more words counted.
+            return PaymentRules(if (isOld) rules.map(OldCapture::withCard).sortedBy { it.words.length } else rules)
+        }
 
-    private fun JSONObject.placeOrNull(key: String) = optJSONObject(key)?.let { WordPlace(it.getBoolean("title"), it.getString("before"), it.getString("after")) }
+        private fun RuleOutcome.toJson() = JSONObject().put("result", result.name)
+            .putOpt("accountId", accountId).putOpt("toAccountId", toAccountId).putOpt("categoryId", categoryId)
 
-    private fun JSONObject.textOrNull(key: String) = if (has(key)) getString(key) else null
+        private fun JSONObject.toOutcome() =
+            RuleOutcome(RuleResult.valueOf(getString("result")), textOrNull("accountId"), textOrNull("toAccountId"), textOrNull("categoryId"))
 
-    private companion object {
-        const val KEY = "payment_rules"
+        private fun WordPlace.toJson() = JSONObject().put("title", inTitle).put("before", before).put("after", after)
+
+        private fun JSONObject.placeOrNull(key: String) = optJSONObject(key)?.let { WordPlace(it.getBoolean("title"), it.getString("before"), it.getString("after")) }
+
+        private fun JSONObject.textOrNull(key: String) = if (has(key)) getString(key) else null
     }
 }

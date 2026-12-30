@@ -1,5 +1,6 @@
 package com.itskxi.money.data.backup
 
+import org.json.JSONObject
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -195,5 +196,27 @@ class BackupManagerTest {
             }
         }
         return out.toByteArray()
+    }
+
+    @Test
+    fun takesTheSettingsForAutomaticPaymentsAlong() = runTest {
+        accounts.create(AccountDraft("Bank", AccountType.BANK, "bank"), 100)
+        var saved: JSONObject? = JSONObject("""{"apps":[],"rules":{"own":[{"result":"IGNORE","id":"1","app":"a","words":"promo"}]},"accounts":{}}""")
+        val restored = mutableListOf<String>()
+        val manager = BackupManager(db, covers, clock, autoAdd = { saved }, useAutoAdd = { restored += it.toString() })
+        suspend fun bytes() = ByteArrayOutputStream().also { manager.write(it) }.toByteArray()
+        val parsed = manager.read(ByteArrayInputStream(bytes()))
+        assertEquals(1, parsed.info.rules)
+        manager.restore(parsed)
+        assertEquals(listOf(saved.toString()), restored)
+        // Nothing set up, or something this version cannot read: the ledger is restored all the same.
+        for (other in listOf(null, JSONObject("""{"rules":{"own":[{"result":"NEW"}]}}"""))) {
+            saved = other
+            val next = manager.read(ByteArrayInputStream(bytes()))
+            assertEquals(null to 1, next.info.rules to next.info.accounts)
+            manager.restore(next)
+        }
+        assertEquals(1, restored.size)
+        assertEquals(1, db.backupDao().accounts().size)
     }
 }

@@ -211,6 +211,10 @@
     <string name="backup_choose">Choose a backup</string>
     <string name="backup_restore_title">Restore this backup?</string>
     <string name="backup_restore_body">Backup from %1$s with %2$d accounts and %3$d entries. Everything on this phone is replaced by it.</string>
+    <plurals name="backup_restore_rules">
+        <item quantity="one">It also has %1$d rule for automatic payments, which replaces yours.</item>
+        <item quantity="other">It also has %1$d rules for automatic payments, which replace yours.</item>
+    </plurals>
     <string name="backup_restore_confirm">Restore</string>
     <string name="backup_msg_connected">Google Drive connected and backed up</string>
     <string name="backup_msg_connected_empty">Google Drive connected. You can restore a backup now.</string>
@@ -237,9 +241,17 @@
     <string name="me_budgets_set">%1$d set</string>
     <string name="me_recurring_next">Next %1$s</string>
     <string name="me_notice_capture">Payments are no longer added</string>
-    <string name="me_notice_capture_hint">Notification access was turned off. Tap to turn it on again.</string>
+    <string name="me_notice_capture_hint">Notification access is off. Tap to turn it on.</string>
     <string name="me_notice_backup">The last backup failed</string>
     <string name="me_notice_backup_hint">Tap to see why and try again.</string>
+    <string name="health_channel">When something stops</string>
+    <string name="health_not_listening_hint">Android has stopped Kept in the background. Tap, open Battery and choose Unrestricted.</string>
+    <string name="health_unrecognised">%1$s may be missing payments</string>
+    <string name="health_unrecognised_hint">Its last notifications with an amount fit none of your rules. Tap to look at them.</string>
+    <string name="health_backup">There is no new backup</string>
+    <string name="health_reconnect_hint">Google Drive has to be connected again. Tap to do it.</string>
+    <string name="health_late_hint">The last one is more than %1$d days old. Tap to back up now.</string>
+    <string name="health_attention_cd">Needs attention</string>
     <string name="update_ready">Version %1$s is ready</string>
     <string name="update_hint">Tap to download and install it. Your entries stay.</string>
     <string name="update_downloading">Downloading %1$d%%</string>

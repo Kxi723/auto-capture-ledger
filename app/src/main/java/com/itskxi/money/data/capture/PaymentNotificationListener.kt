@@ -7,7 +7,11 @@ import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.itskxi.money.MoneyApplication
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -19,19 +23,60 @@ import java.time.ZoneId
  */
 class PaymentNotificationListener : NotificationListenerService() {
 
+    private val container get() = (application as MoneyApplication).container
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        val packageName = sbn?.packageName ?: return
-        val container = (application as MoneyApplication).container
-        if (!container.captureApps.reads(packageName)) return
-        val notification = sbn.notification ?: return
+        val hear = sbn?.let(::reader) ?: return
+        container.hearing.trySend(hear)
+    }
+
+    /** Reads what is still shown and came while Android had stopped the app. */
+    override fun onListenerConnected() {
+        connected.value = true
+        val heard = container.heardUntil
+        heard.start(System.currentTimeMillis())
+        val missed = runCatching { activeNotifications }.getOrNull().orEmpty().filter { heard.missed(it.postTime) }.sortedBy { it.postTime }.mapNotNull(::reader)
+        missed.forEach { container.hearing.trySend(it) }
+    }
+
+    override fun onListenerDisconnected() {
+        connected.value = false
+        wakeUp(this)
+    }
+
+    override fun onDestroy() {
+        connected.value = false
+        super.onDestroy()
+    }
+
+    /** What to do with a notification, or null when it is of no interest. Its words are not looked at unless the app was chosen. */
+    private fun reader(sbn: StatusBarNotification): (suspend () -> Unit)? {
+        val packageName = sbn.packageName
+        if (!container.captureApps.reads(packageName)) return null
+        val notification = sbn.notification ?: return null
         // A group's summary repeats its members; ongoing ones are progress bars and the like.
-        if (sbn.isOngoing || notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (sbn.isOngoing || notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
         val (title, text) = notification.words()
-        val postedAt = LocalDateTime.ofInstant(Instant.ofEpochMilli(sbn.postTime), ZoneId.systemDefault())
-        container.applicationScope.launch { container.captureRepository.capture(packageName, title, text, postedAt) }
+        val time = sbn.postTime
+        return {
+            container.captureRepository.capture(packageName, title, text, LocalDateTime.ofInstant(Instant.ofEpochMilli(time), ZoneId.systemDefault()))
+            container.heardUntil.heard(time)
+        }
     }
 
     companion object {
+        private val connected = MutableStateFlow(false)
+
+        /** Whether Android hands over notifications now. */
+        val isConnected: StateFlow<Boolean> = connected.asStateFlow()
+
+        /** Whether Android hands over notifications now. Asks for it again if not, and gives it [waitMillis]. */
+        suspend fun isListening(context: Context, waitMillis: Long): Boolean {
+            if (connected.value) return true
+            wakeUp(context)
+            return withTimeoutOrNull(waitMillis) { connected.first { it } } != null
+        }
+
         fun component(context: Context) = ComponentName(context, PaymentNotificationListener::class.java)
 
         /** True when the owner allowed notification access. */

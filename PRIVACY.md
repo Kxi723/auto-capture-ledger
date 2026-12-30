@@ -17,6 +17,7 @@ If backup is turned on in the settings of your phone, Android may include app da
 Connecting Google Drive is your choice. Kept then saves backup files to your own Drive, in a folder named Kept.
 
 * The permission is limited to files that Kept made. It cannot see anything else in your Drive.
+* A backup holds your entries, accounts, categories and card pictures, and the apps, rules and accounts you chose for automatic payments. It holds no notifications, no API key and not the name you gave for your own transfers.
 * Backups go straight from your phone to your Drive and are used only to restore your data. The files are not encrypted by the app, so anyone who can open your Drive can read them.
 * The newest 30 daily backups are kept, and older ones are removed.
 * Data from Google is never sold, never used for advertising and never shared with anyone.

@@ -37,12 +37,21 @@ import com.itskxi.money.data.capture.PaymentRecorder
 import com.itskxi.money.data.capture.PaymentRuleStore
 import com.itskxi.money.data.capture.TextFinder
 import com.itskxi.money.data.db.MoneyDatabase
+import com.itskxi.money.data.capture.CaptureSettings
+import com.itskxi.money.data.capture.HeardUntil
+import com.itskxi.money.data.capture.PaymentNotificationListener
+import com.itskxi.money.data.health.HealthCheck
 import com.itskxi.money.data.importer.MoneyManagerImporter
 import com.itskxi.money.data.update.AppUpdater
 import com.itskxi.money.ui.budgets.BudgetAlerts
+import com.itskxi.money.ui.me.HealthNotices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.File
 import java.time.Clock
 import java.util.Currency
@@ -74,6 +83,8 @@ class AppContainer(
     currencyPrefs: SharedPreferences,
     /** The currency of the place the phone is set to. */
     regionCurrency: String? = null,
+    /** Makes the check for what has stopped; it needs the phone. */
+    healthCheck: (AppContainer) -> HealthCheck,
     val clock: Clock = Clock.systemDefaultZone(),
     /** Lives as long as the process; for work that must not be cancelled with a screen. */
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
@@ -94,12 +105,32 @@ class AppContainer(
     val paymentRules by lazy { PaymentRuleStore(captureSettings) }
     private val captures by lazy { captureDatabase() }
     val captureRepository by lazy { CaptureRepository(captures, paymentRecorder, transactionRepository, paymentRules, captureApps, clock) }
+    private val autoAdd by lazy { CaptureSettings(captureSettings, captureApps, paymentRules, captureAccounts) }
+    val heardUntil by lazy { HeardUntil(captureSettings) }
+
+    /** Notifications to read, one after the other: a later one must not count as heard before an earlier one is kept. */
+    val hearing: SendChannel<suspend () -> Unit> by lazy {
+        Channel<suspend () -> Unit>(Channel.UNLIMITED).also { waiting ->
+            applicationScope.launch { for (hear in waiting) runCatching { hear() } }
+        }
+    }
+    val health by lazy { healthCheck(this) }
     val evidenceStore by lazy { EvidenceStore({ captures }, database.transactionDao(), evidenceDirectory) }
-    val backupManager by lazy { BackupManager(database, coverStore.directory, clock, prefix = backupPrefix, useCurrencies = currencySettings::change) }
+    val backupManager by lazy { BackupManager(database, coverStore.directory, clock, prefix = backupPrefix, useCurrencies = currencySettings::change, autoAdd = { autoAdd.save()?.put(WANTED, preferences.captureWanted.value) }, useAutoAdd = ::restoreAutoAdd) }
     val driveBackup by lazy { DriveBackup(backupManager, driveAuth, driveFiles, backupSettings, clock) }
     val moneyManagerImporter by lazy { MoneyManagerImporter(database, clock) }
 
+    private fun restoreAutoAdd(saved: JSONObject) {
+        autoAdd.restore(saved)
+        // On a new phone the access is still missing, and the Me tab says so.
+        if (captureApps.chosen.value.isNotEmpty() && saved.optBoolean(WANTED, true)) preferences.setCaptureWanted(true)
+        applicationScope.launch { captureRepository.rulesReplaced() }
+    }
+
     companion object {
+        /** In the settings of a backup: automatic payments were in use, not turned off. */
+        private const val WANTED = "wanted"
+
         /** Asked at the start of the app, before anything is written that only an older version would have left. */
         private fun hadOlderVersion(context: Context): Boolean =
             context.packageManager.getPackageInfo(context.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime } ||
@@ -129,6 +160,20 @@ class AppContainer(
             appUpdater = AppUpdater.create(context),
             backupPrefix = BackupManager.prefixFor(context.packageName),
             currencyPrefs = context.applicationContext.getSharedPreferences(CurrencySettings.FILE_NAME, Context.MODE_PRIVATE),
+            healthCheck = { container ->
+                val app = context.applicationContext
+                HealthCheck(
+                    prefs = app.getSharedPreferences("health", Context.MODE_PRIVATE),
+                    captureWanted = { container.preferences.captureWanted.value },
+                    isAllowed = { PaymentNotificationListener.isAllowed(app) },
+                    isListening = { waitMillis -> PaymentNotificationListener.isListening(app, waitMillis) },
+                    appsMissingPayments = { container.captureRepository.appsMissingPayments().map { it.label } },
+                    backup = container.backupSettings,
+                    clock = container.clock,
+                    show = { HealthNotices.show(app, it) },
+                    hide = { HealthNotices.hide(app, it) },
+                )
+            },
             regionCurrency = runCatching { Currency.getInstance(Locale.getDefault())?.currencyCode }.getOrNull(),
         )
     }

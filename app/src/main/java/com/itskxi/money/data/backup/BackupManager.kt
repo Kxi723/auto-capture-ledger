@@ -1,6 +1,7 @@
 package com.itskxi.money.data.backup
 
 import androidx.room.withTransaction
+import com.itskxi.money.data.capture.CaptureSettings
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.domain.Currencies
 import com.itskxi.money.domain.CurrencyPair
@@ -29,6 +30,8 @@ data class BackupInfo(
     val accounts: Int,
     val transactions: Int,
     val covers: Int,
+    /** Rules for automatic payments, or null when it has none of these settings. */
+    val rules: Int? = null,
 )
 
 /** A backup file that has been read and checked, ready for [BackupManager.restore]. */
@@ -36,6 +39,7 @@ class ParsedBackup internal constructor(
     val info: BackupInfo,
     internal val data: BackupData,
     internal val covers: Map<String, ByteArray>,
+    internal val autoAdd: JSONObject? = null,
 )
 
 /** The file is not a backup this app can read; nothing was changed. */
@@ -43,7 +47,7 @@ class InvalidBackupException(message: String, cause: Throwable? = null) : IOExce
 
 /**
  * Writes and restores backups: one zip file holding `manifest.json`, `data.json` (every row of
- * every table, deleted ones included) and the card photos under `covers/`.
+ * every table, deleted ones included), `auto-add.json` (apps, rules and accounts for automatic payments) and the card photos under `covers/`.
  *
  * Restoring first reads and checks the whole file ([read]), then replaces the ledger in one
  * database transaction ([restore]), so a bad file never leaves a half-restored ledger.
@@ -59,6 +63,10 @@ class BackupManager(
     private val prefix: String = PREFIX,
     /** Takes over the currencies of a backup that was restored. */
     private val useCurrencies: (CurrencyPair) -> Unit = {},
+    /** What is set up for automatic payments, or null when nothing is. */
+    private val autoAdd: () -> JSONObject? = { null },
+    /** Takes over what a restored backup has set up for them. */
+    private val useAutoAdd: (JSONObject) -> Unit = {},
 ) {
     private val dao = database.backupDao()
 
@@ -88,6 +96,11 @@ class BackupManager(
         zip.putNextEntry(ZipEntry(DATA))
         zip.write(BackupCodec.encode(data).toString().toByteArray())
         zip.closeEntry()
+        autoAdd()?.let {
+            zip.putNextEntry(ZipEntry(AUTO_ADD))
+            zip.write(it.toString().toByteArray())
+            zip.closeEntry()
+        }
         coverFiles.forEach { file ->
             zip.putNextEntry(ZipEntry(COVERS_PREFIX + file.name))
             file.inputStream().use { it.copyTo(zip) }
@@ -105,6 +118,7 @@ class BackupManager(
     suspend fun read(input: InputStream): ParsedBackup = withContext(ioDispatcher) {
         var manifest: JSONObject? = null
         var data: BackupData? = null
+        var autoAdd: JSONObject? = null
         val covers = mutableMapOf<String, ByteArray>()
         try {
             ZipInputStream(input).use { zip ->
@@ -114,6 +128,8 @@ class BackupManager(
                         entry.isDirectory -> Unit
                         entry.name == MANIFEST -> manifest = JSONObject(zip.readLimited(MAX_JSON_BYTES).decodeToString())
                         entry.name == DATA -> data = BackupCodec.decode(JSONObject(zip.readLimited(MAX_JSON_BYTES).decodeToString()))
+                        // The ledger matters more: without them the rest can still be restored.
+                        entry.name == AUTO_ADD -> autoAdd = zip.readLimited(MAX_JSON_BYTES).decodeToString().let { runCatching { JSONObject(it) }.getOrNull() }
                         entry.name.startsWith(COVERS_PREFIX) -> {
                             // Keep only the bare file name, so a crafted path cannot escape files/covers.
                             val name = entry.name.substringAfterLast('/')
@@ -144,7 +160,8 @@ class BackupManager(
         val d = data ?: throw InvalidBackupException("The backup has no data")
         val createdAt = runCatching { LocalDateTime.parse(m.getString("createdAt")) }
             .getOrElse { throw InvalidBackupException("The backup date cannot be read", it) }
-        ParsedBackup(BackupInfo(createdAt, d.accounts.size, d.transactions.size, covers.size), d, covers)
+        val rules = autoAdd?.let(CaptureSettings::ruleCount)
+        ParsedBackup(BackupInfo(createdAt, d.accounts.size, d.transactions.size, covers.size, rules), d, covers, autoAdd.takeIf { rules != null })
     }
 
     /**
@@ -177,6 +194,8 @@ class BackupManager(
             dao.insertBudgets(backup.data.budgets)
         }
         useCurrencies(backup.data.currencies)
+        // They name accounts of the ledger that was just restored, and read amounts in its currencies.
+        backup.autoAdd?.let { runCatching { useAutoAdd(it) } }
         // Remove photos no account uses any more (from the ledger that was replaced).
         val keep = accounts.mapNotNull { it.coverImagePath }.toSet()
         coversDir.listFiles()?.filter { it.absolutePath !in keep }?.forEach { it.delete() }
@@ -228,6 +247,7 @@ class BackupManager(
         private const val SCHEMA_VERSION = MoneyDatabase.VERSION
         private const val MANIFEST = "manifest.json"
         private const val DATA = "data.json"
+        private const val AUTO_ADD = "auto-add.json"
         private const val COVERS_PREFIX = "covers/"
         private const val MAX_JSON_BYTES = 64 * 1024 * 1024
         private const val MAX_COVER_BYTES = 16 * 1024 * 1024

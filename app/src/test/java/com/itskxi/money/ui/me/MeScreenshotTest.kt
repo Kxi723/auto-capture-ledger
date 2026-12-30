@@ -1,5 +1,8 @@
 package com.itskxi.money.ui.me
 
+import com.itskxi.money.data.health.HealthIssue
+import com.itskxi.money.ui.MoneyBottomBar
+import com.itskxi.money.ui.MainTab
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -146,5 +149,22 @@ class MeScreenshotTest {
     @Test
     fun currencyList() = shoot("me-currency-list", ThemePalette.Dark) {
         CurrencyContent(Currencies.Usual, CurrencyLocks(home = false, travel = false), {}, {}, Modifier.background(MoneyTheme.colors.bgSurface).padding(top = 20.dp), choosing = false)
+    }
+
+    @Test
+    fun meStopped() {
+        val opened = mutableListOf<Any>()
+        val issues = listOf(HealthIssue(HealthIssue.Kind.NotListening), HealthIssue(HealthIssue.Kind.Unrecognised, "Sample Bank"), HealthIssue(HealthIssue.Kind.BackupLate))
+        shoot("me-stopped", ThemePalette.Light) { MeScreen(me(ThemePalette.Light).copy(issues = issues), MeActions(onOpenPage = { opened += it }, onOpenAppSettings = { opened += "settings" })) }
+        compose.onNodeWithText("Payments are no longer added").performClick()
+        compose.onNodeWithText("Sample Bank may be missing payments").performClick()
+        compose.onNodeWithText("There is no new backup").performClick()
+        assertEquals(listOf("settings", MePage.Captures, MePage.Backup), opened)
+    }
+
+    @Test
+    fun aDotOnTheMeTab() {
+        shoot("me-dot", ThemePalette.Light) { MoneyBottomBar(MainTab.Ledger, {}, {}, attention = true) }
+        compose.onNodeWithContentDescription("Needs attention", useUnmergedTree = true).assertExists()
     }
 }

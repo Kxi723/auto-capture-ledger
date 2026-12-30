@@ -5,6 +5,7 @@ import com.itskxi.money.domain.NoticeReading
 import com.itskxi.money.domain.PaymentNotice
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.PaymentRules
+import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.noticeAmount
 import com.itskxi.money.domain.readNotice
@@ -140,6 +141,23 @@ class CaptureRepository(
     /** Lets a rule count before the others from now on. */
     suspend fun putRuleFirst(id: String): Int = change(null) { ruleStore.putFirst(id) }
 
+    /** Adds what the rules of a restored backup can read now. */
+    suspend fun rulesReplaced(): Int = change(null) {}
+
+    /**
+     * Apps that may be missing payments: they have a rule for payments, but their last [MISSING] notifications with an
+     * amount fitted none, as when an app words them differently since an update.
+     */
+    suspend fun appsMissingPayments(): List<CaptureApp> = mutex.withLock {
+        val unread = unread.all()
+        val rules = ruleStore.rules.value.own
+        apps.chosen.value.filter { app ->
+            if (rules.none { it.packageName == app.packageName && it.outcome.result != RuleResult.IGNORE }) return@filter false
+            val last = dao.lastOf(app.packageName)
+            unread.count { it.packageName == app.packageName && (last == null || it.postedAt > last) && noticeAmount(it.title, it.text) != null } >= MISSING
+        }
+    }
+
     /** Forgets what no rule fitted. */
     suspend fun clearUnread() = mutex.withLock { unread.clear() }
 
@@ -233,6 +251,8 @@ class CaptureRepository(
 
         /** An entry made from a notification is named after it. */
         private const val ENTRY_PREFIX = "capture-"
+
+        private const val MISSING = 3
 
         /** A chatty app must not fill the phone. */
         private const val UNREAD_MAX = 200

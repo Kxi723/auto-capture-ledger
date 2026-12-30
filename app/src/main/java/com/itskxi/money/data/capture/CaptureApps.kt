@@ -46,6 +46,9 @@ class CaptureApps(private val prefs: SharedPreferences, isUpdate: Boolean = true
 
     fun remove(packageName: String) = write { apps -> apps.filter { it.packageName != packageName } }
 
+    /** Takes over the apps of a backup. */
+    fun replace(apps: List<CaptureApp>) = write { apps }
+
     @Synchronized
     private fun write(change: (List<CaptureApp>) -> List<CaptureApp>) {
         val next = change(mutable.value)
@@ -53,19 +56,24 @@ class CaptureApps(private val prefs: SharedPreferences, isUpdate: Boolean = true
         mutable.value = next
     }
 
-    private fun toJson(apps: List<CaptureApp>) = JSONArray(apps.map { JSONObject().put("package", it.packageName).put("label", it.label) }).toString()
-
     private fun read(key: String): List<CaptureApp> = try {
-        val json = JSONArray(prefs.getString(key, null) ?: "[]")
-        (0 until json.length()).map(json::getJSONObject).map { CaptureApp(it.getString("package"), it.getString("label")) }
+        fromJson(prefs.getString(key, null) ?: "[]")
     } catch (_: JSONException) {
         emptyList()
     }
 
-    private companion object {
-        const val CHOSEN = "chosen_apps"
+    companion object {
+        fun toJson(apps: List<CaptureApp>): String = JSONArray(apps.map { JSONObject().put("package", it.packageName).put("label", it.label) }).toString()
+
+        /** @throws JSONException when it is no list of apps. */
+        fun fromJson(text: String): List<CaptureApp> {
+            val json = JSONArray(text)
+            return (0 until json.length()).map(json::getJSONObject).map { CaptureApp(it.getString("package"), it.getString("label")) }
+        }
+
+        private const val CHOSEN = "chosen_apps"
 
         /** What versions 1.2.0 to 1.4.2 wrote: only the apps beside those two. */
-        const val ADDED = "payment_apps"
+        private const val ADDED = "payment_apps"
     }
 }

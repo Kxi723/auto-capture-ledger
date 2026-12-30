@@ -2,6 +2,8 @@ package com.itskxi.money.ui.me
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.MoneyApplication
+import com.itskxi.money.data.health.HealthIssue
 import com.itskxi.money.R
 import com.itskxi.money.data.FxState
 import com.itskxi.money.data.ai.AiResult
@@ -78,6 +81,8 @@ data class MeActions(
     val onOpenCurrencies: () -> Unit = {},
     /** The owner turned adding payments off on purpose. */
     val onDismissCaptureNotice: () -> Unit = {},
+    /** The page of this app in the settings of the phone. */
+    val onOpenAppSettings: () -> Unit = {},
     val onCheckForUpdate: () -> Unit = {},
     val onUpdate: () -> Unit = {},
 )
@@ -93,6 +98,8 @@ data class MeUiState(
     val captureOn: Boolean = false,
     /** It was allowed before; when it is not any more, Android took it away. */
     val captureWanted: Boolean = false,
+    /** What has stopped, as of the last check. */
+    val issues: List<HealthIssue> = emptyList(),
     /** This month's budgets; null while they load. */
     val budgets: MonthBudgets? = null,
     /** The day the next repeating entry is added, or null when there is none. */
@@ -134,6 +141,7 @@ fun MeRoute(
         container.recurringRepository.observe().map { rules -> rules.filter { !it.paused }.mapNotNull { it.nextOn }.minOrNull() }
     }.collectAsStateWithLifecycle(null)
 
+    val issues by container.health.issues.collectAsStateWithLifecycle()
     val updater = container.appUpdater
     val update by updater.state.collectAsStateWithLifecycle()
     val version = remember(context) {
@@ -194,7 +202,7 @@ fun MeRoute(
     if (exporting) ExportRoute(onClose = { exporting = false }, onMessage = onMessage)
 
     MeScreen(
-        state = MeUiState(backup, fx, countPending, ThemePalette.of(paletteName), aiOn, captureOn, captureWanted, budgets, nextRepeat, hideAmounts, update, version),
+        state = MeUiState(backup, fx, countPending, ThemePalette.of(paletteName), aiOn, captureOn, captureWanted, issues, budgets, nextRepeat, hideAmounts, update, version),
         actions = MeActions(
             onOpenPage = onOpenPage,
             onOpenExport = { exporting = true },
@@ -220,6 +228,10 @@ fun MeRoute(
                 }
             },
             onDismissCaptureNotice = { container.preferences.setCaptureWanted(false) },
+            onOpenAppSettings = {
+                container.applicationScope.launch { container.health.seen(HealthIssue(HealthIssue.Kind.NotListening)) }
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            },
         ),
         modifier = modifier,
     )
@@ -255,6 +267,17 @@ fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier
                 hint = stringResource(R.string.me_notice_backup_hint),
                 onClick = { actions.onOpenPage(MePage.Backup) },
             )
+        }
+
+        state.issues.forEach { issue ->
+            val open = when (issue.kind) {
+                HealthIssue.Kind.NotListening -> actions.onOpenAppSettings
+                HealthIssue.Kind.Unrecognised -> ({ actions.onOpenPage(MePage.Captures) })
+                HealthIssue.Kind.BackupLate -> ({ actions.onOpenPage(MePage.Backup) }).takeIf { state.backup.lastError == null }
+                // Shown above, as soon as it happens.
+                HealthIssue.Kind.AccessOff, HealthIssue.Kind.BackupReconnect -> null
+            }
+            if (open != null) NoticeCard(issue.title(LocalResources.current), issue.hint(LocalResources.current), onClick = open)
         }
 
         state.update.update?.let { update ->

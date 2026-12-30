@@ -44,7 +44,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.itskxi.money.R
@@ -57,6 +60,8 @@ import com.itskxi.money.ui.categories.CategoriesRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.ious.IousRoute
 import com.itskxi.money.ui.ledger.LedgerCategoryRequest
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.itskxi.money.MoneyApplication
 import com.itskxi.money.ui.ledger.LedgerRoute
 import com.itskxi.money.ui.me.BackupRoute
 import com.itskxi.money.ui.me.ImportRoute
@@ -92,10 +97,11 @@ enum class MePage { Recurring, Categories, Budgets, Captures, Backup, Import }
  *
  * @param initialTab tab shown first; tests use it to capture each screen.
  * @param quickAdd kind of entry to open the add sheet for right away, or null.
+ * @param openMe show the first page of the Me tab, because of a notice that was tapped.
  * @param onQuickAddOpened called once that sheet is open, so it does not open again.
  */
 @Composable
-fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = null, onQuickAddOpened: () -> Unit = {}) {
+fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = null, onQuickAddOpened: () -> Unit = {}, openMe: Boolean = false, onMeOpened: () -> Unit = {}) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -146,6 +152,16 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
         }
     }
 
+    LaunchedEffect(openMe) {
+        if (openMe) {
+            tab = MainTab.Me
+            mePage = null
+            onMeOpened()
+        }
+    }
+    val container = (LocalContext.current.applicationContext as MoneyApplication).container
+    val issues by container.health.issues.collectAsStateWithLifecycle()
+
     // Before the pages, so whatever is open on them closes first.
     BackHandler(enabled = tab == MainTab.Ledger && ledgerFrom != null) {
         tab = ledgerFrom ?: MainTab.Ledger
@@ -161,6 +177,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
             bottomBar = {
                 MoneyBottomBar(
                     selected = tab,
+                    attention = issues.isNotEmpty(),
                     onSelect = {
                         // Tapping the same tab again goes back to its first page.
                         if (it == MainTab.Me && tab == it) mePage = null
@@ -285,6 +302,8 @@ fun MoneyBottomBar(
     onSelect: (MainTab) -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Something on the Me tab needs the owner. */
+    attention: Boolean = false,
 ) {
     val colors = MoneyTheme.colors
     Column(modifier.fillMaxWidth().background(colors.bgSurface)) {
@@ -303,13 +322,13 @@ fun MoneyBottomBar(
                 AddButton(onAdd)
             }
             NavItem(MainTab.Accounts, selected, onSelect, Modifier.weight(1f))
-            NavItem(MainTab.Me, selected, onSelect, Modifier.weight(1f))
+            NavItem(MainTab.Me, selected, onSelect, Modifier.weight(1f), attention)
         }
     }
 }
 
 @Composable
-private fun NavItem(tab: MainTab, selected: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifier) {
+private fun NavItem(tab: MainTab, selected: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifier, attention: Boolean = false) {
     val colors = MoneyTheme.colors
     val active = tab == selected
     val tint = if (active) colors.accentInk else colors.inkMuted
@@ -321,7 +340,13 @@ private fun NavItem(tab: MainTab, selected: MainTab, onSelect: (MainTab) -> Unit
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(MoneySize.NavIcon))
+        Box {
+            Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(MoneySize.NavIcon))
+            if (attention) {
+                val label = stringResource(R.string.health_attention_cd)
+                Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-1).dp).size(8.dp).background(colors.danger, CircleShape).semantics { contentDescription = label })
+            }
+        }
         Spacer(Modifier.height(2.dp))
         Text(stringResource(tab.label), style = MoneyTheme.type.navLabel, color = tint)
     }

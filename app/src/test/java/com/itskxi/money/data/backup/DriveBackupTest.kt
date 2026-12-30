@@ -136,6 +136,10 @@ class DriveBackupTest {
         ))
         assertEquals(ScheduledBackupResult.NeedsReconnect, backup.runScheduled())
         assertEquals(DriveBackup.RECONNECT_MESSAGE, settings.lastError.value)
+        // A day without a network changes nothing about it.
+        auth.access = DriveAccess.Failed("no network")
+        assertEquals(ScheduledBackupResult.RetryLater, backup.runScheduled())
+        assertEquals(DriveBackup.RECONNECT_MESSAGE, settings.lastError.value)
 
         auth.access = DriveAccess.Granted("token")
         drive.failUploads = true

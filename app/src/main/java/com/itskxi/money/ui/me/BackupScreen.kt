@@ -269,8 +269,9 @@ private fun RestoreDialog(info: BackupInfo, actions: BackupActions) {
         containerColor = colors.bgSurface,
         title = { Text(stringResource(R.string.backup_restore_title), color = colors.inkPrimary) },
         text = {
+            val rules = info.rules?.takeIf { it > 0 }?.let { "\n\n" + pluralStringResource(R.plurals.backup_restore_rules, it, it) }.orEmpty()
             Text(
-                stringResource(R.string.backup_restore_body, info.createdAt.format(When), info.accounts, info.transactions),
+                stringResource(R.string.backup_restore_body, info.createdAt.format(When), info.accounts, info.transactions) + rules,
                 color = colors.inkSecondary,
             )
         },
