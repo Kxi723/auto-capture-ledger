@@ -11,23 +11,19 @@ import com.itskxi.money.data.CategoryRepository
 import com.itskxi.money.data.capture.CaptureAccounts
 import com.itskxi.money.data.capture.CaptureApps
 import com.itskxi.money.data.capture.CaptureRepository
-import com.itskxi.money.data.capture.PaymentRecorder
-import com.itskxi.money.data.capture.PaymentSource
-import com.itskxi.money.data.capture.accountFor
-import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.CategoryKind
 import com.itskxi.money.domain.NoticeAmount
 import com.itskxi.money.domain.NoticeReading
-import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.PaymentRules
 import com.itskxi.money.domain.RULE_WORDS_MAX
-import com.itskxi.money.domain.RULE_WORDS_MIN
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.domain.WordPlace
+import com.itskxi.money.domain.likelyRuleWords
 import com.itskxi.money.domain.noticeAmount
 import com.itskxi.money.domain.ruleWordChoices
+import com.itskxi.money.domain.ruleWordsFit
 import com.itskxi.money.ui.add.AccountOption
 import com.itskxi.money.ui.add.CategoryOption
 import com.itskxi.money.ui.add.categoryTree
@@ -71,38 +67,43 @@ data class RulesUiState(
  * The rule being written.
  *
  * @property id the rule being edited; null for a new one.
- * @property builtIn the built-in rule being changed.
- * @property changed whether [builtIn] was changed before, so it can be put back.
+ * @property every it is for every notification with an amount, so [words] do not matter.
  * @property sample the notification it is made from.
  * @property entryId the ledger entry it is made from.
  */
 data class RuleForm(
     val id: String? = null,
-    val builtIn: BuiltInRule? = null,
-    val changed: Boolean = false,
     val packageName: String = "",
     val words: String = "",
+    val every: Boolean = false,
     val outcome: RuleOutcome = RuleOutcome(RuleResult.EXPENSE),
     val name: WordPlace? = null,
     val card: WordPlace? = null,
     val sample: RuleSampleUi? = null,
     val entryId: String? = null,
 ) {
+    private val ruleWords: String get() = if (every) "" else words.trim()
+
     /** Null without a [sample] to compare with. */
-    val fitsSample: Boolean? get() = sample?.let { PaymentRule("", packageName, words.trim(), outcome).matches(it.packageName, it.title, it.text) }
+    val fitsSample: Boolean? get() = sample?.let { fits(it) }
+
+    fun fits(sample: RuleSampleUi): Boolean = (every || ruleWordsFit(words)) && toRule("").matches(sample.packageName, sample.title, sample.text)
+
     val sampleAmount: NoticeAmount? get() = sample?.let { noticeAmount(it.title, it.text) }
+
+    /** They are long enough, but not in the [sample]. */
+    val wrongWords: Boolean get() = ruleWordsFit(words) && !lacksAmount && fitsSample == false
 
     /** Without an amount there is nothing to record, only something to ignore. */
     val lacksAmount: Boolean get() = sample != null && sampleAmount == null && outcome.result != RuleResult.IGNORE
     val wordChoices: List<String> get() = sample?.let { ruleWordChoices(it.title, it.text) }.orEmpty()
     val canSave: Boolean
-        get() = outcome.isComplete && !lacksAmount && when {
-            builtIn != null -> builtIn.words == null || words.trim().length >= RULE_WORDS_MIN
-            else -> packageName.isNotEmpty() && words.trim().length >= RULE_WORDS_MIN && fitsSample != false
-        }
+        get() = outcome.isComplete && !lacksAmount && packageName.isNotEmpty() && (every || ruleWordsFit(words)) && fitsSample != false
 
-    /** Samsung Wallet always names the card, and an account of the rule makes it matter no more. */
-    val asksCard: Boolean get() = builtIn == null && outcome.result.isPayment && outcome.accountId == null && PaymentApp.of(packageName) == null
+    /** An account of the rule makes the card matter no more. */
+    val asksCard: Boolean get() = outcome.result.isPayment && outcome.accountId == null
+
+    fun toRule(newId: String) = PaymentRule(id ?: newId, packageName, ruleWords, outcome.tidy(), name.takeIf { outcome.result.isPayment }, card.takeIf { asksCard })
 
     /** Null when nothing is read, or without a [sample] to read it from. */
     fun found(place: WordPlace?): String? = sample?.let { place?.find(it.title, it.text) }
@@ -121,7 +122,6 @@ sealed interface RuleEvent {
 class RulesViewModel(
     private val captures: CaptureRepository,
     private val captureAccounts: CaptureAccounts,
-    private val recorder: PaymentRecorder,
     private val accounts: AccountRepository,
     categories: CategoryRepository,
     private val apps: CaptureApps,
@@ -161,23 +161,14 @@ class RulesViewModel(
         mutableForm.value = RuleForm(packageName = state.value.apps.keys.firstOrNull().orEmpty())
     }
 
+    /** Opens a rule of the list. */
     fun edit(rule: PaymentRule) {
         viewModelScope.launch { mutableForm.value = rule.toForm().withoutArchived() }
     }
 
-    fun edit(rule: BuiltInRule) {
-        val changed = captures.rules.value.changed[rule]
-        val words = captures.rules.value.words[rule]
-        viewModelScope.launch {
-            // Shows what the app does by itself, so a transfer names its accounts.
-            val usual = if (rule == BuiltInRule.TNG_OWN && changed == null) ownTransfer() else RuleOutcome(rule.usual)
-            mutableForm.value = RuleForm(builtIn = rule, changed = changed != null || words != null, packageName = rule.app.packageName, words = words ?: rule.words.orEmpty(), outcome = changed ?: usual).withoutArchived()
-        }
-    }
-
     /** A rule for a notification that none fits. */
     fun makeFrom(sample: RuleSampleUi) {
-        mutableForm.value = RuleForm(packageName = sample.packageName, sample = sample).withFirstWords().let { if (it.lacksAmount) it.copy(outcome = RuleOutcome(RuleResult.IGNORE)) else it }
+        mutableForm.value = RuleForm(packageName = sample.packageName, sample = sample).withFirstWords(state.value.unread).let { if (it.lacksAmount) it.copy(outcome = RuleOutcome(RuleResult.IGNORE)) else it }
     }
 
     /** A rule for the notification an entry was made from; the one that read it, when it is the owner's. */
@@ -191,17 +182,17 @@ class RulesViewModel(
             }
             val sample = RuleSampleUi(capture.id, capture.packageName, capture.title, capture.text, capture.postedAt)
             val own = captures.rules.value.ownFor(capture.packageName, capture.title, capture.text)
-            val reading = captures.read(capture)
-            val outcome = when {
-                reading !is NoticeReading.Payment -> RuleOutcome(RuleResult.EXPENSE)
-                reading.notice.outcome != null -> reading.notice.outcome
-                reading.rule == BuiltInRule.TNG_OWN -> ownTransfer()
-                else -> RuleOutcome(reading.rule?.usual ?: RuleResult.EXPENSE)
-            }
             mutableForm.value = own?.toForm()?.copy(sample = sample, entryId = entryId)?.withoutArchived()
-                ?: RuleForm(packageName = capture.packageName, sample = sample, entryId = entryId, outcome = outcome).withFirstWords()
+                ?: RuleForm(packageName = capture.packageName, sample = sample, entryId = entryId).withFirstWords(state.value.unread)
         }
     }
+
+    /** A second rule beside the one that made the entry, for messages like this one only, such as those of one shop. */
+    fun separate() = mutableForm.update { form ->
+        form?.copy(id = null, every = false, words = form.wordChoices.firstOrNull { it != form.words && !form.words.contains(it, ignoreCase = true) }.orEmpty())
+    }
+
+    fun setEvery(every: Boolean) = mutableForm.update { it?.copy(every = every) }
 
     fun setApp(packageName: String) = mutableForm.update { it?.copy(packageName = packageName) }
 
@@ -230,31 +221,29 @@ class RulesViewModel(
         val form = form.value?.takeIf { it.canSave } ?: return
         close()
         viewModelScope.launch {
-            val outcome = form.outcome.tidy()
-            val added = if (form.builtIn != null) {
-                captures.changeBuiltIn(
-                    form.builtIn,
-                    outcome.takeUnless { it == RuleOutcome(form.builtIn.usual) },
-                    form.words.trim().takeUnless { form.builtIn.words == null || it.equals(form.builtIn.words, ignoreCase = true) },
-                )
-            } else {
-                captures.saveRule(PaymentRule(form.id ?: UUID.randomUUID().toString(), form.packageName, form.words.trim(), outcome, form.name.takeIf { outcome.result.isPayment }, form.card.takeIf { form.asksCard }), form.entryId)
-            }
+            val added = captures.saveRule(form.toRule(UUID.randomUUID().toString()), form.entryId)
             eventChannel.send(RuleEvent.Saved(added))
         }
     }
 
-    /** Deletes the owner's rule, or puts a built-in one back as it was. */
-    fun remove() {
-        val form = form.value ?: return
+    /** Saves the rule and puts it on top of the list. */
+    fun putFirst() {
+        val form = form.value?.takeIf { it.canSave } ?: return
+        val id = form.id ?: return
         close()
         viewModelScope.launch {
-            if (form.builtIn != null) {
-                eventChannel.send(RuleEvent.Saved(captures.changeBuiltIn(form.builtIn, null)))
-            } else if (form.id != null) {
-                captures.deleteRule(form.id)
-                eventChannel.send(RuleEvent.Deleted)
-            }
+            val added = captures.saveRule(form.toRule(id))
+            eventChannel.send(RuleEvent.Saved(added + captures.putRuleFirst(id)))
+        }
+    }
+
+    /** Deletes the rule. */
+    fun remove() {
+        val id = form.value?.id ?: return
+        close()
+        viewModelScope.launch {
+            captures.deleteRule(id)
+            eventChannel.send(RuleEvent.Deleted)
         }
     }
 
@@ -263,12 +252,7 @@ class RulesViewModel(
         viewModelScope.launch { captures.clearUnread() }
     }
 
-    private suspend fun ownTransfer(): RuleOutcome {
-        val wallet = accountFor(PaymentSource.Tng, accounts.observeActive().first(), captureAccounts.chosen.value[PaymentSource.Tng.key])?.id
-        return RuleOutcome(RuleResult.TRANSFER, wallet?.let { recorder.ownBank(it) }, wallet)
-    }
-
-    private fun PaymentRule.toForm() = RuleForm(id = id, packageName = packageName, words = words, outcome = outcome, name = name, card = card)
+    private fun PaymentRule.toForm() = RuleForm(id = id, packageName = packageName, words = words, every = words.isBlank(), outcome = outcome, name = name, card = card)
 
     /** An account that is gone has to be chosen again, not saved again. */
     private suspend fun RuleForm.withoutArchived(): RuleForm {
@@ -279,17 +263,19 @@ class RulesViewModel(
     /** A name or card differs every time, so the words of the rule must not include it. */
     private fun RuleForm.withoutInWords(place: WordPlace?): RuleForm {
         val value = found(place)?.takeIf { words.contains(it, ignoreCase = true) } ?: return this
-        val pieces = words.split(value, ignoreCase = true).map(String::trim).filter { it.length >= RULE_WORDS_MIN }
+        val pieces = words.split(value, ignoreCase = true).map(String::trim).filter { ruleWordsFit(it) }
         return copy(words = pieces.firstOrNull { piece -> piece.none(Char::isDigit) } ?: pieces.firstOrNull() ?: words)
     }
 
-    private fun RuleForm.withFirstWords() = copy(words = wordChoices.firstOrNull().orEmpty())
+    private fun RuleForm.withFirstWords(unread: List<RuleSampleUi>) = copy(
+        words = sample?.let { now -> likelyRuleWords(now.title, now.text, unread.filter { it.packageName == packageName && it.id != now.id }.map { it.title to it.text }) }.orEmpty(),
+    )
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoneyApplication
-                with(app.container) { RulesViewModel(captureRepository, captureAccounts, paymentRecorder, accountRepository, categoryRepository, captureApps) }
+                with(app.container) { RulesViewModel(captureRepository, captureAccounts, accountRepository, categoryRepository, captureApps) }
             }
         }
     }

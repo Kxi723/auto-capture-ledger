@@ -8,65 +8,87 @@ import org.junit.Test
 
 /** Every message here is made up. */
 class PaymentRulesTest {
-    private fun rule(words: String, result: RuleResult, app: PaymentApp = PaymentApp.TNG) = PaymentRule(words, app.packageName, words, RuleOutcome(result))
+    private val app = "com.example.wallet"
 
-    private fun read(text: String, vararg own: PaymentRule, title: String = "TnG", changed: Map<BuiltInRule, RuleOutcome> = emptyMap(), owner: String? = null) =
-        readNotice(PaymentApp.TNG.packageName, title, text, PaymentRules(own.toList(), changed)) { it != null && it == owner }
+    private fun rule(words: String, result: RuleResult, app: String = this.app) = PaymentRule(words, app, words, RuleOutcome(result))
 
-    private fun kind(reading: NoticeReading) = (reading as NoticeReading.Payment).notice.kind
+    private fun read(text: String, vararg own: PaymentRule, title: String = "Wallet", owner: String? = null) =
+        readNotice(app, title, text, PaymentRules(own.toList())) { it != null && it == owner }
+
+    private fun notice(reading: NoticeReading) = (reading as NoticeReading.Payment).notice
+
+    private fun kind(reading: NoticeReading) = notice(reading).kind
 
     @Test
-    fun withoutRulesItReadsAsBefore() {
-        val received = "TAN SAMPLE NAME has transferred RM 45.00 to you."
-        assertEquals(BuiltInRule.TNG_PAID, (read("You have paid RM12.50 to KOPI STALL") as NoticeReading.Payment).rule)
-        assertEquals(BuiltInRule.TNG_SENT, (read("RM 20.00 has been successfully transferred to TAN SAMPLE NAME.") as NoticeReading.Payment).rule)
-        assertEquals(BuiltInRule.TNG_RECEIVED, (read(received) as NoticeReading.Payment).rule)
-        val own = read(received, owner = "TAN SAMPLE NAME") as NoticeReading.Payment
-        assertEquals(BuiltInRule.TNG_OWN to null, own.rule to own.notice.outcome)
-        assertEquals(NoticeReading.Unread, read("Your payment of RM12.50 was refunded"))
-        assertEquals(NoticeReading.Unread, read("Hello"))
+    fun withoutARuleNothingIsKnown() {
+        for (text in listOf("You have paid RM12.50 to KOPI STALL", "ALEX has transferred RM 45.00 to you.", "SHOP RM8.90", "Hello")) assertEquals(text, NoticeReading.Unread, read(text))
         assertEquals(NoticeReading.Nothing, read(" ", title = ""))
     }
 
     @Test
-    fun theOwnersRulesComeFirstAndTheOneWithMoreWordsWins() {
+    fun theUpperRuleCounts() {
         val paid = "You have paid RM12.50 to KOPI STALL"
-        assertEquals(NoticeReading.Ignored, read(paid, rule("kopi  stall", RuleResult.IGNORE)))
-        assertEquals(PaymentKind.RECEIVED, kind(read(paid, rule("kopi", RuleResult.IGNORE), rule("KOPI STALL", RuleResult.INCOME))))
-        assertEquals(PaymentKind.RECEIVED, kind(read("RM12.50 was refunded", rule("refunded", RuleResult.INCOME))))
-        assertEquals(PaymentKind.PAID, kind(read(paid, rule("kopi", RuleResult.IGNORE, PaymentApp.SAMSUNG_WALLET), rule("ko", RuleResult.IGNORE))))
+        val all = rule("You have paid", RuleResult.EXPENSE)
+        val every = rule("", RuleResult.INCOME)
+        assertEquals(PaymentKind.PAID, kind(read(paid, all)))
+        // Made later, so it is the exception, although it has fewer words.
+        assertEquals(NoticeReading.Ignored, read(paid, all, rule("kopi  stall", RuleResult.IGNORE)))
+        assertEquals(PaymentKind.PAID, kind(read(paid, rule("kopi", RuleResult.IGNORE), all)))
+        // One for everything only gets the rest, whenever it was made.
+        assertEquals(PaymentKind.PAID, kind(read(paid, all, every)))
+        assertEquals(PaymentKind.RECEIVED, kind(read("SHOP RM8.90", all, every)))
+        assertEquals(NoticeReading.Unread, read("No amount", all, every))
+        // Nothing to record, so a rule below can ignore it.
+        assertEquals(NoticeReading.Ignored, read("Transfer failed", rule("failed", RuleResult.IGNORE), rule("transfer", RuleResult.EXPENSE)))
+        // Of another app, or too short.
+        assertEquals(NoticeReading.Unread, read(paid, rule("kopi", RuleResult.IGNORE, "com.example.other"), rule("ko", RuleResult.IGNORE)))
     }
 
     @Test
     fun codesAreNeverReadWhateverTheRules() {
         assertEquals(NoticeReading.Nothing, read("Your TAC to pay RM5.00 is 123456", rule("to pay", RuleResult.EXPENSE)))
-        for (text in listOf("Your code for RM50.00 is 123456.", "123-456 is your login code, RM5.00", "Kod 9921 untuk RM10.00", "PIN 123456 RM8.90")) {
-            assertEquals(text, NoticeReading.Nothing, read(text))
+        for (text in listOf(
+            "Your code for RM50.00 is 123456.", "123-456 is your login code, RM5.00", "Kod 9921 untuk RM10.00", "PIN 123456 RM8.90",
+            "\u60A8\u7684OTP\u662F123456", "\u9A8C\u8BC1\u7801123456\uFF0C\u4ED8\u6B3E\u00A512.50", "\u6821\u9A8C\u7801 1234", "\u53D6\u4EF6\u7801\uFF1A8 123456",
+            "\u30EF\u30F3\u30BF\u30A4\u30E0\u30D1\u30B9\u30EF\u30FC\u30C9\u306F 482910 \u3067\u3059", "\u30ED\u30B0\u30A4\u30F3\u30B3\u30FC\u30C9: 482910", "\uBCF4\uC548\uCF54\uB4DC 482910", "\u0E23\u0E2B\u0E31\u0E2A 482910",
+        )) {
+            assertEquals(text, NoticeReading.Nothing, read(text, rule("", RuleResult.EXPENSE)))
         }
         assertEquals(NoticeReading.Unread, read("Use code KOPI for RM5.00 off"))
-        assertEquals(NoticeReading.Unread, read("You got RM1,234.50 cashback"))
-        // Not even with a rule that fits.
         assertEquals(NoticeReading.Nothing, read("Use code 482910 to approve RM 150.00", rule("approve", RuleResult.EXPENSE)))
-        assertEquals(PaymentKind.PAID, kind(read("You have paid RM12.50 to CODE 1234", rule("code", RuleResult.EXPENSE))))
+        // A QR code is for paying, and so is "scan the code" in Chinese.
+        for (text in listOf("QR code payment RM5.00, ref 12345678", "Paid RM5.00 via bar code with card 4321", "QR\u30B3\u30FC\u30C9 RM5.00 12345678", "\u0E23\u0E2B\u0E31\u0E2A\u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07 12345678 RM5.00", "\u626B\u7801\u652F\u4ED8 RM5.00 \u8BA2\u5355 12345678", "\u4E8C\u7EF4\u7801\u6536\u6B3E RM5.00 12345678", "\u514D\u5BC6\u7801\u652F\u4ED8 RM5.00 12345678")) {
+            assertEquals(text, 500L, notice(read(text, rule("", RuleResult.EXPENSE))).amountSen)
+        }
         // Without an amount there is nothing to record, but it can be ignored.
         assertEquals(NoticeReading.Unread, read("Pay now", rule("pay now", RuleResult.EXPENSE)))
         assertEquals(NoticeReading.Ignored, read("Pay now", rule("pay now", RuleResult.IGNORE)))
     }
 
+    /** An app that shows the card as the title, then a shop and an amount. */
     @Test
-    fun aChangedBuiltInRuleKeepsWhatWasRead() {
-        val changed = mapOf(BuiltInRule.TNG_RECEIVED to RuleOutcome(RuleResult.EXPENSE), BuiltInRule.TNG_PAID to RuleOutcome(RuleResult.IGNORE))
-        val received = read("TAN SAMPLE NAME has transferred RM 45.00 to you.", changed = changed) as NoticeReading.Payment
-        assertEquals(PaymentKind.PAID to 4500L, received.notice.kind to received.notice.amountSen)
-        assertEquals(NoticeReading.Ignored, read("You have paid RM12.50 to KOPI STALL", changed = changed))
-        // Money from the owner has a rule of its own.
-        assertNull((read("TAN SAMPLE NAME has transferred RM 45.00 to you.", changed = changed, owner = "TAN SAMPLE NAME") as NoticeReading.Payment).notice.outcome)
+    fun aRuleForEveryNotificationReadsShopAndCard() {
+        val shop = WordPlace.of("Sample Card", "KOPI STALL RM8.90", false, 0, 1)
+        val every = rule("", RuleResult.EXPENSE).copy(name = shop, card = WordPlace.of("Sample Card", "KOPI STALL RM8.90", true, 0, 1))
+        assertEquals(PaymentNotice(PaymentKind.PAID, 1200, every.outcome, "TEH_HOUSE", "Other Card", MYR), notice(read("TEH_HOUSE RM12.00", every, title = "Other Card")))
     }
 
     @Test
-    fun aWalletRuleKeepsTheCard() {
-        val reading = readNotice(PaymentApp.SAMSUNG_WALLET.packageName, "Sample Card", "SHOP RM8.90 refunded", PaymentRules(listOf(rule("refunded", RuleResult.INCOME, PaymentApp.SAMSUNG_WALLET))))
-        assertEquals("Sample Card" to 890L, (reading as NoticeReading.Payment).notice.let { it.card to it.amountSen })
+    fun aRuleWorksInChinese() {
+        val sample = "\u60A8\u5DF2\u6536\u5230\u5C0F\u660E\u7684\u8F6C\u8D26\uFFE588.50\uFF0C\u70B9\u51FB\u67E5\u770B"
+        // Two characters are enough.
+        val received = rule("\u8F6C\u8D26", RuleResult.INCOME).copy(name = WordPlace.of("", sample, false, 4, 5))
+        assertFalse(ruleWordsFit("\u8D26"))
+        Currencies.use(CurrencyPair("CNY", "USD"))
+        try {
+            assertEquals("\u5C0F\u660E" to 8850L, notice(read(sample, received)).let { it.person to it.amountSen })
+            val other = "\u60A8\u5DF2\u6536\u5230\u738B\u5927\u4F1F\u7684\u8F6C\u8D26100\u5143"
+            assertEquals("\u738B\u5927\u4F1F" to 10_000L, notice(read(other, received)).let { it.person to it.amountSen })
+            assertEquals(PaymentKind.RELOAD, kind(read(other, received, owner = "\u738B\u5927\u4F1F")))
+            assertEquals(listOf("\u70B9\u51FB\u67E5\u770B", "\u60A8\u5DF2\u6536\u5230\u5C0F\u660E\u7684\u8F6C\u8D26"), ruleWordChoices("", sample))
+        } finally {
+            Currencies.use(Currencies.Usual)
+        }
     }
 
     @Test
@@ -104,8 +126,10 @@ class PaymentRulesTest {
         assertEquals(listOf("to KOPI STALL", "You have paid", "DuitNow Payment"), ruleWordChoices("DuitNow Payment", "You have paid RM12.50 to KOPI STALL."))
         assertEquals(listOf("SAMPLE_SHOP", "Sample Card"), ruleWordChoices("Sample Card", "SAMPLE_SHOP RM8.90"))
         assertEquals(listOf("Your order from the sample shop is now", "T sample"), ruleWordChoices("T sample", "Your order from the sample shop is now on its way to you today"))
+        assertEquals(listOf("to KOPI", "You paid", "Bank"), ruleWordChoices("Bank", "You paid 12.50 to KOPI"))
+        assertEquals(listOf("to KOPI", "Paid", "Bank"), ruleWordChoices("Bank", "Paid RM\u00A012.50 to KOPI"))
         for (words in ruleWordChoices("T", "Hi! You got RM5 cashback. Tap here")) {
-            assertTrue(words, rule(words, RuleResult.INCOME).matches(PaymentApp.TNG.packageName, "T", "Hi! You got RM5 cashback. Tap here"))
+            assertTrue(words, rule(words, RuleResult.INCOME).matches(app, "T", "Hi! You got RM5 cashback. Tap here"))
         }
     }
 
@@ -118,28 +142,16 @@ class PaymentRulesTest {
         assertEquals(RuleOutcome(RuleResult.IGNORE), RuleOutcome(RuleResult.IGNORE, "a", "b", "c").tidy())
     }
 
-    private fun reworded(text: String, words: Map<BuiltInRule, String>, title: String = "TnG", owner: String? = null) =
-        readNotice(PaymentApp.TNG.packageName, title, text, PaymentRules(words = words)) { it != null && it == owner }
-
     @Test
-    fun aBuiltInRuleCanGoByOtherWords() {
-        val words = mapOf(BuiltInRule.TNG_PAID to "Payment made", BuiltInRule.TNG_RECEIVED to "sent you")
-        val paid = reworded("Payment made: RM12.50 to KOPI STALL", words) as NoticeReading.Payment
-        assertEquals(PaymentNotice(PaymentKind.PAID, 1250, "KOPI STALL"), paid.notice)
-        assertEquals(BuiltInRule.TNG_PAID, paid.rule)
-        assertEquals(PaymentNotice(PaymentKind.RECEIVED, 500, "ALEX TAN"), (reworded("ALEX TAN sent you RM 5.00", words) as NoticeReading.Payment).notice)
-        assertEquals(BuiltInRule.TNG_OWN, (reworded("ALEX TAN sent you RM 5.00", words, owner = "ALEX TAN") as NoticeReading.Payment).rule)
-        // The old sentence of those does not count any more, but that of the others does.
-        assertEquals(NoticeReading.Unread, reworded("You have paid RM12.50 to KOPI STALL", words))
-        assertEquals(PaymentKind.SENT, kind(reworded("RM 20.00 has been successfully transferred to ALEX.", words)))
-        // Capital letters do not matter, and of two that fit the longer one counts.
-        val two = mapOf(BuiltInRule.TNG_SENT to "transferred", BuiltInRule.TNG_RECEIVED to "Transferred To You")
-        assertEquals(PaymentNotice(PaymentKind.RECEIVED, 5000, "ALEX"), (reworded("ALEX transferred to you RM 50.00", two) as NoticeReading.Payment).notice)
-        assertEquals(PaymentKind.PAID, kind(reworded("You have paid RM12.50 to KOPI STALL", mapOf(BuiltInRule.TNG_PAID to " a "))))
-        // Nothing else gets easier.
-        assertEquals(NoticeReading.Unread, reworded("Payment made: RM12.50 to KOPI STALL was refunded", words))
-        assertEquals(NoticeReading.Unread, reworded("Payment made", words))
-        assertEquals(NoticeReading.Nothing, reworded("Payment made: RM12.50. Your code is 4821", words))
+    fun beginsWithWordsThatComeBack() {
+        val paid = "You have paid RM12.50 to KOPI STALL"
+        // Alone, a name in capitals is the worse guess.
+        assertEquals("You have paid", likelyRuleWords("Wallet", paid, emptyList()))
+        assertEquals("Sample Card", likelyRuleWords("Sample Card", "SAMPLE_SHOP RM8.90", emptyList()))
+        // What others say too is the better one, but the name of the app says nothing.
+        val names = "Alex sent you RM5.00 from Sample Bank"
+        assertEquals("from Sample Bank", likelyRuleWords("Wallet", names, listOf("Wallet" to "Mei sent money RM9.00 from Sample Bank", "Wallet" to names)))
+        assertNull(likelyRuleWords("", "RM5.00", emptyList()))
     }
 
     @Test
@@ -148,7 +160,7 @@ class PaymentRulesTest {
         val rule = rule("has transferred", RuleResult.INCOME)
         assertEquals(PaymentKind.RECEIVED, kind(read(words, rule, owner = "ALEX TAN")))
         assertEquals(PaymentKind.RELOAD, kind(read(words, rule.copy(name = WordPlace(false, "", "has transferred")), owner = "ALEX TAN")))
-        // Who was paid is not who sent it.
-        assertNull((read("You have paid RM5.00 to KOPI STALL", rule("You have paid", RuleResult.INCOME)) as NoticeReading.Payment).notice.person)
+        // Nobody is named in a transfer.
+        assertNull(notice(read("ALEX TAN moved RM5.00", rule("moved", RuleResult.TRANSFER).copy(name = WordPlace(false, "", "moved")))).person)
     }
 }

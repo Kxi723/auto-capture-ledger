@@ -33,6 +33,13 @@ class WordPlaceTest {
     }
 
     @Test
+    fun aWholeAmountFitsWhereTheOtherHadDecimals() {
+        val shop = place("Paid KOPI 12.50 MYR", "KOPI")!!
+        assertEquals("TEH HOUSE", shop.find("", "Paid TEH HOUSE 100 MYR"))
+        assertEquals("SHOP 24 MART", shop.find("", "Paid SHOP 24 MART 9.00 MYR"))
+    }
+
+    @Test
     fun findsCards() {
         val card = place("RM20.00 spent at KOPI STALL with card 4321 on 3 Jan", "4321")!!
         assertEquals("8765", card.find("", "RM9.00 spent at TEH HOUSE with card 8765 on 14 Feb"))
@@ -57,5 +64,22 @@ class WordPlaceTest {
     fun marksInTheWordsAroundItAreNoPattern() {
         val name = place("Paid (QR) to: ALEX [ok]", "ALEX")!!
         assertEquals("BO", name.find("", "Paid (QR) to: BO [ok]"))
+    }
+
+    @Test
+    fun scriptsWithoutSpacesAreReadByTheCharacter() {
+        val paid = "\u60A8\u5DF2\u652F\u4ED8RM12.50\u7ED9\u5C0F\u660E\uFF0C\u5361\u5C3E\u53F74321\u3002"
+        assertEquals(listOf("\u60A8", "\u5DF2", "\u652F", "\u4ED8", "RM12.50", "\u7ED9", "\u5C0F", "\u660E", "\uFF0C", "\u5361", "\u5C3E", "\u53F7", "4321", "\u3002"), paid.wordList())
+        val name = place(paid, "\u5C0F \u660E")!!
+        val card = place(paid, "4321")!!
+        val other = "\u60A8\u5DF2\u652F\u4ED8RM1,088.00\u7ED9Kopi Stall \u5357\u5E97\uFF0C\u5361\u5C3E\u53F78765\u3002"
+        assertEquals("Kopi Stall \u5357\u5E97", name.find("", other))
+        assertEquals("8765", card.find("", other))
+        // Vowel signs stay with their letter.
+        assertEquals(listOf("\u0E17\u0E35\u0E48", "\u0E1A"), "\u0E17\u0E35\u0E48\u0E1A".wordList())
+        assertEquals("\u0E0A\u0E49\u0E2D\u0E1B\u0E1B\u0E35\u0E49", " \u0E0A\u0E49\u0E2D\u0E1B\u0E1B\u0E35\u0E49.".cleanName())
+        // Korean has spaces, but its endings hang on the name.
+        val korean = place("\uAE40\uCCA0\uC218\uB2D8\uC774 5,000\uC6D0", "\uAE40 \uCCA0 \uC218")!!
+        assertEquals("\uBC15\uC9C0", korean.find("", "\uBC15\uC9C0\uB2D8\uC774 9,000\uC6D0"))
     }
 }

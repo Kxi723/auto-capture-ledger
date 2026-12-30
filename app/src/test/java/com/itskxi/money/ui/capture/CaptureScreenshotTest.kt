@@ -9,8 +9,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.itskxi.money.data.capture.CaptureApp
-import com.itskxi.money.domain.BuiltInRule
-import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.PaymentRules
 import com.itskxi.money.domain.RuleOutcome
@@ -44,23 +42,24 @@ class CaptureScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
 
+    private val tng = "my.com.tngdigital.ewallet"
+    private val wallet = "com.samsung.android.spay"
+
     private val sample = CaptureUiState(
         loading = false,
         allowed = true,
         ownName = "ALEX SAMPLE TAN",
         ownBankId = "acc-1",
         unread = 2,
-        apps = PaymentApp.entries.map { CaptureApp(it.packageName, it.label) } + CaptureApp("com.example.bank", "Sample Bank"),
+        hasRules = true,
+        apps = listOf(CaptureApp(tng, "TnG eWallet"), CaptureApp(wallet, "Samsung Wallet"), CaptureApp("com.example.bank", "Sample Bank")),
         accounts = listOf(AccountOption("acc-1", "Savings"), AccountOption("acc-2", "TnG eWallet")),
         sources = listOf(
-            PaymentSourceUi("tng_account", "TnG eWallet", "acc-2"),
+            PaymentSourceUi("app:tng", "TnG eWallet", "acc-2"),
             PaymentSourceUi("app:com.example.bank", "Sample Bank", "acc-1"),
-            PaymentSourceUi("card:sample debit card", "Sample Debit Card", null, waiting = 2),
+            PaymentSourceUi("app:spay:sample debit card", "Samsung Wallet Sample Debit Card", null, waiting = 2),
         ),
     )
-
-    private val tng = PaymentApp.TNG.packageName
-    private val wallet = PaymentApp.SAMSUNG_WALLET.packageName
 
     private val rules = RulesUiState(
         loading = false,
@@ -69,8 +68,8 @@ class CaptureScreenshotTest {
                 PaymentRule("1", tng, "cashback", RuleOutcome(RuleResult.INCOME, categoryId = "cash")),
                 PaymentRule("2", wallet, "SAMPLE RELOAD CENTRE", RuleOutcome(RuleResult.TRANSFER, "acc-1", "acc-2")),
                 PaymentRule("3", tng, "SAMPLE SHOP", RuleOutcome(RuleResult.EXPENSE, "archived")),
+                PaymentRule("4", wallet, "", RuleOutcome(RuleResult.EXPENSE), card = WordPlace(true, "", "")),
             ),
-            changed = mapOf(BuiltInRule.TNG_SENT to RuleOutcome(RuleResult.IGNORE)),
         ),
         unread = listOf(
             RuleSampleUi("a", tng, "Refund", "Your payment of RM12.50 to KOPI STALL was refunded.", LocalDateTime.of(2026, 12, 20, 13, 7)),
@@ -124,7 +123,29 @@ class CaptureScreenshotTest {
     }
 
     @Test
-    fun ruleBuiltIn() = shootForm("rules-built-in", RuleForm(builtIn = BuiltInRule.TNG_SENT, changed = true, words = "has been transferred to", outcome = RuleOutcome(RuleResult.IGNORE)))
+    fun ruleForEveryNotification() {
+        val sample = RuleSampleUi("e", wallet, "Sample Debit Card", "KOPI STALL RM8.90", LocalDateTime.of(2026, 12, 20, 13, 7))
+        shootForm("rules-every", RuleForm(packageName = wallet, sample = sample, every = true, card = WordPlace.of(sample.title, "", true, 0, 2)))
+    }
+
+    @Test
+    fun ruleOfAnEntry() = shootForm("rules-entry", RuleForm(id = "1", packageName = spent.packageName, sample = spent, words = "spent at", entryId = "e"))
+
+    @Test
+    fun ruleFromTheList() = shootForm("rules-edit", RuleForm(id = "1", packageName = tng, words = "cashback", outcome = RuleOutcome(RuleResult.IGNORE)))
+
+    @Test
+    fun wordPickerInChinese() {
+        val sample = spent.copy(text = "\u60A8\u5DF2\u652F\u4ED8RM12.50\u7ED9\u5C0F\u660E\u996E\u6599\u5E97\uFF0C\u5361\u5C3E\u53F74321\u3002")
+        compose.setContent { MoneyTheme { Surface(color = MoneyTheme.colors.bgSurface) { WordPickerContent("Who was paid", sample, {}, Modifier.padding(top = 20.dp), WordRange(false, 6, 10)) } } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/rules-words-chinese.png")
+    }
+
+    @Test
+    fun rulesNone() {
+        compose.setContent { MoneyTheme { RulesScreen(rules.copy(rules = PaymentRules()), RulesActions()) } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/rules-none.png")
+    }
 
     private val spent = RuleSampleUi("d", "com.example.bank", "Sample Bank", "RM12.50 spent at KOPI STALL with card 4321 on 20 Dec", LocalDateTime.of(2026, 12, 20, 13, 7))
 

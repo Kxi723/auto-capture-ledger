@@ -22,7 +22,6 @@ import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntrySource
-import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.PaymentKind
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.RuleOutcome
@@ -30,7 +29,6 @@ import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.domain.WordPlace
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
-import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.looksLikeSecurityCode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -53,7 +51,7 @@ class CaptureTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val clock: Clock = Clock.fixed(Instant.parse("2026-12-20T04:00:00Z"), ZoneOffset.ofHours(8))
     private val noon = LocalDateTime.of(2026, 12, 20, 12, 0)
-    private val tng = PaymentApp.TNG.packageName
+    private val tng = "my.com.tngdigital.ewallet"
     private lateinit var db: CaptureDatabase
     private lateinit var money: MoneyDatabase
     private lateinit var ledger: TransactionRepository
@@ -74,6 +72,10 @@ class CaptureTest {
         rules = PaymentRuleStore(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
         apps = CaptureApps(context.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
         captures = CaptureRepository(db, PaymentRecorder(money, ledger, choices) { rate }, ledger, rules, apps, clock)
+        // What somebody with these two apps would set up.
+        rules.save(PaymentRule("paid", tng, "You have paid", RuleOutcome(RuleResult.EXPENSE)))
+        rules.save(PaymentRule("got", tng, "has transferred", RuleOutcome(RuleResult.INCOME), name = WordPlace(false, "", "has transferred")))
+        rules.save(PaymentRule("card", card, "", RuleOutcome(RuleResult.EXPENSE), card = WordPlace(true, "", "")))
     }
 
     @After
@@ -123,7 +125,7 @@ class CaptureTest {
         assertEquals(2, entries().size)
         // Their screenshots add nothing.
         val recorder = PaymentRecorder(money, ledger, choices)
-        fun shot(number: Int) = CapturedPayment("tng-$number", PaymentKind.PAID, 200, null, PaymentSource.Tng, noon, EntrySource.SCREENSHOT)
+        fun shot(number: Int) = CapturedPayment("tng-$number", PaymentKind.PAID, 200, null, PaymentSource.Tng, noon, EntrySource.SCREENSHOT, currency = "MYR")
         val shown = listOf(1, 2).map { (recorder.record(shot(it)) as RecordResult.AlreadyThere).entryId }
         assertEquals(entries().map { it.id }.toSet(), shown.toSet())
         assertEquals(RecordResult.AlreadyThere(shown[0]), recorder.record(shot(1)))
@@ -176,7 +178,7 @@ class CaptureTest {
 
     private suspend fun entries() = ledger.observeAllActive().first().sortedBy { it.occurredAt }
 
-    private val card = PaymentApp.SAMSUNG_WALLET.packageName
+    private val card = "com.samsung.android.spay"
 
     @Test
     fun recordsPaymentsAndMoneyReceivedToConfirm() = runTest {
@@ -261,7 +263,7 @@ class CaptureTest {
         val (_, bank) = setUpAccounts()
         captures.capture(card, "Other Credit Card", "SAMPLE_SHOP RM8.90", noon)
         captures.capture(card, "Third Card", "SAMPLE_SHOP RM3.00", noon)
-        val other = PaymentSource.card("Other Credit Card")
+        val other = PaymentSource.app(CaptureApp(card, "Samsung Wallet"), "Other Credit Card")
         assertEquals(0, captures.recordWaiting(other))
         assertEquals(0, entries().size)
         choices.choose(other.key, bank)
@@ -351,19 +353,6 @@ class CaptureTest {
     }
 
     @Test
-    fun builtInRulesCanBeChangedAndPutBack() = runTest {
-        val (wallet, bank) = setUpAccounts()
-        captures.changeBuiltIn(BuiltInRule.TNG_SENT, RuleOutcome(RuleResult.TRANSFER, wallet, bank))
-        captures.changeBuiltIn(BuiltInRule.WALLET_PAID, RuleOutcome(RuleResult.IGNORE))
-        captures.capture(tng, "", "RM 20.00 has been successfully transferred to TAN SAMPLE NAME.", noon)
-        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP RM8.90", noon)
-        assertEquals(listOf(TransactionType.TRANSFER to bank), entries().map { it.type to it.toAccountId })
-        captures.changeBuiltIn(BuiltInRule.WALLET_PAID, null)
-        captures.capture(card, "HLB Debit Card", "SAMPLE_SHOP RM8.90", noon.plusMinutes(1))
-        assertEquals(TransactionType.EXPENSE to bank, entries().last().let { it.type to it.accountId })
-    }
-
-    @Test
     fun aRuleForATransferMeetsTheOtherNotificationOfIt() = runTest {
         val (wallet, bank) = setUpAccounts()
         choices.setOwnName("Alex Sample Tan")
@@ -392,7 +381,7 @@ class CaptureTest {
 
         captures.removeApp(bankApp.packageName)
         assertEquals(emptyList<String>(), unread())
-        assertTrue(rules.rules.value.own.isEmpty())
+        assertTrue(rules.rules.value.own.none { it.packageName == bankApp.packageName })
         captures.capture(bankApp.packageName, "Card", "Spent RM9.90 at SAMPLE SHOP", noon)
         assertEquals(1, entries().size)
     }
@@ -504,7 +493,7 @@ class CaptureTest {
         prefs.edit().putString("payment_rules", """{"own":[{"result":"IGNORE","id":"1","app":"TNG","words":"off today"}],"changed":{}}""").commit()
         assertEquals(listOf(rule("off today", RuleOutcome(RuleResult.IGNORE), "1")), PaymentRuleStore(prefs).rules.value.own)
         val stored = CaptureApps(prefs).also { it.add(bankApp); it.add(bankApp); it.add(CaptureApp(tng, "TnG")) }
-        val known = PaymentApp.entries.map { CaptureApp(it.packageName, it.label) }
+        val known = listOf(CaptureApp(tng, "TnG eWallet"), CaptureApp(card, "Samsung Wallet"))
         assertEquals(known + bankApp, CaptureApps(prefs).chosen.value)
         stored.remove(bankApp.packageName)
         stored.remove(tng)
@@ -519,11 +508,11 @@ class CaptureTest {
         val first = PaymentRuleStore(prefs)
         first.save(rule("cashback", RuleOutcome(RuleResult.INCOME, "a", null, "c")))
         first.save(rule("CASHBACK", RuleOutcome(RuleResult.EXPENSE), "newer"))
-        first.change(BuiltInRule.TNG_PAID, RuleOutcome(RuleResult.IGNORE))
+        first.save(rule("", RuleOutcome(RuleResult.EXPENSE), "every"))
         assertEquals(first.rules.value, PaymentRuleStore(prefs).rules.value)
-        assertEquals(listOf("newer"), first.rules.value.own.map { it.id })
+        assertEquals(listOf("newer", "every"), first.rules.value.own.map { it.id })
         first.delete("newer")
-        first.change(BuiltInRule.TNG_PAID, null)
+        first.delete("every")
         assertEquals(com.itskxi.money.domain.PaymentRules(), PaymentRuleStore(prefs).rules.value)
     }
 
@@ -549,18 +538,6 @@ class CaptureTest {
         val old = prefs()
         old.edit().putString("payment_apps", """[{"package":"com.example.bank","label":"Sample Bank"}]""").commit()
         assertEquals(listOf(tng, card, "com.example.bank"), CaptureApps(old, isUpdate = false).chosen.value.map { it.packageName })
-    }
-
-    @Test
-    fun aBuiltInAppCanBeTakenOffAndAddedAgain() = runTest {
-        val (wallet, _) = setUpAccounts()
-        captures.changeBuiltIn(BuiltInRule.TNG_PAID, RuleOutcome(RuleResult.IGNORE))
-        captures.removeApp(tng)
-        captures.capture(tng, "Payment", paid("4.50"), noon)
-        assertEquals(0, entries().size + unread().size)
-        apps.add(CaptureApp(tng, "TnG eWallet"))
-        captures.capture(tng, "Payment", paid("4.50"), noon.plusMinutes(1))
-        assertEquals(listOf(wallet to 450L), entries().map { it.accountId to it.amountSen })
     }
 
     @Test
@@ -604,7 +581,7 @@ class CaptureTest {
     fun banksAreFoundByTheirOtherName() = runTest {
         suspend fun fits(account: String, card: String): Boolean {
             val id = accounts.create(AccountDraft(account, AccountType.BANK, "bank"))
-            val found = choices.accountFor(PaymentSource.card(card), money.accountDao().observeActive().first())?.id == id
+            val found = choices.accountFor(PaymentSource.app(CaptureApp("com.example.wallet", "Samsung Wallet"), card), money.accountDao().observeActive().first())?.id == id
             accounts.archive(id)
             return found
         }
@@ -619,6 +596,16 @@ class CaptureTest {
         assertEquals(null, choices.accountFor(PaymentSource.app(sample, "4321"), money.accountDao().observeActive().first()))
         assertEquals("1111", choices.accountFor(PaymentSource.app(sample, "1111"), money.accountDao().observeActive().first())?.last4)
         assertFalse(fits("Cash", "Sample Visa Card"))
+        // On the phone too, where a Chinese character is no edge of a word.
+        assertTrue(fits("\u6211\u7684CIMB\u5361", "CIMB Debit Card"))
+        assertTrue(fits("\u62DB\u5546\u94F6\u884C\u50A8\u84C4", "\u62DB\u5546\u94F6\u884C"))
+        assertFalse(fits("Go Savings", "Touch 'n Go eWallet"))
+        assertTrue(fits("TNG", "Touch 'n Go eWallet"))
+        // A card is not the account of the app it is in.
+        val grab = accounts.create(AccountDraft("Grab", AccountType.EWALLET, "bank"))
+        val app = CaptureApp("com.example.grab", "Grab")
+        assertEquals(grab, choices.accountFor(PaymentSource.app(app), money.accountDao().observeActive().first())?.id)
+        assertEquals(null, choices.accountFor(PaymentSource.app(app, "CIMB Visa"), money.accountDao().observeActive().first()))
     }
 
     @Test
@@ -626,10 +613,59 @@ class CaptureTest {
         val prefs = prefs()
         val first = PaymentRuleStore(prefs)
         first.save(PaymentRule("a", tng, "cashback", RuleOutcome(RuleResult.INCOME), WordPlace(false, "from", ""), WordPlace(true, "", "card")))
-        first.change(BuiltInRule.TNG_PAID, null, "Payment made")
         assertEquals(first.rules.value, PaymentRuleStore(prefs).rules.value)
-        assertEquals("Payment made", first.rules.value.words[BuiltInRule.TNG_PAID])
         first.deleteOf(tng)
         assertEquals(com.itskxi.money.domain.PaymentRules(), PaymentRuleStore(prefs).rules.value)
+    }
+
+    /** Version 1.6.0 knew two apps by itself. Its rules are gone, the settings of the owner are not. */
+    @Test
+    fun settingsOfTheVersionBeforeComeAlong() = runTest {
+        val (wallet, bank) = setUpAccounts()
+        val prefs = prefs()
+        prefs.edit().putString("tng_account", wallet).putString("card:sample credit card", bank).putString("own_name", "ALEX").putString(
+            "payment_rules",
+            """{"own":[{"result":"EXPENSE","id":"long","app":"$card","words":"SAMPLE SHOP"},{"result":"IGNORE","id":"short","app":"$tng","words":"SAMPLE"}],"changed":{"TNG_PAID":{"result":"IGNORE"}},"words":{"TNG_SENT":"moved"}}""",
+        ).commit()
+        val moved = CaptureAccounts(prefs)
+        val active = money.accountDao().observeActive().first()
+        assertEquals(wallet, moved.accountFor(PaymentSource.Tng, active)?.id)
+        assertEquals(bank, moved.accountFor(PaymentSource.app(CaptureApp(card, "Samsung Wallet"), "Sample Credit Card"), active)?.id)
+        assertTrue(moved.isOwner("Alex"))
+        assertEquals(moved.chosen.value, CaptureAccounts(prefs).chosen.value)
+        assertFalse(prefs.contains("tng_account"))
+
+        val store = PaymentRuleStore(prefs)
+        // The one with more words counted first, and the card was read without asking.
+        assertEquals(listOf("long", "short"), store.rules.value.ranked.map { it.id })
+        assertEquals(WordPlace(true, "", ""), store.rules.value.ranked.first().card)
+        store.putFirst("short")
+        assertEquals(listOf("short", "long"), PaymentRuleStore(prefs).rules.value.ranked.map { it.id })
+    }
+
+    @Test
+    fun whatWaitsWithoutItsRuleIsUnreadAgain() = runTest {
+        captures.capture(tng, "Payment", paid("4.50"), noon.minusHours(1))
+        assertEquals(listOf(paid("4.50")), kept())
+        // Too old for the list, but not lost.
+        captures.capture(tng, "Payment", paid("9.00"), noon.minusDays(10))
+        captures.deleteRule("paid")
+        assertEquals(listOf(paid("9.00")) to listOf(paid("4.50")), kept() to unread())
+        captures.deleteOld()
+        assertEquals(1 to 1, kept().size to unread().size)
+        val (wallet, _) = setUpAccounts()
+        assertEquals(2, captures.saveRule(rule("You have paid", RuleOutcome(RuleResult.EXPENSE))))
+        assertEquals(listOf(wallet to 900L, wallet to 450L), entries().map { it.accountId to it.amountSen })
+    }
+
+    @Test
+    fun anAppTakenOffStartsAgainWithoutRules() = runTest {
+        setUpAccounts()
+        captures.removeApp(tng)
+        captures.capture(tng, "Payment", paid("4.50"), noon)
+        assertEquals(0, entries().size + unread().size)
+        apps.add(CaptureApp(tng, "TnG eWallet"))
+        captures.capture(tng, "Payment", paid("4.50"), noon.plusMinutes(1))
+        assertEquals(0 to 1, entries().size to unread().size)
     }
 }

@@ -1,14 +1,11 @@
 package com.itskxi.money.data.capture
 
 import com.itskxi.money.data.TransactionRepository
-import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.NoticeReading
-import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.PaymentNotice
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.PaymentRules
-import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.noticeAmount
 import com.itskxi.money.domain.readNotice
@@ -54,12 +51,9 @@ class CaptureRepository(
         return readNotice(capture.packageName, capture.title, capture.text, ruleStore.rules.value, recorder.accounts::isOwner)
     }
 
-    /** What paid: a card, the eWallet itself, or an app the app knows nothing about. */
-    fun source(capture: CaptureEntity, notice: PaymentNotice): PaymentSource = when (PaymentApp.of(capture.packageName)) {
-        PaymentApp.TNG -> PaymentSource.Tng
-        PaymentApp.SAMSUNG_WALLET -> notice.card?.let(PaymentSource::card)
-        null -> null
-    } ?: PaymentSource.app(apps.of(capture.packageName) ?: CaptureApp(capture.packageName, capture.packageName), notice.card)
+    /** What paid: the app, or the card its rule reads. */
+    fun source(capture: CaptureEntity, notice: PaymentNotice): PaymentSource =
+        PaymentSource.app(apps.of(capture.packageName) ?: CaptureApp(capture.packageName, capture.packageName), notice.card)
 
     /** The notification that entry [entryId] was made from, while it is still kept. */
     suspend fun ofEntry(entryId: String): CaptureEntity? = maker(entryId) ?: dao.ofEntry(entryId).firstOrNull()
@@ -87,16 +81,20 @@ class CaptureRepository(
                 }
                 NoticeReading.Unread -> {
                     deleteOldNow()
-                    // Equal messages with an amount can be two payments; news is shown once.
-                    val since = if (noticeAmount(capture.title, capture.text) != null) postedAt.minusSeconds(REPEAT_SECONDS) else postedAt.minusDays(UNREAD_DAYS)
-                    unread.deleteSame(packageName, capture.title, capture.text, since)
-                    unread.insert(UnreadEntity(capture.id, packageName, capture.title, capture.text, postedAt))
-                    unread.keepNewest(UNREAD_MAX)
+                    keepUnread(capture)
                     false
                 }
                 NoticeReading.Ignored, NoticeReading.Nothing -> false
             }
         }
+    }
+
+    private suspend fun keepUnread(capture: CaptureEntity) = with(capture) {
+        // Equal messages with an amount can be two payments; news is shown once.
+        val since = if (noticeAmount(title, text) != null) postedAt.minusSeconds(REPEAT_SECONDS) else postedAt.minusDays(UNREAD_DAYS)
+        unread.deleteSame(packageName, title, text, since)
+        unread.insert(UnreadEntity(id, packageName, title, text, postedAt))
+        unread.keepNewest(UNREAD_MAX)
     }
 
     /**
@@ -141,8 +139,8 @@ class CaptureRepository(
      */
     suspend fun saveRule(rule: PaymentRule, entryId: String? = null): Int = change(entryId) { ruleStore.save(rule) }
 
-    /** Changes a built-in rule and the words it goes by, or puts either back with null; see [saveRule]. */
-    suspend fun changeBuiltIn(rule: BuiltInRule, outcome: RuleOutcome?, words: String? = null): Int = change(null) { ruleStore.change(rule, outcome, words) }
+    /** Lets a rule count before the others from now on. */
+    suspend fun putRuleFirst(id: String): Int = change(null) { ruleStore.putFirst(id) }
 
     /** Forgets what no rule fitted. */
     suspend fun clearUnread() = mutex.withLock { unread.clear() }
@@ -155,10 +153,15 @@ class CaptureRepository(
     }
 
     /** Entries it made stay as they are. */
-    suspend fun deleteRule(id: String) = mutex.withLock { ruleStore.delete(id) }
+    suspend fun deleteRule(id: String) = mutex.withLock {
+        ruleStore.delete(id)
+        sortWaitingNow()
+        recordWaitingNow(null)
+    }
 
     private suspend fun change(entryId: String?, save: () -> Unit): Int = mutex.withLock {
         save()
+        sortWaitingNow()
         entryId?.let { remake(it) }
         var added = 0
         for (row in unread.all()) {
@@ -202,14 +205,28 @@ class CaptureRepository(
         others.forEach { dao.setEntry(it.id, now) }
     }
 
-    /** Removes what is older than [KEEP_DAYS] days, unread ones older than [UNREAD_DAYS], and what no rule takes for a payment any more. */
+    /** Removes what is older than [KEEP_DAYS] days and unread ones older than [UNREAD_DAYS]. A waiting payment whose rule is gone is unread again. */
     suspend fun deleteOld() = mutex.withLock { deleteOldNow() }
 
     private suspend fun deleteOldNow() {
         val now = LocalDateTime.now(clock)
         dao.deleteBefore(now.minusDays(KEEP_DAYS))
         unread.deleteBefore(now.minusDays(UNREAD_DAYS))
-        dao.waiting().filter { notice(it) == null }.forEach { dao.delete(it.id) }
+        sortWaitingNow()
+    }
+
+    /** What waits for an account although its rule is gone becomes unread again. When it is too old for that list, it waits on for another rule. */
+    private suspend fun sortWaitingNow() {
+        val newest = LocalDateTime.now(clock).minusDays(UNREAD_DAYS)
+        for (capture in dao.waiting()) {
+            val reading = read(capture)
+            if (reading is NoticeReading.Payment) continue
+            if (reading == NoticeReading.Unread) {
+                if (capture.postedAt < newest) continue
+                keepUnread(capture)
+            }
+            dao.delete(capture.id)
+        }
     }
 
     companion object {

@@ -17,8 +17,6 @@ import com.itskxi.money.data.capture.PaymentRuleStore
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
-import com.itskxi.money.domain.BuiltInRule
-import com.itskxi.money.domain.PaymentApp
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
@@ -53,7 +51,7 @@ class RulesViewModelTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val clock: Clock = Clock.fixed(Instant.parse("2026-12-20T04:00:00Z"), ZoneOffset.ofHours(8))
     private val noon = LocalDateTime.of(2026, 12, 20, 12, 0)
-    private val tng = PaymentApp.TNG.packageName
+    private val tng = "my.com.tngdigital.ewallet"
     private lateinit var db: CaptureDatabase
     private lateinit var money: MoneyDatabase
     private lateinit var ledger: TransactionRepository
@@ -79,7 +77,7 @@ class RulesViewModelTest {
         apps = CaptureApps(prefs())
         val recorder = PaymentRecorder(money, ledger, choices)
         captures = CaptureRepository(db, recorder, ledger, PaymentRuleStore(prefs()), apps, clock)
-        viewModel = RulesViewModel(captures, choices, recorder, accounts, categories, apps)
+        viewModel = RulesViewModel(captures, choices, accounts, categories, apps)
     }
 
     @After
@@ -100,6 +98,10 @@ class RulesViewModelTest {
         assertEquals(listOf("cashback", 30L, true), form().let { listOf(it.words, it.sampleAmount?.minor, it.canSave) })
         viewModel.setWords("something else")
         assertFalse(form().canSave)
+        assertTrue(form().wrongWords)
+        // Too short is not the same as wrong.
+        viewModel.setWords("Yo")
+        assertEquals(false to false, form().let { it.wrongWords to it.canSave })
         viewModel.setWords("You got")
         viewModel.setResult(RuleResult.TRANSFER)
         assertFalse(form().canSave)
@@ -126,11 +128,14 @@ class RulesViewModelTest {
     }
 
     @Test
-    fun anEntryOpensItsNotificationAndThenItsRule() = runTest {
+    fun anEntryOpensItsRuleAndCanHaveOneOfItsOwn() = runTest {
+        captures.saveRule(PaymentRule("all", tng, "You have paid", RuleOutcome(RuleResult.EXPENSE)))
         captures.capture(tng, "Payment", "You have paid RM12.50 to KOPI STALL", noon)
         val id = entry().id
         viewModel.openEntry(id)
-        assertEquals(listOf("to KOPI STALL", RuleResult.EXPENSE, id), form().let { listOf(it.words, it.outcome.result, it.entryId) })
+        assertEquals(listOf("all", "You have paid", id), form().let { listOf(it.id, it.words, it.entryId) })
+        viewModel.separate()
+        assertEquals(listOf(null, "to KOPI STALL", id, true), form().let { listOf(it.id, it.words, it.entryId, it.canSave) })
         viewModel.setResult(RuleResult.TRANSFER)
         viewModel.setAccount(wallet)
         viewModel.setToAccount(bank)
@@ -138,15 +143,51 @@ class RulesViewModelTest {
         assertEquals(RuleEvent.Saved(0), viewModel.events.first())
         assertEquals(TransactionType.TRANSFER to bank, entry().let { it.type to it.toAccountId })
 
-        // The rule that read it opens, not a second one.
+        // Now that one opens. The rule for all others stays.
         viewModel.openEntry(id)
-        assertEquals(captures.rules.value.own.single().id, form().id)
+        assertEquals("to KOPI STALL", form().words)
+        assertEquals(2, captures.rules.value.own.size)
         viewModel.remove()
         assertEquals(RuleEvent.Deleted, viewModel.events.first())
-        assertTrue(captures.rules.value.own.isEmpty())
+        assertEquals(listOf("all"), captures.rules.value.own.map { it.id })
 
         viewModel.openEntry("capture-gone")
         assertEquals(RuleEvent.NoMessage, viewModel.events.first())
+    }
+
+    @Test
+    fun aRuleForEveryNotificationNeedsNoWords() = runTest {
+        captures.capture(tng, "Sample Card", "KOPI STALL RM8.90", noon)
+        captures.capture(tng, "Sample Card", "TEH HOUSE RM5.00", noon.minusHours(1))
+        viewModel.makeFrom(viewModel.state.first { it.unread.size == 2 }.unread.first())
+        viewModel.setWords("")
+        assertFalse(form().canSave)
+        viewModel.setEvery(true)
+        assertTrue(form().canSave)
+        viewModel.setCard(WordPlace.of("Sample Card", "KOPI STALL RM8.90", true, 0, 1))
+        viewModel.setAccount(wallet)
+        viewModel.save()
+        assertEquals(RuleEvent.Saved(2), viewModel.events.first())
+        val rule = captures.rules.value.own.single()
+        // One account for all of them, so the card is left out.
+        assertEquals("" to null, rule.words to rule.card)
+        viewModel.edit(rule)
+        assertTrue(form().every)
+    }
+
+    @Test
+    fun aRuleMovesToTheTop() = runTest {
+        captures.saveRule(PaymentRule("a", tng, "cashback", RuleOutcome(RuleResult.INCOME)))
+        captures.saveRule(PaymentRule("b", tng, "promo", RuleOutcome(RuleResult.IGNORE)))
+        val state = viewModel.state.first { it.rules.own.size == 2 }
+        assertEquals(listOf("b", "a"), state.rules.ranked.map { it.id })
+        viewModel.edit(state.rules.ranked.last())
+        form()
+        // What was changed is saved with it.
+        viewModel.setWords("money back")
+        viewModel.putFirst()
+        viewModel.events.first()
+        assertEquals(listOf("a" to "money back", "b" to "promo"), captures.rules.value.ranked.map { it.id to it.words })
     }
 
     @Test
@@ -158,48 +199,6 @@ class RulesViewModelTest {
         val state = viewModel.state.first { it.lacksAccount(outcome) }
         viewModel.edit(state.rules.own.single())
         assertEquals(listOf(wallet, null, false), form().let { listOf(it.outcome.accountId, it.outcome.toAccountId, it.canSave) })
-    }
-
-    @Test
-    fun builtInRulesShowWhatTheyDoAndGoBack() = runTest {
-        viewModel.edit(BuiltInRule.TNG_OWN)
-        assertEquals(RuleOutcome(RuleResult.TRANSFER, bank, wallet), form().outcome)
-        viewModel.close()
-        viewModel.edit(BuiltInRule.TNG_PAID)
-        form()
-        viewModel.save()
-        viewModel.events.first()
-        // Saved without a change it stays the built-in one.
-        assertTrue(captures.rules.value.changed.isEmpty())
-        viewModel.edit(BuiltInRule.TNG_PAID)
-        form()
-        viewModel.setResult(RuleResult.IGNORE)
-        viewModel.save()
-        viewModel.events.first()
-        viewModel.edit(BuiltInRule.TNG_PAID)
-        form()
-        assertTrue(form().changed)
-        viewModel.remove()
-        viewModel.events.first()
-        assertTrue(captures.rules.value.changed.isEmpty())
-    }
-
-    @Test
-    fun aBuiltInRuleTakesOtherWordsAndGivesThemBack() = runTest {
-        viewModel.edit(BuiltInRule.TNG_PAID)
-        assertEquals("You have paid", form().words)
-        viewModel.setWords("ab")
-        assertFalse(form().canSave)
-        viewModel.setWords("Payment made")
-        viewModel.save()
-        viewModel.events.first()
-        assertEquals(mapOf(BuiltInRule.TNG_PAID to "Payment made"), captures.rules.value.words)
-        assertTrue(captures.rules.value.changed.isEmpty())
-        viewModel.edit(BuiltInRule.TNG_PAID)
-        assertEquals("Payment made" to true, form().let { it.words to it.changed })
-        viewModel.remove()
-        viewModel.events.first()
-        assertTrue(captures.rules.value.words.isEmpty())
     }
 
     @Test
@@ -232,6 +231,6 @@ class RulesViewModelTest {
         captures.removeApp(tng)
         viewModel.state.first { tng !in it.apps && !it.loading }
         viewModel.newRule()
-        assertEquals(PaymentApp.SAMSUNG_WALLET.packageName, form().packageName)
+        assertEquals("com.samsung.android.spay", form().packageName)
     }
 }

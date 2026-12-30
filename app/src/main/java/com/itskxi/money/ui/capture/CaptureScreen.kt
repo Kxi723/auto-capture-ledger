@@ -64,8 +64,8 @@ private val ActionButtonMinHeight = 40.dp
 private val PrimaryButtonHeight = 46.dp
 
 /**
- * The Auto-add payments page: whether notification access is on, and which account the payments of the
- * eWallet and of each card go to. The payments themselves are only in the ledger.
+ * The Auto-add payments page: whether notification access is on, and which account the payments of
+ * each app and card go to. The payments themselves are only in the ledger.
  */
 @Composable
 fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modifier = Modifier) {
@@ -82,12 +82,12 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                CaptureStatusCard(state.allowed, actions.onOpenAccessSettings)
+                CaptureStatusCard(state.allowed, state.hasRules, actions.onOpenAccessSettings)
                 Apps(state.apps, onAdd = { addApp = true }, onRemove = { removeApp = it })
                 // Without an app there is nothing to decide yet.
                 if (state.apps.isNotEmpty()) SettingsGroup(stringResource(R.string.rules_group)) {
                     val unread = if (state.unread > 0) pluralStringResource(R.plurals.rules_unread_count, state.unread, state.unread) else null
-                    val value = if (state.ruleLacksAccount) stringResource(R.string.rules_check) else unread
+                    val value = if (state.ruleLacksAccount) stringResource(R.string.rules_check) else unread ?: if (state.hasRules) null else stringResource(R.string.rules_none)
                     PageRow(MoneyIcons.Settings, stringResource(R.string.rules_title), value, alert = state.ruleLacksAccount, onClick = actions.onOpenRules)
                 }
                 if (state.accounts.isNotEmpty() && state.apps.isNotEmpty()) {
@@ -149,7 +149,7 @@ fun CaptureScreen(state: CaptureUiState, actions: CaptureActions, modifier: Modi
     state.sources.firstOrNull { it.key == chooseAccountFor }?.let { source ->
         AccountPickerSheet(
             title = stringResource(R.string.capture_account_for, source.label),
-            accounts = state.accounts.filter { source.fits(it.currency) },
+            accounts = state.accounts,
             selectedAccountId = source.accountId,
             onSelect = { actions.onChooseAccount(source, it) },
             onDismiss = { chooseAccountFor = null },
@@ -278,7 +278,7 @@ private fun PaymentAccounts(accounts: List<AccountOption>, sources: List<Payment
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.inkPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (source.waiting > 0) {
@@ -309,6 +309,7 @@ private fun PaymentAccounts(accounts: List<AccountOption>, sources: List<Payment
 @Composable
 private fun CaptureStatusCard(
     allowed: Boolean,
+    hasRules: Boolean,
     onOpenAccessSettings: () -> Unit,
 ) {
     val colors = MoneyTheme.colors
@@ -394,7 +395,7 @@ private fun CaptureStatusCard(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = stringResource(R.string.capture_status_on_title),
+                        text = stringResource(if (hasRules) R.string.capture_status_on_title else R.string.capture_status_no_rules_title),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         lineHeight = 19.sp,
@@ -402,7 +403,7 @@ private fun CaptureStatusCard(
                     )
                 }
                 Text(
-                    text = stringResource(R.string.capture_status_on_body),
+                    text = stringResource(if (hasRules) R.string.capture_status_on_body else R.string.capture_status_no_rules_body),
                     fontSize = 12.5.sp,
                     lineHeight = 17.sp,
                     color = colors.inkSecondary,
@@ -433,8 +434,8 @@ private fun CaptureScreenPreview() {
             CaptureUiState(
                 loading = false,
                 allowed = true,
-                accounts = listOf(AccountOption("a", "TnG eWallet")),
-                sources = listOf(PaymentSourceUi("tng_account", "TnG eWallet", "a"), PaymentSourceUi("card:sample", "Sample Debit Card", null, waiting = 2)),
+                accounts = listOf(AccountOption("a", "Sample Wallet")),
+                sources = listOf(PaymentSourceUi("app:wallet", "Sample Wallet", "a"), PaymentSourceUi("app:bank:sample", "Sample Bank 4321", null, waiting = 2)),
             ),
             CaptureActions(),
         )

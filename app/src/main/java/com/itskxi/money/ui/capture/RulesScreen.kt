@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.R
-import com.itskxi.money.domain.BuiltInRule
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.RuleResult
 import com.itskxi.money.ui.icons.MoneyIcons
@@ -55,7 +54,6 @@ data class RulesActions(
     val onBack: () -> Unit = {},
     val onAdd: () -> Unit = {},
     val onEdit: (PaymentRule) -> Unit = {},
-    val onEditBuiltIn: (BuiltInRule) -> Unit = {},
     /** A notification no rule fits was tapped. */
     val onMakeFrom: (RuleSampleUi) -> Unit = {},
     val onClearUnread: () -> Unit = {},
@@ -73,7 +71,7 @@ internal fun RulesRoute(
     val close by rememberUpdatedState(onClose)
     RuleMessages(viewModel, onMessage)
     BackHandler(onBack = onClose)
-    val actions = remember(viewModel) { RulesActions({ close() }, viewModel::newRule, viewModel::edit, viewModel::edit, viewModel::makeFrom, viewModel::clearUnread) }
+    val actions = remember(viewModel) { RulesActions({ close() }, viewModel::newRule, viewModel::edit, viewModel::makeFrom, viewModel::clearUnread) }
     RulesScreen(state, actions, modifier)
     RuleSheet(viewModel, state)
 }
@@ -112,7 +110,7 @@ private fun RuleMessages(viewModel: RulesViewModel, onMessage: (String) -> Unit,
     }
 }
 
-/** What a notification has to say to be added, and as what: the owner's rules, what none fits, and the built-in ones. */
+/** What a notification has to say to be added, and as what: the owner's rules, and what none fits. */
 @Composable
 fun RulesScreen(state: RulesUiState, actions: RulesActions, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
@@ -124,9 +122,9 @@ fun RulesScreen(state: RulesUiState, actions: RulesActions, modifier: Modifier =
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            HintedGroup(R.string.rules_own, R.string.rules_own_hint) {
-                state.rules.own.forEach { rule ->
-                    RuleRow(rule.words, state.apps[rule.packageName].orEmpty(), stringResource(rule.outcome.result.label), muted = rule.outcome.result == RuleResult.IGNORE, lacksAccount = state.lacksAccount(rule.outcome)) { actions.onEdit(rule) }
+            HintedGroup(R.string.rules_own, if (state.rules.own.isEmpty()) R.string.rules_own_hint_empty else R.string.rules_own_hint) {
+                state.rules.ranked.forEach { rule ->
+                    RuleRow(rule.words.ifBlank { stringResource(R.string.rules_every) }, state.apps[rule.packageName].orEmpty(), stringResource(rule.outcome.result.label), muted = rule.outcome.result == RuleResult.IGNORE, lacksAccount = state.lacksAccount(rule.outcome)) { actions.onEdit(rule) }
                     RowDivider(start = false)
                 }
                 LinkRow(stringResource(R.string.rules_add), MoneyIcons.Plus, actions.onAdd)
@@ -144,14 +142,6 @@ fun RulesScreen(state: RulesUiState, actions: RulesActions, modifier: Modifier =
                     } else {
                         LinkRow(stringResource(R.string.rules_unread_clear), onClick = actions.onClearUnread)
                     }
-                }
-            }
-            val builtIn = BuiltInRule.entries.filter { it.app.packageName in state.apps }
-            if (builtIn.isNotEmpty()) HintedGroup(R.string.rules_built_in, R.string.rules_built_in_hint) {
-                builtIn.forEachIndexed { index, rule ->
-                    if (index > 0) RowDivider(start = false)
-                    val result = state.rules.changed[rule]?.result ?: rule.usual
-                    RuleRow(stringResource(rule.label), state.rules.words[rule] ?: stringResource(rule.pattern), stringResource(result.label), muted = result == RuleResult.IGNORE, lacksAccount = state.rules.changed[rule]?.let(state::lacksAccount) == true) { actions.onEditBuiltIn(rule) }
                 }
             }
         }
@@ -217,25 +207,4 @@ internal val RuleResult.label: Int
         RuleResult.INCOME -> R.string.rules_income
         RuleResult.TRANSFER -> R.string.rules_transfer
         RuleResult.IGNORE -> R.string.rules_ignore
-    }
-
-@get:StringRes
-internal val BuiltInRule.label: Int
-    get() = when (this) {
-        BuiltInRule.TNG_PAID -> R.string.rules_tng_paid
-        BuiltInRule.TNG_SENT -> R.string.rules_tng_sent
-        BuiltInRule.TNG_RECEIVED -> R.string.rules_tng_received
-        BuiltInRule.TNG_OWN -> R.string.rules_tng_own
-        BuiltInRule.WALLET_PAID -> R.string.rules_wallet_paid
-    }
-
-/** The message it knows, with dots for what differs. */
-@get:StringRes
-internal val BuiltInRule.pattern: Int
-    get() = when (this) {
-        BuiltInRule.TNG_PAID -> R.string.rules_tng_paid_pattern
-        BuiltInRule.TNG_SENT -> R.string.rules_tng_sent_pattern
-        BuiltInRule.TNG_RECEIVED -> R.string.rules_tng_received_pattern
-        BuiltInRule.TNG_OWN -> R.string.rules_tng_own_pattern
-        BuiltInRule.WALLET_PAID -> R.string.rules_wallet_paid_pattern
     }

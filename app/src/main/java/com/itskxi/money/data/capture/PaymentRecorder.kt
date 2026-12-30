@@ -27,30 +27,29 @@ import kotlinx.coroutines.flow.first
 import java.time.Duration
 import java.time.LocalDateTime
 
-/** Something that pays: the eWallet's balance, one card in Samsung Wallet, or another app or one of its cards. */
+/** Something that pays: an app, or one of its cards. */
 data class PaymentSource(
     /** Name of the setting that remembers its account. */
     val key: String,
     val label: String,
+    /** What the name of its account is compared with: a card has nothing to do with the account of the app. */
+    val name: String = label,
 ) {
-    val anyCurrency: Boolean get() = key.startsWith(APP)
-
-    /** The eWallet only has ringgit, and a card is billed in the main currency. */
-    fun fits(currency: String): Boolean = anyCurrency || currency == if (key == Tng.key) MYR else Currencies.home
-
     companion object {
-        private const val APP = "app:"
-        val Tng = PaymentSource("tng_account", "TnG eWallet")
-
-        fun card(name: String) = PaymentSource("card:${name.lowercase()}", name)
+        /** Where the payments of shared TnG screenshots go: the same place as those of its notifications. */
+        val Tng = app(CaptureApp("my.com.tngdigital.ewallet", "TnG eWallet"))
 
         fun app(app: CaptureApp, card: String? = null) =
-            if (card == null) PaymentSource(APP + app.packageName, app.label) else PaymentSource("$APP${app.packageName}:${card.lowercase()}", "${app.label} $card")
+            if (card == null) PaymentSource("app:${app.packageName}", app.label) else PaymentSource("app:${app.packageName}:${card.lowercase()}", "${app.label} $card", card)
     }
 }
 
 /** Which account each [PaymentSource] belongs to: the owner's choice, or else the one whose name fits. */
 class CaptureAccounts(private val prefs: SharedPreferences) {
+    init {
+        OldCapture.moveAccounts(prefs)
+    }
+
     private val state = MutableStateFlow(prefs.all.mapNotNull { (key, value) -> (value as? String)?.let { key to it } }.toMap())
 
     /** Account ids the owner chose, by [PaymentSource.key]. */
@@ -107,37 +106,45 @@ class CaptureAccounts(private val prefs: SharedPreferences) {
  * the owner has to choose.
  */
 fun accountFor(source: PaymentSource, accounts: List<AccountEntity>, chosenId: String?): AccountEntity? {
-    val usable = accounts.filter { source.fits(it.currency) }
-    usable.firstOrNull { it.id == chosenId }?.let { return it }
-    if (source == PaymentSource.Tng) return usable.filter { TNG_NAMES.containsMatchIn(it.name) }.singleOrNull()
+    accounts.firstOrNull { it.id == chosenId }?.let { return it }
     // "Card ending 4321" of an app is the account with those last digits.
-    val digits = if (source.anyCurrency) LAST_DIGITS.find(source.label)?.value else null
-    if (digits != null) usable.filter { it.last4 == digits }.singleOrNull()?.let { return it }
+    val digits = LAST_DIGITS.find(source.name)?.value
+    if (digits != null) accounts.filter { it.last4 == digits }.singleOrNull()?.let { return it }
     // An account with other digits is another card of the same bank.
-    val named = usable.filter { digits == null || it.last4 == null }
+    val named = accounts.filter { digits == null || it.last4 == null }
     fun only(name: Regex?) = name?.let { named.filter { account -> it.containsMatchIn(account.name) }.singleOrNull() }
-    return only(cardNames(source.label)) ?: only(bankNames(source.label))
+    return only(cardNames(source.name)) ?: only(bankNames(source.name))
 }
 
 private val LAST_DIGITS = Regex("""(?<!\d)\d{4}$""")
 
-private val TNG_NAMES = Regex("""\btng\b|touch\s*['\u2019]?\s*n\s*['\u2019]?\s*go""", RegexOption.IGNORE_CASE)
-private val CARD_WORDS = setOf("debit", "credit", "card", "visa", "mastercard", "master", "platinum", "gold", "bank", "the", "connect", "app", "mobile", "malaysia", "singapore", "sg", "my", "pay")
+private val CARD_WORDS = setOf("debit", "credit", "card", "visa", "mastercard", "master", "platinum", "gold", "bank", "the", "connect", "app", "mobile", "malaysia", "singapore", "sg", "my", "pay", "wallet", "ewallet", "samsung", "google", "apple")
 private val HONG_LEONG = setOf("hlb", "hong", "leong")
 
 /** The bank words of a card's name: "HLB Debit Card" fits accounts called HLB or Hong Leong. */
 private fun cardNames(card: String): Regex? {
-    val words = Regex("[a-z]{2,}").findAll(card.lowercase()).map { it.value }.filter { it !in CARD_WORDS }.toMutableSet()
+    val words = NAME_WORD.findAll(card.lowercase().replace(TOUCH_N_GO, "tng")).map { it.value }.filter { it !in CARD_WORDS }.toMutableSet()
     if (words.any { it in HONG_LEONG }) {
         words -= HONG_LEONG
         words += listOf("hlb", """hong\s*leong""")
     }
+    if ("tng" in words) words += TOUCH_N_GO.pattern
     if (words.isEmpty()) return null
-    return Regex(words.joinToString("|", """\b(""", """)\b"""), RegexOption.IGNORE_CASE)
+    return Regex(words.joinToString("|", START, END), RegexOption.IGNORE_CASE)
 }
 
-/** Banks that go by two names. The first ones are written as they are, the others as patterns. */
+private val TOUCH_N_GO = Regex("""touch[\s'\u2019]*n[\s'\u2019]*go""")
+
+/** Also words of other scripts, which need no spaces around them. */
+private val NAME_WORD = Regex("""[a-z]{2,}|[^\x00-\x7F\s]{2,}""")
+
+/** No \b: on the phone a Chinese character beside a Latin word would be part of it. */
+private const val START = "(?<![A-Za-z0-9])("
+private const val END = ")(?![A-Za-z0-9])"
+
+/** Banks and wallets that go by two names. The first ones are written as they are, the others as patterns. */
 private val BANKS = listOf(
+    listOf("tng", "touch n go"),
     listOf("maybank", "malayan banking", "mbb", "mae"),
     listOf("public bank", "pbb", "pbe"),
     listOf("hong leong", "hlb"),
@@ -153,7 +160,7 @@ private val BANKS = listOf(
     listOf("bank central asia", "bca"),
     listOf("bank negara indonesia", "bni"),
     listOf("bank rakyat indonesia", "bri"),
-).map { names -> Regex(names.joinToString("|", """\b(""", """)\b""") { it.replace(" ", """[\s-]*""") }, RegexOption.IGNORE_CASE) }
+).map { names -> Regex(names.joinToString("|", START, END) { it.replace(" ", """[\s'\u2019-]*""") }, RegexOption.IGNORE_CASE) }
 
 /** Every name of the bank a card is from; null when it is not one of [BANKS]. */
 private fun bankNames(card: String): Regex? = BANKS.firstOrNull { it.containsMatchIn(card) }
@@ -171,7 +178,7 @@ data class CapturedPayment(
     /** What a rule of the owner makes of it; null for the usual way. */
     val outcome: RuleOutcome? = null,
     /** Of [amountSen]; null for the account's own. */
-    val currency: String? = MYR,
+    val currency: String? = null,
 )
 
 sealed interface RecordResult {

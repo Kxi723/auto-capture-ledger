@@ -7,6 +7,8 @@
     <string name="capture_status_off_action">Allow access</string>
     <string name="capture_status_on_title">Adding payments</string>
     <string name="capture_status_on_body">From the apps below. Other apps are never read.</string>
+    <string name="capture_status_no_rules_title">Ready for your rules</string>
+    <string name="capture_status_no_rules_body">Nothing is added yet. Make a rule from a notification first.</string>
     <string name="capture_status_on_action">Settings</string>
 
     <!-- Sharing a TnG screenshot (task 021). -->
@@ -35,10 +37,10 @@
     <string name="capture_own_name_set">Add</string>
     <string name="capture_own_name_hint">As your bank writes it. It stays on this phone.</string>
     <string name="capture_own_bank">From account</string>
-    <string name="capture_own_hint">Money you send to yourself is added as a transfer, not as income.</string>
+    <string name="capture_own_hint">Money you send to yourself is added as a transfer, not as income. This needs a rule that reads who sent it.</string>
     <string name="payees_group">Notes</string>
     <string name="payees_title">Note who you paid</string>
-    <string name="payees_hint">The shop or person goes into the note of the entry. Who sent you money is always noted.</string>
+    <string name="payees_hint">The shop or person goes into the note of the entry when the rule reads the name. Who sent you money is noted even when this is off.</string>
 
     <!-- What a notification has to say to be added. -->
     <string name="rules_group">What is added</string>
@@ -48,12 +50,20 @@
         <item quantity="other">%1$d not recognised</item>
     </plurals>
     <string name="rules_own">Your rules</string>
-    <string name="rules_own_hint">They come before the built in ones. Every entry still waits for you to confirm it.</string>
+    <string name="rules_own_hint">Every entry still waits for you to confirm it. When two rules fit, the higher one counts. Messages with a one time code are never kept.</string>
+    <string name="rules_own_hint_empty">Nothing is added without a rule. When one of your apps tells you about a payment, it appears here under Not recognised. Tap it to make a rule. Any language works.</string>
+    <string name="rules_none">No rules yet</string>
+    <string name="rules_every">Every notification with an amount</string>
+    <string name="rules_every_hint">For apps that only show a shop and an amount. Your other rules come first.</string>
+    <string name="rules_put_first">Move to the top</string>
+    <string name="rules_separate">Make another rule from this notification</string>
+    <plurals name="rules_fits_others">
+        <item quantity="one">Also fits %1$d other under Not recognised.</item>
+        <item quantity="other">Also fits %1$d others under Not recognised.</item>
+    </plurals>
     <string name="rules_add">Add a rule</string>
     <string name="rules_unread">Not recognised</string>
     <string name="rules_unread_hint">Tap one to make a rule from it. They stay on this phone for 7 days.</string>
-    <string name="rules_built_in">Built in</string>
-    <string name="rules_built_in_hint">One time codes are never read. Refunds and failed payments are only added by a rule of yours.</string>
     <string name="rules_app">App</string>
     <string name="rules_account_gone">Its account is archived. Payments wait until you choose another.</string>
     <string name="rules_check">Choose an account</string>
@@ -76,23 +86,12 @@
     <string name="rules_income">Income</string>
     <string name="rules_transfer">Transfer</string>
     <string name="rules_ignore">Ignore</string>
-    <string name="rules_tng_paid">You paid a shop</string>
-    <string name="rules_tng_sent">You sent money to someone</string>
-    <string name="rules_tng_received">Someone sent you money</string>
-    <string name="rules_tng_own">You sent money to yourself</string>
-    <string name="rules_wallet_paid">You paid by card</string>
-    <string name="rules_tng_paid_pattern">TnG: You have paid RM … to …</string>
-    <string name="rules_tng_sent_pattern">TnG: RM … has been successfully transferred to …</string>
-    <string name="rules_tng_received_pattern">TnG: … has transferred RM … to you</string>
-    <string name="rules_tng_own_pattern">TnG: My name has transferred RM … to you</string>
-    <string name="rules_wallet_paid_pattern">Samsung Wallet: shop name, then RM …</string>
     <string name="rules_new_title">New rule</string>
     <string name="rules_edit_title">Edit rule</string>
     <string name="rules_amount">Amount %1$s</string>
     <string name="rules_words">When the notification contains</string>
     <string name="rules_words_example">For example cashback</string>
-    <string name="rules_words_hint">At least %1$d letters. Capital letters do not matter.</string>
-    <string name="rules_words_built_in">Change this only when the app words it differently now. At least %1$d letters.</string>
+    <string name="rules_words_hint">Choose what stays the same every time. At least %1$d characters, or %2$d in Chinese, Japanese, Korean or Thai.</string>
     <string name="rules_sender">Who sent it</string>
     <string name="rules_payee">Who was paid</string>
     <string name="rules_card">Card or account</string>
@@ -114,7 +113,6 @@
     <string name="rules_entry_hint">If this entry is not confirmed yet, it changes too.</string>
     <string name="rules_save">Save rule</string>
     <string name="rules_delete">Delete rule</string>
-    <string name="rules_put_back">Put back as it was</string>
     <string name="rules_saved">Rule saved</string>
     <plurals name="rules_saved_added">
         <item quantity="one">Rule saved. %1$d payment added to confirm.</item>

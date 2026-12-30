@@ -2,7 +2,6 @@ package com.itskxi.money.data.capture
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import com.itskxi.money.domain.PaymentApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +15,7 @@ data class CaptureApp(val packageName: String, val label: String)
 /**
  * The apps whose notifications are read, all of them chosen by the owner. All others are ignored unseen.
  *
- * Until version 1.5.0 every [PaymentApp] was read without asking. Phones that had the app by then keep them; on a new
+ * Until version 1.5.0 two apps were read without asking, see [OldCapture]. Phones that had the app by then keep them; on a new
  * one the list starts empty.
  *
  * @param isUpdate whether this phone had an older version.
@@ -28,8 +27,8 @@ class CaptureApps(private val prefs: SharedPreferences, isUpdate: Boolean = true
         if (!prefs.contains(CHOSEN)) {
             // Settings from before, also those that came over from an old phone.
             val had = isUpdate || prefs.all.isNotEmpty()
-            val first = if (had) PaymentApp.entries.map { CaptureApp(it.packageName, it.label) } else emptyList()
-            prefs.edit { putString(CHOSEN, toJson(first + read(ADDED).filter { PaymentApp.of(it.packageName) == null })) }
+            val first = if (had) OldCapture.apps else emptyList()
+            prefs.edit { putString(CHOSEN, toJson(first + read(ADDED).filter { added -> OldCapture.apps.none { it.packageName == added.packageName } })) }
         }
         mutable = MutableStateFlow(read(CHOSEN))
     }
@@ -66,7 +65,7 @@ class CaptureApps(private val prefs: SharedPreferences, isUpdate: Boolean = true
     private companion object {
         const val CHOSEN = "chosen_apps"
 
-        /** What versions 1.2.0 to 1.4.2 wrote: only the apps beside the built-in ones. */
+        /** What versions 1.2.0 to 1.4.2 wrote: only the apps beside those two. */
         const val ADDED = "payment_apps"
     }
 }
