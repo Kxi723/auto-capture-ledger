@@ -1,6 +1,6 @@
 # Auto Capture Ledger
 
-A native Android bookkeeping app that records most of my spending by itself. Payment notifications, shared payment screenshots, receipts and short voice notes all turn into entries that wait for one tap to confirm. I built it to replace the bookkeeping app I had used for years, and I use it every day.
+A native Android bookkeeping app that records most of my spending by itself. Payment notifications, receipts and short voice notes all turn into entries that wait for one tap to confirm. I built it to replace the bookkeeping app I had used for years, and I use it every day.
 
 ![Ledger, add entry, accounts and statistics in the light look](design/screenshots/light.png)
 
@@ -16,7 +16,7 @@ Get the newest version from the [releases page](https://github.com/Kxi723/auto-c
 
 | Area | Details |
 |---|---|
-| Automatic entries | Reads payment notifications from the apps the user chooses, and payment screenshots shared to it. The same payment seen twice is recorded once. The user can see and change the rules behind it, and add new ones. |
+| Automatic entries | Reads payment notifications from the apps the user chooses. The same payment seen twice is recorded once. The user makes every rule behind it, for any app and in any language. |
 | Receipts and voice | Sends a photo or a recording to the Gemini API with the user's own key. The result always waits to be confirmed next to its proof. |
 | Ledger | Months turn like pages, a calendar pulls down from the top, and each row shows the card that paid. |
 | Accounts | Cards in a fan with the user's own card photos. Dragging one card onto another starts a transfer. |

@@ -36,9 +36,6 @@ data class PaymentSource(
     val name: String = label,
 ) {
     companion object {
-        /** Where the payments of shared TnG screenshots go: the same place as those of its notifications. */
-        val Tng = app(CaptureApp("my.com.tngdigital.ewallet", "TnG eWallet"))
-
         fun app(app: CaptureApp, card: String? = null) =
             if (card == null) PaymentSource("app:${app.packageName}", app.label) else PaymentSource("app:${app.packageName}:${card.lowercase()}", "${app.label} $card", card)
     }
@@ -165,7 +162,7 @@ private val BANKS = listOf(
 /** Every name of the bank a card is from; null when it is not one of [BANKS]. */
 private fun bankNames(card: String): Regex? = BANKS.firstOrNull { it.containsMatchIn(card) }
 
-/** A payment that was read from a notification or a screenshot. */
+/** A payment that was read from a notification. */
 data class CapturedPayment(
     /** Made from where it came from, so the same one is never recorded twice. */
     val id: String,
@@ -174,16 +171,14 @@ data class CapturedPayment(
     val person: String?,
     val source: PaymentSource,
     val at: LocalDateTime,
-    val entrySource: EntrySource,
-    /** What a rule of the owner makes of it; null for the usual way. */
-    val outcome: RuleOutcome? = null,
+    /** What the rule makes of it. */
+    val outcome: RuleOutcome,
     /** Of [amountSen]; null for the account's own. */
     val currency: String? = null,
 )
 
 sealed interface RecordResult {
-    /** @property maybeTwice a similar entry was already there, so the owner should look before confirming. */
-    data class Added(val entryId: String, val maybeTwice: Boolean) : RecordResult
+    data class Added(val entryId: String) : RecordResult
 
     /** The ledger has this payment already, as [entryId]. */
     data class AlreadyThere(val entryId: String) : RecordResult
@@ -206,30 +201,17 @@ class PaymentRecorder(
      * @param heardElsewhere entries made from a notification of another app, which may tell of the same payment.
      */
     suspend fun record(payment: CapturedPayment, taken: Set<String> = emptySet(), heardElsewhere: Set<String> = emptySet()): RecordResult = database.withTransaction {
-        // Money the owner sent from their bank is no income, it only changes place.
-        val own = payment.outcome == null && payment.kind == PaymentKind.RECEIVED && accounts.isOwner(payment.person)
-        recordAs(if (own) payment.copy(kind = PaymentKind.RELOAD) else payment, taken, heardElsewhere)
-    }
-
-    /** The account the owner's own money comes from: the chosen one, or else the usual one. */
-    suspend fun ownBank(walletId: String): String? {
-        val chosen = accounts.chosen.value[CaptureAccounts.OWN_BANK]
-        return database.accountDao().observeActive().first().firstOrNull { it.id == chosen && it.id != walletId && it.currency == Currencies.home }?.id
-            ?: transactions.usualSourceOf(walletId)
-    }
-
-    private suspend fun recordAs(payment: CapturedPayment, taken: Set<String>, heardElsewhere: Set<String>): RecordResult = database.withTransaction {
         val active = database.accountDao().observeActive().first()
         val outcome = payment.outcome
         fun chosen(id: String?) = active.firstOrNull { it.id == id }
         // The side of a transfer that it arrives in; for all else the account that paid or received. When a rule names
         // one that is archived, the payment waits: another account would be wrong.
-        val account = (if (outcome?.result == RuleResult.TRANSFER) chosen(outcome.toAccountId) else if (outcome?.accountId != null) chosen(outcome.accountId) else accounts.accountFor(payment.source, active))
+        val account = (if (outcome.result == RuleResult.TRANSFER) chosen(outcome.toAccountId) else if (outcome.accountId != null) chosen(outcome.accountId) else accounts.accountFor(payment.source, active))
             ?: return@withTransaction RecordResult.NoAccount
         if (transactions.byId(payment.id) != null) return@withTransaction RecordResult.AlreadyThere(payment.id)
 
         // Entries hold the amount in the currency of the account it leaves.
-        val payer = if (outcome?.result == RuleResult.TRANSFER) chosen(outcome.accountId) ?: return@withTransaction RecordResult.NoAccount else account
+        val payer = if (outcome.result == RuleResult.TRANSFER) chosen(outcome.accountId) ?: return@withTransaction RecordResult.NoAccount else account
         val currency = payment.currency ?: payer.currency
         val rateNow = rate()
         val involved = setOf(currency, payer.currency, account.currency)
@@ -241,21 +223,15 @@ class PaymentRecorder(
         val moved = if (currency == payer.currency) payment.amountSen else convertMoney(payment.amountSen, currency, payer.currency, requireNotNull(rateNow)).coerceAtLeast(1)
 
         val dao = database.transactionDao()
-        dao.idOfCapture(payment.id)?.let { return@withTransaction RecordResult.AlreadyThere(it) }
-        val similar = dao.withAmount(
-            account.id, moved, payment.at.minusMinutes(SIMILAR_MINUTES), payment.at.plusMinutes(SIMILAR_MINUTES),
-        ).filter { it.movesLike(payment.kind, account.id) }
-        similar.filter { it.id !in taken && it.isSamePayment(payment, heardElsewhere) }
+        dao.withAmount(account.id, moved, payment.at.minusMinutes(SAME_MANUAL_MINUTES + 1), payment.at.plusMinutes(SAME_MANUAL_MINUTES + 1))
+            .filter { it.movesLike(payment.kind, account.id) && it.id !in taken && it.isSamePayment(payment, heardElsewhere) }
             .minByOrNull { it.minutesFrom(payment.at) }
-            ?.let {
-                if (payment.entrySource == EntrySource.SCREENSHOT) dao.setCapture(it.id, payment.id)
-                return@withTransaction RecordResult.AlreadyThere(it.id)
-            }
+            ?.let { return@withTransaction RecordResult.AlreadyThere(it.id) }
 
         val type = payment.kind.type
         // A reload comes from the account that usually fills this one; without a usual one, nothing is guessed.
         val from = if (payment.kind == PaymentKind.RELOAD) {
-            (if (outcome?.result == RuleResult.TRANSFER) chosen(outcome.accountId)?.id else ownBank(account.id)) ?: return@withTransaction RecordResult.NoAccount
+            (if (outcome.result == RuleResult.TRANSFER) chosen(outcome.accountId)?.id else ownBank(account.id)) ?: return@withTransaction RecordResult.NoAccount
         } else {
             null
         }
@@ -267,7 +243,7 @@ class PaymentRecorder(
             note?.let { dao.categoryOfNote(type, it) }
                 ?: if (payment.kind == PaymentKind.PAID) guessCategory(transactions.habits(type, payment.at), payment.at, account.id) else null
         }
-        val wanted = outcome?.categoryId?.takeIf { usableCategory(it, type) }
+        val wanted = outcome.categoryId?.takeIf { usableCategory(it, type) }
         transactions.addPending(
             id = payment.id,
             draft = EntryDraft(
@@ -281,9 +257,16 @@ class PaymentRecorder(
                 currency = currency,
                 rateMicros = rateNow,
             ),
-            source = payment.entrySource,
+            source = EntrySource.NOTIFICATION,
         )
-        RecordResult.Added(payment.id, maybeTwice = similar.isNotEmpty())
+        RecordResult.Added(payment.id)
+    }
+
+    /** The account the owner's own money comes from: the chosen one, or else the usual one. */
+    suspend fun ownBank(walletId: String): String? {
+        val chosen = accounts.chosen.value[CaptureAccounts.OWN_BANK]
+        return database.accountDao().observeActive().first().firstOrNull { it.id == chosen && it.id != walletId && it.currency == Currencies.home }?.id
+            ?: transactions.usualSourceOf(walletId)
     }
 
     /** A rule can outlive its category, or have one of the other kind. */
@@ -294,19 +277,15 @@ class PaymentRecorder(
         return type != TransactionType.TRANSFER && (category.parentId == null || all.any { it.id == category.parentId })
     }
 
-    /** Entered by another way at nearly the same time: a notification and a screenshot, or typed by hand. */
+    /** Entered by another way at nearly the same time: heard from another app, or typed by hand. */
     private fun TransactionEntity.isSamePayment(payment: CapturedPayment, heardElsewhere: Set<String>): Boolean {
-        // Another screenshot showed this one already, and every payment has its own.
-        if (payment.entrySource == EntrySource.SCREENSHOT && captureId != null) return false
         val minutes = when (source) {
-            // The bank and the wallet both tell of it.
-            payment.entrySource if id in heardElsewhere -> SAME_CAPTURE_MINUTES
-            // Not one of this app's own notifications, or it would be taken: the entry came with a backup of the
-            // app this one replaces, which heard the same notification.
-            payment.entrySource -> if (source == EntrySource.NOTIFICATION) 0L else return false
-            EntrySource.NOTIFICATION, EntrySource.SCREENSHOT -> SAME_CAPTURE_MINUTES
-            // Only a notification is sure to arrive at the moment of paying.
-            EntrySource.MANUAL, EntrySource.RECEIPT, EntrySource.VOICE -> if (payment.entrySource == EntrySource.NOTIFICATION) SAME_MANUAL_MINUTES else return false
+            // The bank and the wallet both tell of it. If neither did, it is not one of this app's own notifications,
+            // or it would be taken: the entry came with a backup of the app this one replaces, which heard the same one.
+            EntrySource.NOTIFICATION -> if (id in heardElsewhere) SAME_CAPTURE_MINUTES else 0L
+            // Versions before 1.8.0 read them.
+            EntrySource.SCREENSHOT -> SAME_CAPTURE_MINUTES
+            EntrySource.MANUAL, EntrySource.RECEIPT, EntrySource.VOICE -> SAME_MANUAL_MINUTES
             else -> return false
         }
         return minutesFrom(payment.at) <= minutes
@@ -322,9 +301,9 @@ class PaymentRecorder(
     }
 
     private companion object {
-        /** An entry typed by hand is rarely timed to the minute. */
-        const val SIMILAR_MINUTES = 180L
         const val SAME_CAPTURE_MINUTES = 3L
+
+        /** An entry typed by hand is rarely timed to the minute. */
         const val SAME_MANUAL_MINUTES = 10L
     }
 }

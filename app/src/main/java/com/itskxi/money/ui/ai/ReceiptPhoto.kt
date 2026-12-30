@@ -45,7 +45,7 @@ object ReceiptPhoto {
 
     /** The words on the picture as this phone reads them, without a network; empty when it cannot. */
     suspend fun lines(context: Context, picture: Uri): List<String> = try {
-        (context.applicationContext as MoneyApplication).container.textFinder.find(picture).map { it.text }
+        (context.applicationContext as MoneyApplication).container.textFinder.find(picture)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

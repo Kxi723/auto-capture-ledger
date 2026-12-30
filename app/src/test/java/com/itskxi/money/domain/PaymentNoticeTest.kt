@@ -10,7 +10,6 @@ class PaymentNoticeTest {
     @Test
     fun notesNameOnlyWhoSentMoney() {
         assertEquals("From Alex", paymentNote(PaymentKind.RECEIVED, "Alex"))
-        assertNull(paymentNote(PaymentKind.SENT, "Alex"))
         assertNull(paymentNote(PaymentKind.PAID, "Shop"))
         assertNull(paymentNote(PaymentKind.RECEIVED, null))
     }
@@ -18,7 +17,6 @@ class PaymentNoticeTest {
     @Test
     fun notesWhoWasPaidWhenTheOwnerWantsIt() {
         assertEquals("From Alex", paymentNote(PaymentKind.RECEIVED, "Alex", payees = true))
-        assertEquals("To Alex", paymentNote(PaymentKind.SENT, "Alex", payees = true))
         assertEquals("Shop", paymentNote(PaymentKind.PAID, "Shop", payees = true))
         assertNull(paymentNote(PaymentKind.RELOAD, "Alex", payees = true))
     }

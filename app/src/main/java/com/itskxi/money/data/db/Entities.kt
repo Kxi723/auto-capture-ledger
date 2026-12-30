@@ -179,7 +179,7 @@ data class TransactionEntity(
     val note: String? = null,
     val mealTag: MealTag? = null,
     val source: EntrySource = EntrySource.MANUAL,
-    /** Raw notification or screenshot this entry was created from (phase 2). */
+    /** Screenshot that showed this payment, in entries of versions before 1.8.0. */
     val captureId: String? = null,
     /** Groups the pieces of one split bill (phase 3). */
     val splitGroupId: String? = null,

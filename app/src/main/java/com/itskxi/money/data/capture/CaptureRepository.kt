@@ -1,7 +1,6 @@
 package com.itskxi.money.data.capture
 
 import com.itskxi.money.data.TransactionRepository
-import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.NoticeReading
 import com.itskxi.money.domain.PaymentNotice
 import com.itskxi.money.domain.PaymentRule
@@ -118,7 +117,6 @@ class CaptureRepository(
             person = notice.person,
             source = source(capture, notice),
             at = capture.postedAt.truncatedTo(ChronoUnit.MINUTES),
-            entrySource = EntrySource.NOTIFICATION,
             outcome = notice.outcome,
             currency = notice.currency,
         )

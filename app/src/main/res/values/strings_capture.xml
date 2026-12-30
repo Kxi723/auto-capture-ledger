@@ -11,16 +11,6 @@
     <string name="capture_status_no_rules_body">Nothing is added yet. Make a rule from a notification first.</string>
     <string name="capture_status_on_action">Settings</string>
 
-    <!-- Sharing a TnG screenshot (task 021). -->
-    <string name="share_label">Add to ledger</string>
-    <string name="share_added">Added %1$s. Confirm it in the ledger.</string>
-    <string name="share_added_similar">Added %1$s. A similar entry is already there, please check.</string>
-    <string name="share_already_there">This payment is already in your ledger</string>
-    <string name="share_no_account">Add TnG and its account first, in Me, Auto-add payments</string>
-    <string name="share_other_kind">This kind of page cannot be read. Nothing was added.</string>
-    <string name="share_not_successful">This payment did not go through. Nothing was added.</string>
-    <string name="share_unreadable">Could not read this. Share the TnG Details page, all of it.</string>
-    <string name="share_several">Added %1$d of %2$d screenshots. Confirm them in the ledger.</string>
     <string name="capture_account_choose">Choose account</string>
     <string name="capture_accounts">Accounts</string>
     <string name="capture_accounts_hint">Payments are added to these accounts and wait for you to confirm them.</string>

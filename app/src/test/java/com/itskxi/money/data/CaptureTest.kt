@@ -11,18 +11,15 @@ import com.itskxi.money.data.capture.CaptureApps
 import com.itskxi.money.data.capture.CaptureDatabase
 import com.itskxi.money.data.capture.CaptureEntity
 import com.itskxi.money.data.capture.CaptureRepository
-import com.itskxi.money.data.capture.CapturedPayment
 import com.itskxi.money.data.capture.PaymentRecorder
 import com.itskxi.money.data.capture.PaymentRuleStore
 import com.itskxi.money.data.capture.PaymentSource
-import com.itskxi.money.data.capture.RecordResult
 import com.itskxi.money.data.capture.words
 import com.itskxi.money.data.db.MoneyDatabase
 import com.itskxi.money.domain.AccountDraft
 import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.EntryDraft
 import com.itskxi.money.domain.EntrySource
-import com.itskxi.money.domain.PaymentKind
 import com.itskxi.money.domain.PaymentRule
 import com.itskxi.money.domain.RuleOutcome
 import com.itskxi.money.domain.RuleResult
@@ -123,16 +120,6 @@ class CaptureTest {
         captures.capture(tng, "Payment", paid("2.00"), noon)
         captures.capture(tng, "Payment", paid("2.00"), noon.plusSeconds(50))
         assertEquals(2, entries().size)
-        // Their screenshots add nothing.
-        val recorder = PaymentRecorder(money, ledger, choices)
-        fun shot(number: Int) = CapturedPayment("tng-$number", PaymentKind.PAID, 200, null, PaymentSource.Tng, noon, EntrySource.SCREENSHOT, currency = "MYR")
-        val shown = listOf(1, 2).map { (recorder.record(shot(it)) as RecordResult.AlreadyThere).entryId }
-        assertEquals(entries().map { it.id }.toSet(), shown.toSet())
-        assertEquals(RecordResult.AlreadyThere(shown[0]), recorder.record(shot(1)))
-        // A third one was not heard at all, so its screenshot adds it.
-        assertTrue(recorder.record(shot(3)) is RecordResult.Added)
-        assertEquals(RecordResult.AlreadyThere("tng-3"), recorder.record(shot(3)))
-        assertEquals(3, entries().size)
     }
 
     @Test
@@ -217,27 +204,47 @@ class CaptureTest {
         assertEquals(2, entries().size)
     }
 
+    /** Versions before 1.8.0 read them. */
     @Test
-    fun aScreenshotOfARecordedPaymentAddsNothing() = runTest {
-        setUpAccounts()
-        captures.capture(tng, "Payment", "You have paid RM2.00 for PARKING", noon)
-        val shared = CapturedPayment("tng-1", PaymentKind.PAID, 200, null, PaymentSource.Tng, noon.minusMinutes(1), EntrySource.SCREENSHOT)
-        val recorder = PaymentRecorder(money, ledger, choices)
-        assertEquals(RecordResult.AlreadyThere(entries().single().id), recorder.record(shared))
+    fun anOldScreenshotOfThePaymentStandsForIt() = runTest {
+        val (wallet, _) = setUpAccounts()
+        ledger.addPending("tng-1", EntryDraft(TransactionType.EXPENSE, 200, "expense.food", wallet, occurredAt = noon.minusMinutes(1)), EntrySource.SCREENSHOT)
+        captures.capture(tng, "Payment", paid("2.00"), noon)
+        assertEquals(listOf("tng-1"), entries().map { it.id })
         // Received, not paid: something else.
-        assertTrue(recorder.record(shared.copy(id = "tng-2", kind = PaymentKind.RECEIVED)) is RecordResult.Added)
+        captures.capture(tng, "", "MEI has transferred RM 2.00 to you.", noon)
+        assertEquals(2, entries().size)
     }
 
     @Test
-    fun aReloadIsATransferFromTheUsualAccount() = runTest {
+    fun theOwnersMoneyComesFromTheUsualAccount() = runTest {
         val (wallet, bank) = setUpAccounts()
-        val recorder = PaymentRecorder(money, ledger, choices)
-        val reload = CapturedPayment("tng-9", PaymentKind.RELOAD, 5_000, null, PaymentSource.Tng, noon, EntrySource.SCREENSHOT)
-        assertEquals(RecordResult.NoAccount, recorder.record(reload))
+        choices.setOwnName("ALEX")
+        captures.capture(tng, "", "ALEX has transferred RM 50.00 to you.", noon)
+        assertEquals(0, entries().size)
         ledger.add(EntryDraft(TransactionType.TRANSFER, 2_000, null, bank, wallet, occurredAt = noon.minusDays(3)))
-        assertTrue(recorder.record(reload) is RecordResult.Added)
+        assertEquals(1, captures.recordWaiting())
         val entry = entries().last()
         assertEquals(listOf(TransactionType.TRANSFER, bank, wallet, null), listOf(entry.type, entry.accountId, entry.toAccountId, entry.categoryId))
+    }
+
+    @Test
+    fun learnsTheCategoryUntilItIsArchived() = runTest {
+        val (wallet, _) = setUpAccounts()
+        for (day in 1L..3L) ledger.add(EntryDraft(TransactionType.EXPENSE, 500, "expense.food.drinks", wallet, occurredAt = noon.minusDays(day), note = "kopi stall"))
+        captures.capture(tng, "Payment", paid("4.00"), noon)
+        assertEquals("expense.food.drinks", entries().last().categoryId)
+        val categories = CategoryRepository(money, clock)
+        categories.setArchived("expense.food.drinks", true)
+        captures.capture(tng, "Payment", paid("5.00"), noon.plusMinutes(20))
+        assertEquals("expense.other", entries().last().categoryId)
+        // The same when only its group is archived.
+        categories.setArchived("expense.food.drinks", false)
+        assertEquals("expense.food.drinks", ledger.categoryOfNote(TransactionType.EXPENSE, "Kopi stall"))
+        categories.setArchived("expense.food", true)
+        assertEquals(null, ledger.categoryOfNote(TransactionType.EXPENSE, "Kopi stall"))
+        captures.capture(tng, "Payment", paid("6.00"), noon.plusMinutes(40))
+        assertEquals("expense.other", entries().last().categoryId)
     }
 
     @Test
@@ -249,7 +256,7 @@ class CaptureTest {
         // Nothing says yet which bank it came from, so it waits and is not taken for income.
         assertEquals(0, entries().size)
         choices.choose(CaptureAccounts.OWN_BANK, bank)
-        assertEquals(1, captures.recordWaiting(PaymentSource.Tng))
+        assertEquals(1, captures.recordWaiting(PaymentSource.app(CaptureApp(tng, "TnG eWallet"))))
         captures.capture(tng, "", received("ALEX SAMPLE TANG"), noon.plusMinutes(30))
         assertEquals(
             listOf(listOf(TransactionType.TRANSFER, bank, wallet, null), listOf(TransactionType.INCOME, wallet, null, "From ALEX SAMPLE TANG")),
@@ -601,6 +608,7 @@ class CaptureTest {
         assertTrue(fits("\u62DB\u5546\u94F6\u884C\u50A8\u84C4", "\u62DB\u5546\u94F6\u884C"))
         assertFalse(fits("Go Savings", "Touch 'n Go eWallet"))
         assertTrue(fits("TNG", "Touch 'n Go eWallet"))
+        assertTrue(fits("Touch 'n Go", "TnG eWallet"))
         // A card is not the account of the app it is in.
         val grab = accounts.create(AccountDraft("Grab", AccountType.EWALLET, "bank"))
         val app = CaptureApp("com.example.grab", "Grab")
@@ -629,7 +637,7 @@ class CaptureTest {
         ).commit()
         val moved = CaptureAccounts(prefs)
         val active = money.accountDao().observeActive().first()
-        assertEquals(wallet, moved.accountFor(PaymentSource.Tng, active)?.id)
+        assertEquals(wallet, moved.accountFor(PaymentSource.app(CaptureApp(tng, "TnG eWallet")), active)?.id)
         assertEquals(bank, moved.accountFor(PaymentSource.app(CaptureApp(card, "Samsung Wallet"), "Sample Credit Card"), active)?.id)
         assertTrue(moved.isOwner("Alex"))
         assertEquals(moved.chosen.value, CaptureAccounts(prefs).chosen.value)

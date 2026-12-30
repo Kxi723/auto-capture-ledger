@@ -5,9 +5,6 @@ enum class PaymentKind {
     /** Paid. The name of the shop is noted only when the owner wants that (see [paymentNote]). */
     PAID,
 
-    /** Sent to a person. Their name is treated the same way. */
-    SENT,
-
     /** Received from a person. */
     RECEIVED,
 
@@ -17,7 +14,7 @@ enum class PaymentKind {
 
     val type: TransactionType
         get() = when (this) {
-            PAID, SENT -> TransactionType.EXPENSE
+            PAID -> TransactionType.EXPENSE
             RECEIVED -> TransactionType.INCOME
             RELOAD -> TransactionType.TRANSFER
         }
@@ -53,6 +50,5 @@ fun paymentNote(kind: PaymentKind, person: String?, payees: Boolean = false): St
     kind == PaymentKind.RECEIVED -> "From $person"
     !payees -> null
     kind == PaymentKind.PAID -> person
-    kind == PaymentKind.SENT -> "To $person"
     else -> null
 }
