@@ -1,9 +1,11 @@
 # 给 Gemini 的项目规则
 
 你是这个项目的**执行者**。架构和任务由 Claude 制定，代码写完后由 Claude 审查、编译和测试，最终由项目主人拍板。
-开始前先读 `docs/PLAN.md`（总体规划）、`docs/CATEGORIES.md`（分类设计）和 `docs/DESIGN.md`（界面设计规格），了解项目全貌。做界面时以 DESIGN.md 和定稿原型 `design/prototypes/i-blue.html` 为准。
+开始前先读 `docs/PLAN.md`（总体规划）、`docs/CATEGORIES.md`（分类设计）和 `docs/DESIGN.md`（界面设计规格），了解项目全貌。做界面时以 DESIGN.md 和定稿原型 `tools/final-prototype.html` 为准。
 
 ## 工作方式
+> `tasks/` 和 `reports/` 只留在本机，不进 git。
+
 1. 每次只做被指派的那一个任务文件（`tasks/NNN-*.md`），严格按里面的要求和验收标准做。
 2. 只创建或修改任务文件里列出的文件。需要动其他文件时，不要动手，在报告里说明原因。
 3. 不要执行任何命令：不跑 Gradle、不执行 git、不安装依赖。编译、测试、提交都由 Claude 负责。

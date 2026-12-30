@@ -44,3 +44,7 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+
+# Working notes for the AI tools, kept on this computer only
+/tasks/
+/reports/

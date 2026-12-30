@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Every colour the app uses, as named tokens. Values come from docs/DESIGN.md (section 2),
- * which was taken from the final prototype design/prototypes/i-blue.html.
+ * which was taken from the final prototype tools/final-prototype.html.
  */
 @Immutable
 data class MoneyColors(
