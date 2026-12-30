@@ -73,11 +73,10 @@ Kotlin, Jetpack Compose, Material 3, Room, WorkManager, ML Kit text recognition 
 You need Android Studio 2026.2.3 or newer. Open the folder in it, or point `JAVA_HOME` at a JDK 25 and use the command line. On Windows, write `.\gradlew.bat` in place of `./gradlew`.
 
 ```sh
-./gradlew assembleDebug testDebugUnitTest
-./gradlew recordRoborazziDebug
+./gradlew assembleDebug recordRoborazziDebug
 ```
 
-The last command writes a picture of every screen to `app/build/outputs/roborazzi`. The same build and tests run on GitHub when the code changes.
+This builds the app, runs every test and writes a picture of every screen to `app/build/outputs/roborazzi`. The same build and tests run on GitHub when the code changes.
 
 ## How it was made
 
