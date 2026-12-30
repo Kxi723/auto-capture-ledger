@@ -57,16 +57,7 @@ The app is built and signed on my own computer, because the signing key never le
 
 ## Built with
 
-Kotlin, Jetpack Compose, Material 3, Room, WorkManager, ML Kit text recognition and Coroutines. Tests use JUnit, Robolectric and Roborazzi.
-
-| Folder | Contents |
-|---|---|
-| `app/src/main/java/com/itskxi/money/domain` | Business rules in plain Kotlin |
-| `app/src/main/java/com/itskxi/money/data` | Database, repositories, backup, import, export and updates |
-| `app/src/main/java/com/itskxi/money/ui` | One package for each screen, and the theme |
-| `app/src/test` | More than 500 unit, database and screenshot tests |
-| `docs` | Plan, design specification and setup notes, written in Chinese |
-| `tools` | Release scripts, the icon generator and the final design prototype |
+Kotlin, Jetpack Compose, Material 3, Room, WorkManager, ML Kit text recognition and Coroutines. More than 500 tests use JUnit, Robolectric and Roborazzi. The notes in `docs` are written in Chinese.
 
 ## Build and test
 
