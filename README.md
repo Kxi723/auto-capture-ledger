@@ -22,7 +22,7 @@ Get the newest version from the [releases page](https://github.com/Kxi723/auto-c
 | Accounts | Cards in a fan with the user's own card photos. Dragging one card onto another starts a transfer. |
 | Statistics and budgets | Category tiles, six month bars, spending pace against earlier months, and budget alerts. |
 | Shared money | IOUs for each person, and split bills that count only my own part as spending. |
-| Two currencies | Malaysian ringgit and Singapore dollars with daily rates. |
+| Two currencies | A main currency and a second one for trips, out of 30, with daily rates. |
 | Backup | Daily backup to the user's own Google Drive, restore, and Excel or CSV export. |
 | Updates | The app checks this repository for a newer version and verifies it before Android installs it. |
 
@@ -32,7 +32,7 @@ Get the newest version from the [releases page](https://github.com/Kxi723/auto-c
 * **Money is never a floating point number.** Every amount is a whole number of sen in a `Long`.
 * **Uncertain data waits.** Whatever the app reads by itself starts as pending. A field that cannot be read with confidence is left empty for the user to fill in.
 * **Screens only take state.** Each `XxxRoute` connects a ViewModel, and each `XxxScreen` receives plain state and callbacks, so every screen can be tested with a picture and without a phone.
-* **Privacy by default.** Screenshots are read on the phone. The Drive permission covers only files the app made. The API key is sealed by the Android Keystore and stays out of backups.
+* **Privacy by default.** The Drive permission covers only files the app made. The API key is sealed by the Android Keystore and stays out of backups. Read the [privacy policy](PRIVACY.md).
 * **Safe updates.** A download must match its SHA‑256, package name, version and signing key.
 
 ## Built with
