@@ -4,6 +4,8 @@
 
 Kept is a native Android bookkeeping app that records most of your spending by itself. Payment notifications, receipts and short voice notes all turn into entries that wait for one tap to confirm. I built it to replace the bookkeeping app I had used for years, and I use it every day.
 
+**Try it in your browser at [kept.itskxi.com](https://kept.itskxi.com)**, where you can confirm a payment, open the cards and look through a month.
+
 ![Ledger, add entry, accounts and statistics in the light look](design/screenshots/light.png)
 
 ![Ledger, calendar, accounts and statistics in the dark look](design/screenshots/dark.png)
