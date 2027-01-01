@@ -1,5 +1,8 @@
 package com.itskxi.money.ui.accounts
 
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.geometry.Offset
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -76,6 +79,25 @@ class AccountsScreenshotTest {
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
+
+    /** Half way between two cards, seen twice: one comes out below the IOUs while it dissolves at the lower end. */
+    private fun sliding(name: String, palette: ThemePalette, by: Float) {
+        val base = sampleAccountsState(hideAmounts = false)
+        val cards = listOf("Savings", "E-wallet", "Travel", "Cash", "Joint").mapIndexed { i, n -> base.cards[i % 4].copy(id = n, name = n, coverImagePath = samplePhoto(i)) }
+        compose.setContent { MoneyTheme(palette) { AccountsScreen(base.copy(cards = cards), AccountsActions()) } }
+        Thread.sleep(400)
+        compose.waitForIdle()
+        compose.onNodeWithTag(CARD_DECK_TEST_TAG).performTouchInput {
+            down(center)
+            repeat(12) { moveBy(Offset(0f, by.dp.toPx() / 12)) }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test fun fanSlidingDown() = sliding("accounts-fan-sliding", ThemePalette.Light, by = 64f)
+
+    @Test fun fanSlidingUpDark() = sliding("accounts-fan-sliding-dark", ThemePalette.Dark, by = -70f)
 
     @Test fun fan() = many("accounts-fan", ThemePalette.Light)
 

@@ -119,7 +119,7 @@ internal fun SpinWhileDragging(drag: CardTransferDrag, spin: CardSpin, height: F
                 val now = withFrameNanos { it }
                 val next = spin.position + direction * CARDS_PER_SECOND * (now - last) / 1e9f
                 last = now
-                if (next < 0f || next > spin.count - 1) break
+                if (!spin.looping && (next < 0f || next > spin.count - 1)) break
                 spin.drag(next - spin.position)
             }
         } finally {

@@ -1,7 +1,6 @@
 package com.itskxi.money.ui.budgets
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,8 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +26,7 @@ import com.itskxi.money.domain.BudgetStatus
 import com.itskxi.money.domain.budgetProgress
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.panel
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -58,15 +56,7 @@ fun BudgetStatsCard(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = StatsCardMinHeight)
-            .shadow(
-                elevation = 1.dp,
-                shape = shape,
-                ambientColor = colors.shade.copy(alpha = 0.05f),
-                spotColor = colors.shade.copy(alpha = 0.05f),
-            )
-            .clip(shape)
-            .background(colors.bgSurface)
-            .border(1.dp, colors.borderHairline, shape)
+            .panel(shape)
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

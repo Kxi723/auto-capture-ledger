@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,11 +36,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.itskxi.money.MoneyApplication
-import com.itskxi.money.data.health.HealthIssue
 import com.itskxi.money.R
 import com.itskxi.money.data.FxState
 import com.itskxi.money.data.ai.AiResult
 import com.itskxi.money.data.capture.PaymentNotificationListener
+import com.itskxi.money.data.health.HealthIssue
 import com.itskxi.money.data.update.CheckResult
 import com.itskxi.money.data.update.UpdateState
 import com.itskxi.money.domain.Currencies
@@ -53,19 +52,22 @@ import com.itskxi.money.ui.budgets.observeThisMonth
 import com.itskxi.money.ui.export.ExportRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.stats.wholeMoney
+import com.itskxi.money.ui.theme.LightStrength
+import com.itskxi.money.ui.theme.LocalBarRoom
 import com.itskxi.money.ui.theme.MoneyTheme
 import com.itskxi.money.ui.theme.ThemePalette
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
+import com.itskxi.money.ui.theme.blueLight
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 private val ShortDay: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val Clock24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
@@ -244,11 +246,13 @@ fun MeScreen(state: MeUiState, actions: MeActions, modifier: Modifier = Modifier
     val on = stringResource(R.string.me_on)
     val off = stringResource(R.string.me_off)
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
-            .background(colors.bgCanvas)
+            .blueLight(LightStrength.Quiet)
+            .then(modifier)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(bottom = LocalBarRoom.current),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(stringResource(R.string.me_title), style = MoneyTheme.type.pageTitle, color = colors.inkPrimary)

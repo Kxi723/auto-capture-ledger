@@ -1,6 +1,10 @@
 package com.itskxi.money.ui.ledger
 
+import android.graphics.BlurMaskFilter
+import android.graphics.LinearGradient
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.SweepGradient
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -11,6 +15,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -24,6 +30,11 @@ private const val GLOW_ALPHA = 0.07f
 
 /** On white the same light looks stronger. */
 private const val LIGHT_GLOW_ALPHA = 0.04f
+
+/** How far the light of a waiting entry shines out from under its plate. */
+private val LightOut = 4.dp
+private val LightBlur = 8.dp
+private const val LIGHT_ALPHA = 0.66f
 
 /** [colors] once around an oval of [size], so that they share a long, flat outline evenly. */
 private fun ringBrush(colors: List<Color>, size: Size): ShaderBrush {
@@ -39,6 +50,42 @@ private fun ringBrush(colors: List<Color>, size: Size): ShaderBrush {
 }
 
 private const val START_DEGREES = 200f
+
+/**
+ * The light under the plate of an entry that waits for a look: red and blue along the top, yellow and teal along the
+ * bottom, so that every side is lit. The plate itself, with corners of [radius], is drawn over it.
+ */
+@Composable
+internal fun Modifier.pendingLight(radius: Dp): Modifier {
+    val colors = MoneyTheme.colors
+    val (red, blue, teal, yellow) = colors.pendingRing
+    val strength = if (colors.isDark) 1f else LIGHT_ALPHA
+    return drawWithCache {
+        val out = LightOut.toPx()
+        val corner = radius.toPx() + out
+        val blur = BlurMaskFilter(LightBlur.toPx(), BlurMaskFilter.Blur.NORMAL)
+        fun light(left: Color, right: Color) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, size.width, 0f, intArrayOf(left.toArgb(), right.toArgb()), floatArrayOf(0.12f, 0.88f), Shader.TileMode.CLAMP)
+            maskFilter = blur
+            alpha = (strength * 255).toInt()
+        }
+        val upper = light(red, blue)
+        val lower = light(yellow, teal)
+        val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.shade.copy(alpha = if (colors.isDark) 0.5f else 0.16f).toArgb()
+            maskFilter = BlurMaskFilter(12.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+        }
+        onDrawBehind {
+            drawIntoCanvas {
+                val canvas = it.nativeCanvas
+                // The shadow lies below the light and not on it, or the sides and the bottom would stay dark.
+                canvas.drawRoundRect(0f, 8.dp.toPx(), size.width, size.height + 6.dp.toPx(), corner, corner, shade)
+                canvas.drawRoundRect(-out, -out, size.width + out, size.height / 2f, corner, corner, upper)
+                canvas.drawRoundRect(-out, size.height / 2f, size.width + out, size.height + out, corner, corner, lower)
+            }
+        }
+    }
+}
 
 /**
  * The mark of an entry waiting for a look: a thin ring in four colours around this element.

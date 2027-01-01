@@ -1,7 +1,6 @@
 package com.itskxi.money.ui.add
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,12 +43,16 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.domain.AccountShape
+import com.itskxi.money.ui.accounts.CardLight
 import com.itskxi.money.ui.accounts.DefaultCardSkin
+import com.itskxi.money.ui.accounts.cardLight
+import com.itskxi.money.ui.accounts.lightPhase
+import com.itskxi.money.ui.accounts.rememberCardLight
 import com.itskxi.money.ui.accounts.rememberCoverBitmap
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
-import kotlinx.coroutines.flow.drop
 import kotlin.math.abs
+import kotlinx.coroutines.flow.drop
 
 /** Room around a card for its shadow. */
 internal val CardMargin = 5.dp
@@ -80,6 +83,7 @@ internal fun AccountPager(accounts: List<AccountOption>, accountId: String?, onS
             if (page != shown) currentAccounts.getOrNull(page)?.let { select(it.id) }
         }
     }
+    val light = rememberCardLight()
     LaunchedEffect(chosen) { if (pager.settledPage != chosen) pager.animateScrollToPage(chosen) }
 
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -105,7 +109,7 @@ internal fun AccountPager(accounts: List<AccountOption>, accountId: String?, onS
                 },
                 contentAlignment = Alignment.Center,
             ) {
-                EntryCard(accounts[page], width, onClick = onPick)
+                EntryCard(accounts[page], width, onClick = onPick, light = light, phase = lightPhase(page), shift = { (pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(-1f, 1f) * 0.35f })
             }
         }
     }
@@ -113,7 +117,7 @@ internal fun AccountPager(accounts: List<AccountOption>, accountId: String?, onS
 
 /** The picture of an account's card, or the plain card with its name. */
 @Composable
-private fun EntryCard(account: AccountOption?, width: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun EntryCard(account: AccountOption?, width: Dp, onClick: () -> Unit, modifier: Modifier = Modifier, light: CardLight, phase: Float = 0f, shift: () -> Float = { 0f }) {
     val colors = MoneyTheme.colors
     val photo = rememberCoverBitmap(account?.coverImagePath)
     val shape = RoundedCornerShape(width * 0.055f)
@@ -125,6 +129,7 @@ private fun EntryCard(account: AccountOption?, width: Dp, onClick: () -> Unit, m
             .size(width, height)
             .shadow(6.dp, shape, ambientColor = colors.shade.copy(alpha = 0.3f), spotColor = colors.shade.copy(alpha = 0.3f))
             .clip(shape)
+            .cardLight(light, width * 0.055f, phase, shift)
             .drawBehind { if (photo == null) drawRect(DefaultCardSkin.brush(size.width, size.height)) }
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.add_account_picker_title), onClick = onClick)
             .semantics { contentDescription = name },
@@ -143,7 +148,6 @@ private fun EntryCard(account: AccountOption?, width: Dp, onClick: () -> Unit, m
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             )
         }
-        Box(Modifier.fillMaxSize().border(1.dp, colors.onAccent.copy(alpha = 0.16f), shape))
     }
 }
 
@@ -156,14 +160,15 @@ internal fun TransferCards(
     onPickTo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val light = rememberCardLight()
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val areaWidth = maxWidth
         // The two overlap by a corner: together they are less than twice as high as one.
         val width = min(areaWidth * 0.66f, (maxHeight - CardMargin * 2) / TRANSFER_STACK * MoneySize.CARD_ASPECT_RATIO)
         val height = width / MoneySize.CARD_ASPECT_RATIO * TRANSFER_STACK
         Box(Modifier.size(areaWidth, height)) {
-            EntryCard(from, width, onPickFrom, Modifier.align(Alignment.TopStart))
-            EntryCard(to, width, onPickTo, Modifier.align(Alignment.BottomEnd))
+            EntryCard(from, width, onPickFrom, Modifier.align(Alignment.TopStart), light, lightPhase(0))
+            EntryCard(to, width, onPickTo, Modifier.align(Alignment.BottomEnd), light, lightPhase(1))
             val room = areaWidth - width - 14.dp
             CardLabel(R.string.add_transfer_from, from, Modifier.align(Alignment.TopEnd).widthIn(max = room).padding(top = 10.dp), Alignment.End)
             CardLabel(R.string.add_transfer_to, to, Modifier.align(Alignment.BottomStart).widthIn(max = room).padding(bottom = 10.dp), Alignment.Start)

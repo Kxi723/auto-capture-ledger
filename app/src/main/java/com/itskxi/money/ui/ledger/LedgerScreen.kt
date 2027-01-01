@@ -1,13 +1,12 @@
 package com.itskxi.money.ui.ledger
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,8 +42,12 @@ import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.rememberMonthPager
 import com.itskxi.money.ui.rememberSame
+import com.itskxi.money.ui.theme.LightStrength
+import com.itskxi.money.ui.theme.LocalBarRoom
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.blueLight
+import com.itskxi.money.ui.theme.dissolveTop
 import com.itskxi.money.ui.turnsPages
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -56,10 +58,13 @@ import java.util.Locale
 private val MonthNameFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
 private val DayHeaderFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
 
-/** The groove between two days. */
-private val DayGap = 8.dp
-private val DayHeaderHorizontalPadding = 14.dp
+/** Free space between two days. */
+private val DayGap = 10.dp
+private val DayHeaderHorizontalPadding = MoneySize.PageSide + 4.dp
 private val ListBottomPadding = 16.dp
+
+/** Where the entries dissolve under the totals. */
+private val ListFade = 12.dp
 
 /**
  * The Ledger tab (docs/DESIGN.md section 5). Shows a fixed header with month switcher,
@@ -71,7 +76,6 @@ private val ListBottomPadding = 16.dp
  */
 @Composable
 fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifier = Modifier) {
-    val colors = MoneyTheme.colors
     var selectedEntryId by remember { mutableStateOf<String?>(null) }
 
     val today = remember { LocalDate.now() }
@@ -91,9 +95,10 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
     BackHandler(enabled = calendar.isOpen) { calendar.close() }
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(colors.bgCanvas)
+            .blueLight(LightStrength.Ledger)
+            .then(modifier)
             .calendarGestures(calendar),
     ) {
         LedgerHeader(
@@ -131,7 +136,7 @@ fun LedgerScreen(state: LedgerUiState, actions: LedgerActions, modifier: Modifie
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(colors.bgSurface),
+                .dissolveTop(cover = 0.dp, height = ListFade),
         ) { index ->
             val pageMonth = pager.monthAt(index)
             val pageDay = state.selectedDay.takeIf { pageMonth == state.month }
@@ -201,7 +206,6 @@ private fun LedgerPage(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LedgerList(
     listState: LazyListState,
@@ -215,11 +219,11 @@ private fun LedgerList(
     LazyColumn(
         state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(bottom = ListBottomPadding),
+        contentPadding = PaddingValues(bottom = ListBottomPadding + LocalBarRoom.current),
     ) {
         daySections.forEachIndexed { index, (day, segments) ->
-            stickyHeader(key = "day-${day.date}") {
-                DayStickyHeader(
+            item(key = "day-${day.date}", contentType = "day") {
+                DayHeader(
                     date = day.date,
                     today = today,
                     spentSen = if (day.repeatsItsOnlyRow) 0L else day.spentSen,
@@ -233,34 +237,22 @@ private fun LedgerList(
             ) { at, segment ->
                 LedgerSegmentItem(
                     segment = segment,
+                    firstOfDay = at == 0,
                     lastOfDay = at == segments.lastIndex,
                     hideAmounts = hideAmounts,
                     onRowClick = onRowClick,
                 )
             }
             if (index < daySections.lastIndex) {
-                item(key = "gap-${day.date}", contentType = "gap") { DayGroove() }
+                item(key = "gap-${day.date}", contentType = "gap") { Spacer(Modifier.height(DayGap)) }
             }
         }
     }
 }
 
-/**
- * Lies between two days, so that each is a block of its own. A line alone gets lost there, because the cards behind
- * the rows end in a straight edge too.
- */
+/** The date over the panel with its entries. */
 @Composable
-private fun DayGroove() {
-    val colors = MoneyTheme.colors
-    Column(Modifier.fillMaxWidth().height(DayGap).background(colors.bgStage), Arrangement.SpaceBetween) {
-        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-    }
-}
-
-/** The date belongs to the rows below it: the same surface and no line between. */
-@Composable
-private fun DayStickyHeader(
+private fun DayHeader(
     date: LocalDate,
     today: LocalDate,
     spentSen: Long,
@@ -274,36 +266,30 @@ private fun DayStickyHeader(
         else -> date.format(DayHeaderFormatter)
     }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.bgSurface),
+            .height(MoneySize.DayHeader)
+            .padding(horizontal = DayHeaderHorizontalPadding),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(MoneySize.DayHeader)
-                .padding(horizontal = DayHeaderHorizontalPadding),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Text(
+            text = dateLabel,
+            style = MoneyTheme.type.dayHeader.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
+            color = colors.inkPrimary,
+            maxLines = 1,
+        )
+        if (spentSen > 0L) {
             Text(
-                text = dateLabel,
-                style = MoneyTheme.type.dayHeader.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
-                color = colors.inkPrimary,
+                text = stringResource(
+                    R.string.ledger_day_spent,
+                    formatMoney(spentSen, currency = currency, hide = hideAmounts),
+                ),
+                style = MoneyTheme.type.dayHeader,
+                color = colors.inkMuted,
                 maxLines = 1,
             )
-            if (spentSen > 0L) {
-                Text(
-                    text = stringResource(
-                        R.string.ledger_day_spent,
-                        formatMoney(spentSen, currency = currency, hide = hideAmounts),
-                    ),
-                    style = MoneyTheme.type.dayHeader,
-                    color = colors.inkMuted,
-                    maxLines = 1,
-                )
-            }
         }
     }
 }

@@ -1,6 +1,5 @@
 package com.itskxi.money.ui.accounts
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -41,10 +39,16 @@ import com.itskxi.money.domain.AccountType
 import com.itskxi.money.domain.IouTotals
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.theme.Backdrop
 import com.itskxi.money.ui.theme.CardSkin
+import com.itskxi.money.ui.theme.LightStrength
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.backdrop
+import com.itskxi.money.ui.theme.blueLight
+import com.itskxi.money.ui.theme.glass
+import com.itskxi.money.ui.theme.rememberBackdrop
 
 private val HeaderSideInset = 24.dp
 
@@ -64,7 +68,7 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
     var adjustingAccountId by remember { mutableStateOf<String?>(null) }
     val callbacks = DeckCallbacks(actions.onOpenAccount, onSettings = { editingAccountId = it.id }, actions.onTransfer)
 
-    Column(modifier.fillMaxSize().background(MoneyTheme.colors.bgCanvas)) {
+    Column(Modifier.fillMaxSize().blueLight(LightStrength.Cards).then(modifier)) {
         // Stays in place; only the cards slide.
         AccountsHeader(state = state, actions = actions, onAdd = { showCreateSheet = true }, onOrder = { ordering = true })
         when {
@@ -73,7 +77,14 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
                 onClick = { showCreateSheet = true },
                 modifier = Modifier.padding(horizontal = HeaderSideInset).fillMaxWidth().aspectRatio(MoneySize.CARD_ASPECT_RATIO),
             )
-            else -> AccountFan(state.cards, state.hideAmounts, callbacks)
+            else -> {
+                val below = rememberBackdrop()
+                Box(Modifier.fillMaxSize()) {
+                    // The cards go on behind the IOUs, where they dissolve.
+                    AccountFan(state.cards, state.hideAmounts, callbacks, Modifier.backdrop(below), cover = IousHeight)
+                    IousLine(state.iouTotals, state.hideAmounts, actions.onOpenIous, below)
+                }
+            }
         }
     }
     if (ordering) AccountOrderSheet(state.cards, actions.onReorder, onDismiss = { ordering = false })
@@ -124,7 +135,7 @@ fun AccountsScreen(state: AccountsUiState, actions: AccountsActions, modifier: M
 @Composable
 private fun AccountsHeader(state: AccountsUiState, actions: AccountsActions, onAdd: () -> Unit, onOrder: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MoneyTheme.colors
-    Column(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp)) {
+    Column(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = HeaderSideInset, end = HeaderSideInset - 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.accounts_total_assets), fontSize = 13.sp, lineHeight = 17.sp, color = colors.inkMuted, maxLines = 1)
@@ -144,7 +155,7 @@ private fun AccountsHeader(state: AccountsUiState, actions: AccountsActions, onA
             if (state.cards.size > 1) HeaderButton(MoneyIcons.Sort, stringResource(R.string.accounts_order_title), onOrder)
             HeaderButton(MoneyIcons.Plus, stringResource(R.string.accounts_add_card_title), onAdd)
         }
-        if (!state.loading) IousLine(state.iouTotals, state.hideAmounts, actions.onOpenIous)
+        if (!state.loading && state.cards.isEmpty()) IousLine(state.iouTotals, state.hideAmounts, actions.onOpenIous)
     }
 }
 
@@ -153,11 +164,15 @@ private fun HeaderButton(icon: ImageVector, label: String, onClick: () -> Unit) 
     IconButton(onClick = onClick) { Icon(icon, contentDescription = label, tint = MoneyTheme.colors.inkSecondary, modifier = Modifier.size(20.dp)) }
 }
 
+/** The line with the IOUs, which the cards pass below. */
+private val IousHeight = 44.dp
+
 @Composable
 private fun IousLine(
     totals: IouTotals,
     hideAmounts: Boolean,
     onClick: () -> Unit,
+    backdrop: Backdrop? = null,
 ) {
     val colors = MoneyTheme.colors
     val openLabel = stringResource(R.string.ious_bar_open_cd)
@@ -173,9 +188,9 @@ private fun IousLine(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = HeaderSideInset - 12.dp)
-            .clip(RoundedCornerShape(MoneyRadius.Tile))
+            .glass(backdrop, colors.stripGlass, RoundedCornerShape(MoneyRadius.Tile))
             .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onClick)
-            .height(44.dp)
+            .height(IousHeight)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

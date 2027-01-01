@@ -96,15 +96,17 @@ import com.itskxi.money.domain.symbolOf
 import com.itskxi.money.ui.ai.AiRow
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.theme.LightStrength
 import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
-import kotlinx.coroutines.flow.drop
+import com.itskxi.money.ui.theme.blueLight
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
 
 private val ScreenHorizontalPadding = 14.dp
 private val HeaderButtonSize = 48.dp
@@ -219,7 +221,7 @@ fun AddEntryScreen(state: AddEntryUiState, actions: AddEntryActions, modifier: M
             color = colors.bgCanvas,
             modifier = Modifier.fillMaxSize(),
         ) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
+            BoxWithConstraints(Modifier.fillMaxSize().blueLight(LightStrength.Cards)) {
                 // The card is as wide as it should be, and what is left makes the keys taller; on a small phone the
                 // card gives way. Worked out for spending, so that the keypad stays put when the type changes.
                 val card = maxWidth * CARD_WIDTH / MoneySize.CARD_ASPECT_RATIO + CardMargin * 2

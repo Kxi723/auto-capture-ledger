@@ -35,9 +35,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -62,6 +72,7 @@ import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.panel
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -114,10 +125,7 @@ fun CategoryBreakdownCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(1.dp, shape, ambientColor = colors.shade.copy(alpha = 0.06f), spotColor = colors.shade.copy(alpha = 0.06f))
-            .clip(shape)
-            .background(colors.bgSurface)
-            .border(1.dp, colors.borderHairline, shape)
+            .panel(shape)
             .padding(14.dp)
             .animateContentSize(tween(MoneyMotion.FAST_MILLIS, easing = MoneyMotion.Standard)),
     ) {
@@ -236,8 +244,7 @@ private fun CategoryTile(
     Column(
         modifier = modifier
             .size(width, height)
-            .clip(TileShape)
-            .background(fill)
+            .glassTile(fill, depth = (2 + share.coerceIn(0f, 0.4f) * 8).dp)
             .then(if (isSelected) Modifier.border(2.dp, colors.inkPrimary, TileShape) else Modifier)
             .clearAndSetSemantics {
                 role = Role.Button
@@ -245,6 +252,7 @@ private fun CategoryTile(
                 contentDescription = description
                 onClick { onClick(); true }
             }
+            .clip(TileShape)
             .clickable(onClick = onClick)
             .padding(horizontal = if (large) 12.dp else 7.dp, vertical = if (large) 11.dp else 7.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -274,6 +282,41 @@ private fun CategoryTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/**
+ * A slab of blue glass lit from the upper left: a little lighter on that side, a fine bright rim, a broad faint streak
+ * across and a darker lower edge, which is higher the more [depth] it has.
+ */
+@Composable
+internal fun Modifier.glassTile(fill: Color, depth: Dp, corner: Dp = 12.dp): Modifier {
+    val colors = MoneyTheme.colors
+    return drawWithCache {
+        val radius = CornerRadius(corner.toPx())
+        val line = 1.dp.toPx()
+        val lit = lerp(fill, Color.White, if (colors.isDark) 0.10f else 0.02f)
+        val far = if (colors.isDark) lerp(fill, Color.Black, 0.16f) else lerp(fill, Color.White, 0.16f)
+        val body = Brush.linearGradient(listOf(lit, far), Offset.Zero, Offset(size.width * 0.8f, size.height))
+        val streak = Brush.linearGradient(
+            0.30f to Color.Transparent,
+            0.44f to Color.White.copy(alpha = if (colors.isDark) 0.07f else 0.13f),
+            0.58f to Color.Transparent,
+            start = Offset.Zero,
+            end = Offset(size.width, size.height * 0.45f),
+        )
+        val rim = Brush.linearGradient(listOf(colors.tileRim, colors.tileRim.copy(alpha = colors.tileRim.alpha * 0.25f)), Offset.Zero, Offset(size.width, size.height))
+        val edge = Path().apply {
+            val whole = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), radius)) }
+            val face = Path().apply { addRoundRect(RoundRect(Rect(0f, -radius.y * 2, size.width, size.height - depth.toPx()), radius)) }
+            op(whole, face, PathOperation.Difference)
+        }
+        onDrawBehind {
+            drawRoundRect(body, cornerRadius = radius)
+            drawRoundRect(streak, cornerRadius = radius)
+            drawPath(edge, colors.tileEdge)
+            drawRoundRect(rim, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(radius.x - line / 2), style = Stroke(line))
         }
     }
 }

@@ -9,20 +9,27 @@ object MoneyRadius {
     val Card = 18.dp
     val Hero = 22.dp
     val Tile = 14.dp
-    val Pending = 10.dp
+    /** An entry that waits, floating over its panel. */
+    val Plate = 16.dp
+    val Panel = 16.dp
 }
 
 /** Fixed sizes used across screens (docs/DESIGN.md, sections 4 to 7). */
 object MoneySize {
     val LedgerRow = 48.dp
     val LedgerTextStart = 14.dp
-    val DayHeader = 28.dp
+    val DayHeader = 32.dp
     val CalendarCell = 58.dp
     val AssetsBlock = 69.dp
     val IouDock = 42.dp
-    val NavFabSlot = 64.dp
-    val NavFab = 52.dp
-    val NavIcon = 21.dp
+    val NavBarWidth = 288.dp
+    val NavBarHeight = 60.dp
+    val NavBarGap = 10.dp
+    val NavMarker = 44.dp
+    val NavIcon = 23.dp
+
+    /** Free space between the panels and the sides of the screen. */
+    val PageSide = 12.dp
 
     /** Real bank cards are 85.60 × 53.98 mm. */
     const val CARD_ASPECT_RATIO = 1.586f

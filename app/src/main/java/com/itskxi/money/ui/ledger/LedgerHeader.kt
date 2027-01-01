@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -26,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -42,8 +39,8 @@ import com.itskxi.money.R
 import com.itskxi.money.domain.Currencies
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
-import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.topPanel
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -84,18 +81,17 @@ fun LedgerHeader(
     categoryFilter: LedgerCategoryUi? = null,
     calendar: @Composable () -> Unit = {},
 ) {
-    val colors = MoneyTheme.colors
     val summaryCurrency = accountFilter?.currency ?: Currencies.home
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .background(colors.bgCanvas),
+            .fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = HeaderHorizontalPadding, vertical = 4.dp),
+                .padding(horizontal = HeaderHorizontalPadding)
+                .padding(top = 8.dp, bottom = 4.dp),
         ) {
             MonthSwitcher(
                 month = month,
@@ -105,9 +101,9 @@ fun LedgerHeader(
                 onThisMonth = actions.onThisMonth,
             )
 
-            calendar()
+            Column(Modifier.padding(top = 2.dp)) { calendar() }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             if (accountFilter != null || categoryFilter != null || selectedDay != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -133,7 +129,6 @@ fun LedgerHeader(
             Spacer(Modifier.height(6.dp))
         }
 
-        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
     }
 }
 
@@ -149,7 +144,7 @@ private fun MonthSwitcher(
     val jumpLabel = stringResource(R.string.ledger_this_month_action)
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().topPanel().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -250,22 +245,13 @@ private fun SummaryStrip(
     hideAmounts: Boolean,
 ) {
     val colors = MoneyTheme.colors
-    val shape = RoundedCornerShape(MoneyRadius.Tile)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .shadow(
-                elevation = 1.dp,
-                shape = shape,
-                ambientColor = colors.shade.copy(alpha = 0.06f),
-                spotColor = colors.shade.copy(alpha = 0.06f),
-            )
-            .clip(shape)
-            .background(colors.bgSurface)
-            .border(1.dp, colors.borderHairline, shape)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .topPanel()
+            .padding(horizontal = 8.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SummaryCell(

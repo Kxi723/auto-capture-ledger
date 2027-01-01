@@ -1,6 +1,5 @@
 package com.itskxi.money.ui.stats
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,11 +42,17 @@ import com.itskxi.money.ui.budgets.BudgetStatsCard
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.rememberMonthPager
 import com.itskxi.money.ui.rememberSame
+import com.itskxi.money.ui.theme.LightStrength
+import com.itskxi.money.ui.theme.LocalBarRoom
+import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
-import kotlinx.coroutines.flow.filterNotNull
+import com.itskxi.money.ui.theme.blueLight
+import com.itskxi.money.ui.theme.dissolveTop
+import com.itskxi.money.ui.theme.topPanel
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.flow.filterNotNull
 
 private val MonthYearFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
@@ -80,9 +85,10 @@ fun StatsScreen(state: StatsUiState, actions: StatsActions, modifier: Modifier =
     }
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(MoneyTheme.colors.bgCanvas),
+            .blueLight(LightStrength.Quiet)
+            .then(modifier),
     ) {
         StatsMonthSwitcher(
             month = month,
@@ -92,7 +98,10 @@ fun StatsScreen(state: StatsUiState, actions: StatsActions, modifier: Modifier =
             onThisMonth = actions.onThisMonth,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = HeaderHorizontalPadding, vertical = 4.dp),
+                .padding(horizontal = HeaderHorizontalPadding)
+                .padding(top = 8.dp)
+                .topPanel()
+                .padding(vertical = 4.dp),
         )
 
         HorizontalPager(
@@ -102,7 +111,8 @@ fun StatsScreen(state: StatsUiState, actions: StatsActions, modifier: Modifier =
             key = { it },
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .dissolveTop(cover = 0.dp, height = 12.dp),
         ) { index ->
             val pageMonth = pager.monthAt(index)
             val needed by remember(pager, index) { derivedStateOf { pager.isNeeded(index) } }
@@ -152,7 +162,7 @@ private fun StatsPage(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp - CardGap),
+        contentPadding = PaddingValues(start = MoneySize.PageSide, end = MoneySize.PageSide, top = CardGap, bottom = 16.dp - CardGap + LocalBarRoom.current),
     ) {
         // The gap belongs to each card, so a card that is missing leaves none.
         item(key = "budget") {

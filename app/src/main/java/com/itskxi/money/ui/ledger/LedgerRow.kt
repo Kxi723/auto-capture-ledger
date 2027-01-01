@@ -1,5 +1,9 @@
 package com.itskxi.money.ui.ledger
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,11 +40,13 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,10 +54,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.itskxi.money.R
 import com.itskxi.money.domain.EntrySource
 import com.itskxi.money.domain.TransactionStatus
@@ -62,9 +70,11 @@ import com.itskxi.money.ui.accounts.loneLogoOf
 import com.itskxi.money.ui.accounts.rememberCoverBitmap
 import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.icons.MoneyIcons
+import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.panelSlice
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -77,15 +87,18 @@ private val RowEndPadding = 14.dp
 private val CardLeft = 3.dp
 private val CardTop = 2.dp
 /** What a card leaves free on the right for the amounts. */
-private val AmountRoom = 113.dp
+private val AmountRoom = 113.dp + MoneySize.PageSide * 2
 private val TransferBackTop = 1.dp
 private val TransferFrontTop = 18.dp
 
 /** How much lower the front card is where the logo of the other one lies. */
 private val TransferFrontDrop = 14.dp
-private val PendingSideGap = 4.dp
-private val PendingRunEdgeGap = 5.dp
-private val PendingBetweenHalfGap = 3.dp
+
+/** How far the plate of a waiting entry stands out over its panel. */
+private val PlateSides = 6.dp
+private val PlateEnds = 2.dp
+private val RowLine = 1.dp
+private const val SINK_MILLIS = 350
 
 private const val CARDS_ALPHA = 0.52f
 
@@ -108,20 +121,11 @@ private val LogoTopGap = 4.dp
 private const val MaxMergedGroupRows = 3
 
 /**
- * One renderable block inside a day section. Consecutive confirmed non-transfer rows from the same
- * account are grouped into [AccountGroup] so they share one scaled tilted card background.
+ * One renderable block inside a day section. Consecutive non-transfer rows from the same account are grouped into [AccountGroup] so they share one scaled tilted card background.
  */
 internal sealed interface LedgerSegment {
     /** Stable key for LazyColumn item reuse. */
     val key: String
-
-    data class Pending(
-        val row: LedgerRowUi,
-        val topGap: Dp,
-        val bottomGap: Dp,
-    ) : LedgerSegment {
-        override val key: String get() = "pending-${row.id}"
-    }
 
     data class Transfer(val row: LedgerRowUi) : LedgerSegment {
         override val key: String get() = "transfer-${row.id}"
@@ -136,52 +140,32 @@ internal sealed interface LedgerSegment {
 }
 
 /**
- * Splits one day's rows into render segments, merging up to [MaxMergedGroupRows] consecutive
- * confirmed non-transfer rows that belong to the same account.
+ * Splits one day's rows into render segments, merging up to [MaxMergedGroupRows] consecutive non-transfer rows that
+ * belong to the same account. Entries that wait stay among the others, so nothing moves when one is confirmed.
  *
  * @param rows one day's rows in display order (newest first).
  * @return segments ready to emit into a LazyColumn.
  */
 internal fun segmentDayRows(rows: List<LedgerRowUi>): List<LedgerSegment> {
-    if (rows.isEmpty()) return emptyList()
-    val raw = mutableListOf<LedgerSegment>()
+    val segments = mutableListOf<LedgerSegment>()
     for (row in rows) {
+        val previous = segments.lastOrNull()
         when {
-            row.isPending -> raw += LedgerSegment.Pending(row, PendingBetweenHalfGap, PendingBetweenHalfGap)
-            row.type == TransactionType.TRANSFER -> raw += LedgerSegment.Transfer(row)
-            else -> {
-                val previous = raw.lastOrNull()
-                if (
-                    previous is LedgerSegment.AccountGroup &&
-                    previous.account.id == row.account.id &&
-                    previous.rows.size < MaxMergedGroupRows
-                ) {
-                    raw[raw.lastIndex] = previous.copy(rows = previous.rows + row)
-                } else {
-                    raw += LedgerSegment.AccountGroup(account = row.account, rows = listOf(row))
-                }
-            }
+            row.type == TransactionType.TRANSFER -> segments += LedgerSegment.Transfer(row)
+            previous is LedgerSegment.AccountGroup && previous.account.id == row.account.id && previous.rows.size < MaxMergedGroupRows ->
+                segments[segments.lastIndex] = previous.copy(rows = previous.rows + row)
+            else -> segments += LedgerSegment.AccountGroup(account = row.account, rows = listOf(row))
         }
     }
-    return raw.mapIndexed { index, segment ->
-        if (segment is LedgerSegment.Pending) {
-            val prevPending = index > 0 && raw[index - 1] is LedgerSegment.Pending
-            val nextPending = index < raw.lastIndex && raw[index + 1] is LedgerSegment.Pending
-            segment.copy(
-                topGap = if (prevPending) PendingBetweenHalfGap else PendingRunEdgeGap,
-                bottomGap = if (nextPending) PendingBetweenHalfGap else PendingRunEdgeGap,
-            )
-        } else {
-            segment
-        }
-    }
+    return segments
 }
 
 /**
- * Renders one [LedgerSegment] (a merged account group, a transfer row, or a pending card row).
+ * Renders one [LedgerSegment], a part of the panel of its day.
  *
  * @param segment pre-grouped block of one or more rows.
- * @param lastOfDay true when no line follows, because the next day begins with one.
+ * @param firstOfDay true for the part with the upper end of the panel.
+ * @param lastOfDay true for the part with its lower end.
  * @param hideAmounts true when every amount should render as "RM ***".
  * @param onRowClick called when the user taps a row to open its detail sheet.
  */
@@ -191,172 +175,105 @@ internal fun LedgerSegmentItem(
     hideAmounts: Boolean,
     onRowClick: (LedgerRowUi) -> Unit,
     modifier: Modifier = Modifier,
+    firstOfDay: Boolean = false,
     lastOfDay: Boolean = false,
 ) {
-    when (segment) {
-        is LedgerSegment.AccountGroup -> AccountGroupBlock(
-            group = segment,
-            lastOfDay = lastOfDay,
-            hideAmounts = hideAmounts,
-            onRowClick = onRowClick,
-            modifier = modifier,
-        )
-        is LedgerSegment.Transfer -> TransferRowBlock(
-            row = segment.row,
-            lastOfDay = lastOfDay,
-            hideAmounts = hideAmounts,
-            onClick = { onRowClick(segment.row) },
-            modifier = modifier,
-        )
-        is LedgerSegment.Pending -> PendingRowBlock(
-            segment = segment,
-            hideAmounts = hideAmounts,
-            onClick = { onRowClick(segment.row) },
-            modifier = modifier,
-        )
+    val rows = when (segment) {
+        is LedgerSegment.AccountGroup -> segment.rows
+        is LedgerSegment.Transfer -> listOf(segment.row)
     }
-}
-
-@Composable
-private fun AccountGroupBlock(
-    group: LedgerSegment.AccountGroup,
-    lastOfDay: Boolean,
-    hideAmounts: Boolean,
-    onRowClick: (LedgerRowUi) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MoneyTheme.colors
-
-    Column(
-        modifier = modifier
+    val cards: @Composable (Modifier) -> Unit = { place ->
+        when (segment) {
+            is LedgerSegment.AccountGroup -> SingleMiniCardBackground(segment.account, rows.size, place)
+            is LedgerSegment.Transfer -> TransferFanCardsBackground(segment.row.account, segment.row.toAccount, place)
+        }
+    }
+    val shape = sliceShape(firstOfDay, lastOfDay)
+    Box(
+        modifier
+            // The light of a plate falls on the rows around it too.
+            .zIndex(if (rows.any { it.isPending }) 1f else 0f)
             .fillMaxWidth()
-            .background(colors.bgSurface),
+            .padding(horizontal = MoneySize.PageSide)
+            .panelSlice(firstOfDay, lastOfDay),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            SingleMiniCardBackground(
-                account = group.account,
-                rowCount = group.rows.size,
-                modifier = Modifier.matchParentSize(),
-            )
-            Column(modifier = Modifier.fillMaxWidth()) {
-                group.rows.forEachIndexed { index, row ->
-                    key(row.id) {
-                        LedgerRowForeground(
-                            row = row,
-                            isPending = false,
-                            hideAmounts = hideAmounts,
-                            onClick = { onRowClick(row) },
-                        )
-                        if (index < group.rows.lastIndex) {
-                            RowDivider()
+        cards(Modifier.matchParentSize().clip(shape))
+        Column(Modifier.fillMaxWidth()) {
+            rows.forEachIndexed { index, row ->
+                key(row.id) {
+                    Box {
+                        // Nothing plays when the page opens; a plate only sinks back once its entry is confirmed.
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = row.isPending,
+                            enter = EnterTransition.None,
+                            exit = fadeOut(tween(SINK_MILLIS)) + scaleOut(tween(SINK_MILLIS, easing = MoneyMotion.Standard), targetScale = 0.965f),
+                            modifier = Modifier.matchParentSize().larger(PlateSides, PlateEnds),
+                        ) {
+                            WaitingPlate(rows.size, top = (MoneySize.LedgerRow + RowLine) * index, cards)
                         }
+                        LedgerRowForeground(row, hideAmounts, onClick = { onRowClick(row) })
                     }
+                    val next = rows.getOrNull(index + 1)
+                    if (next != null || !lastOfDay) RowDivider(hidden = row.isPending || next?.isPending == true)
                 }
             }
         }
-        if (!lastOfDay) RowDivider()
+    }
+}
+
+private fun sliceShape(first: Boolean, last: Boolean): Shape {
+    val top = if (first) MoneyRadius.Panel else 0.dp
+    val bottom = if (last) MoneyRadius.Panel else 0.dp
+    return RoundedCornerShape(top, top, bottom, bottom)
+}
+
+/** Lets this element stand out over its place by [sides] and [ends]. */
+private fun Modifier.larger(sides: Dp, ends: Dp): Modifier = layout { measurable, constraints ->
+    val x = sides.roundToPx()
+    val y = ends.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth + x * 2, constraints.maxHeight + y * 2))
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-x, -y) }
+}
+
+/**
+ * What lies under an entry that waits for a look: a plate over the panel, lit from below in four colours. The [cards]
+ * behind the rows run on inside it, which is why it has to know where among the [rows] it lies.
+ */
+@Composable
+private fun WaitingPlate(rows: Int, top: Dp, cards: @Composable (Modifier) -> Unit) {
+    Box(Modifier.fillMaxSize().pendingLight(MoneyRadius.Plate)) {
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(MoneyRadius.Plate)).background(MoneyTheme.colors.plate)) {
+            cards(
+                Modifier.layout { measurable, constraints ->
+                    val x = PlateSides.roundToPx()
+                    val height = ((MoneySize.LedgerRow + RowLine) * rows).roundToPx()
+                    val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth - x * 2, height))
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(x, (PlateEnds - top).roundToPx()) }
+                },
+            )
+        }
     }
 }
 
 /** Between the rows of a day, from where the text starts. */
 @Composable
-private fun RowDivider() {
+private fun RowDivider(hidden: Boolean) {
     HorizontalDivider(
         modifier = Modifier.padding(start = MoneySize.LedgerTextStart),
-        thickness = 1.dp,
-        color = MoneyTheme.colors.borderHairline,
+        thickness = RowLine,
+        color = if (hidden) Color.Transparent else MoneyTheme.colors.borderHairline,
     )
-}
-
-@Composable
-private fun TransferRowBlock(
-    row: LedgerRowUi,
-    lastOfDay: Boolean,
-    hideAmounts: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MoneyTheme.colors
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.bgSurface),
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            TransferFanCardsBackground(
-                fromAccount = row.account,
-                toAccount = row.toAccount,
-                modifier = Modifier.matchParentSize(),
-            )
-            LedgerRowForeground(
-                row = row,
-                isPending = false,
-                hideAmounts = hideAmounts,
-                onClick = onClick,
-            )
-        }
-        if (!lastOfDay) RowDivider()
-    }
-}
-
-@Composable
-private fun PendingRowBlock(
-    segment: LedgerSegment.Pending,
-    hideAmounts: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MoneyTheme.colors
-    val row = segment.row
-    val shape = RoundedCornerShape(MoneyRadius.Pending)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.bgSurface)
-            .padding(start = PendingSideGap, end = PendingSideGap, top = segment.topGap, bottom = segment.bottomGap),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pendingRing(MoneyRadius.Pending, glow = true)
-                .clip(shape),
-        ) {
-            if (row.type == TransactionType.TRANSFER && row.toAccount != null) {
-                TransferFanCardsBackground(
-                    fromAccount = row.account,
-                    toAccount = row.toAccount,
-                    modifier = Modifier.matchParentSize(),
-                )
-            } else {
-                SingleMiniCardBackground(
-                    account = row.account,
-                    rowCount = 1,
-                    modifier = Modifier.matchParentSize(),
-                )
-            }
-            LedgerRowForeground(
-                row = row,
-                isPending = true,
-                hideAmounts = hideAmounts,
-                onClick = onClick,
-            )
-        }
-    }
 }
 
 @Composable
 private fun LedgerRowForeground(
     row: LedgerRowUi,
-    isPending: Boolean,
     hideAmounts: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MoneyTheme.colors
     val pendingLabel = stringResource(R.string.ledger_pending_badge)
-    val sideGap = if (isPending) PendingSideGap else 0.dp
     val haloShadow = Shadow(color = colors.bgSurface, offset = Offset.Zero, blurRadius = 8f)
 
     val primaryLabel = when (row.type) {
@@ -385,10 +302,9 @@ private fun LedgerRowForeground(
             .fillMaxWidth()
             .height(MoneySize.LedgerRow)
             .clickable(role = Role.Button, onClick = onClick)
-            // The ring says it to the eye only.
-            .then(if (isPending) Modifier.semantics { stateDescription = pendingLabel } else Modifier)
-            // A pending row lies a little further in; its words stay in line with the others.
-            .padding(start = MoneySize.LedgerTextStart - sideGap, end = RowEndPadding - sideGap),
+            // The plate says it to the eye only.
+            .then(if (row.isPending) Modifier.semantics { stateDescription = pendingLabel } else Modifier)
+            .padding(start = MoneySize.LedgerTextStart, end = RowEndPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

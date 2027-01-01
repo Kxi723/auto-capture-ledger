@@ -1,5 +1,14 @@
 package com.itskxi.money.ui.ledger
 
+import org.junit.Assert.assertEquals
+import com.itskxi.money.ui.theme.rememberBackdrop
+import com.itskxi.money.ui.theme.backdrop
+import com.itskxi.money.ui.MoneyBottomBar
+import com.itskxi.money.ui.MainTab
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
@@ -69,6 +78,41 @@ class LedgerScreenshotTest {
 
     @Test
     fun ledgerPhotosDark() = capture("ledger-photos-dark", ThemePalette.Dark, photoState())
+
+    /** The ledger running on below the floating bar, with entries waiting at every place of a panel. */
+    private fun shell(name: String, palette: ThemePalette) {
+        val rows = sampleRows().mapIndexed { i, row -> if (i == 0 || i == 2 || i == 7) row.copy(status = TransactionStatus.PENDING) else row }
+        compose.setContent {
+            MoneyTheme(palette) {
+                val backdrop = rememberBackdrop()
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().backdrop(backdrop)) { LedgerScreen(sampleLedgerState(rows = rows + calendarExtraRows()), LedgerActions()) }
+                    MoneyBottomBar(MainTab.Ledger, {}, {}, Modifier.align(Alignment.BottomCenter), backdrop)
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test fun shellLight() = shell("shell-light", ThemePalette.Light)
+
+    @Test fun shellDark() = shell("shell-dark", ThemePalette.Dark)
+
+    @Test
+    fun confirmingMovesNothing() {
+        val waiting = sampleRows().take(4).mapIndexed { i, row -> row.copy(status = if (i == 1) TransactionStatus.PENDING else TransactionStatus.CONFIRMED) }
+        var state by mutableStateOf(sampleLedgerState(rows = waiting))
+        compose.setContent { MoneyTheme { LedgerScreen(state, LedgerActions()) } }
+        fun places() = waiting.map { row -> compose.onNodeWithText(row.note ?: row.categoryName!!, substring = true).fetchSemanticsNode().boundsInRoot }
+        val badge = hasStateDescription("Pending")
+        val before = places()
+        compose.onNode(badge).assertExists()
+        state = sampleLedgerState(rows = waiting.map { it.copy(status = TransactionStatus.CONFIRMED) })
+        compose.waitForIdle()
+        compose.onNode(badge).assertDoesNotExist()
+        assertEquals(before, places())
+    }
 
     private fun photoState(): LedgerUiState {
         val photos = listOf(SampleSavings, SampleEWallet, SampleCash).mapIndexed { i, account -> account.id to samplePhoto(i * 2 + 1) }.toMap()

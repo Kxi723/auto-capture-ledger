@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -62,7 +63,7 @@ class BackToAccountsTest {
         assertEquals("USD", Currencies.home)
         assertEquals(emptyList<Any>(), app.container.captureApps.chosen.value)
         runBlocking { app.container.accountRepository.create(AccountDraft("Wallet", AccountType.CASH, "bank")) }
-        compose.onNodeWithText("Me").performClick()
+        tab("Me").performClick()
         waitFor("Currencies")
         text("Currencies").performClick()
         waitFor("Main currency")
@@ -78,6 +79,8 @@ class BackToAccountsTest {
     }
 
     private fun back() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+    /** The bottom bar has icons only. */
+    private fun tab(name: String) = compose.onNode(hasContentDescription(name) and hasClickAction())
     private fun text(name: String) = compose.onNode(hasText(name) and hasClickAction())
     private fun waitFor(text: String) = compose.waitUntilAtLeastOneExists(hasText(text), 10_000)
 
@@ -85,7 +88,7 @@ class BackToAccountsTest {
     fun backReturnsToTheCardItCameFrom() {
         val accounts = (compose.activity.application as MoneyApplication).container.accountRepository
         runBlocking { listOf("One", "Two", "Three").forEach { accounts.create(AccountDraft(it, AccountType.BANK, "bank")) } }
-        compose.onNodeWithText("Accounts").performClick()
+        tab("Accounts").performClick()
         waitFor("Two")
         text("Two").performClick()
         compose.waitForIdle()
@@ -99,7 +102,7 @@ class BackToAccountsTest {
         compose.waitUntilDoesNotExist(hasText("Total assets"), 10_000)
 
         // After going elsewhere by hand, Back has nothing to do with the accounts any more.
-        compose.onNodeWithText("Ledger").performClick()
+        tab("Ledger").performClick()
         back()
         compose.waitForIdle()
         compose.onNodeWithText("Total assets").assertDoesNotExist()
@@ -115,7 +118,7 @@ class BackToAccountsTest {
             container.transactionRepository.add(entry("expense.food.meals", "Sample rice"))
             container.transactionRepository.add(entry("expense.food.drinks", "Sample tea"))
         }
-        compose.onNodeWithText("Stats").performClick()
+        tab("Stats").performClick()
         val tile = hasContentDescription("Food & Drinks", substring = true) and hasClickAction()
         compose.waitUntilAtLeastOneExists(tile, 10_000)
         compose.onNode(tile).performClick()
@@ -152,7 +155,7 @@ class BackToAccountsTest {
         runBlocking { listOf("One", "Two", "Three").forEach { accounts.create(AccountDraft(it, AccountType.BANK, "bank")) } }
         assertAddsTo("One")
 
-        compose.onNodeWithText("Accounts").performClick()
+        tab("Accounts").performClick()
         waitFor("Two")
         text("Two").performClick()
         compose.waitForIdle()
@@ -161,7 +164,7 @@ class BackToAccountsTest {
         assertAddsTo("Two")
 
         // Elsewhere the ledger that was open does not matter.
-        compose.onNodeWithText("Stats").performClick()
+        tab("Stats").performClick()
         assertAddsTo("One")
     }
 }

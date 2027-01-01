@@ -2,32 +2,23 @@ package com.itskxi.money.ui.stats
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -38,7 +29,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
@@ -46,6 +39,7 @@ import com.itskxi.money.ui.formatMoney
 import com.itskxi.money.ui.theme.MoneyMotion
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.panel
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -54,17 +48,13 @@ private val MonthShortFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern
 private val MonthYearShortFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 private val MonthYearFullFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
-private val MonthLabelWidth = 32.dp
-private val AmountWidth = 72.dp
-private val BarHeight = 9.dp
-private val MinBarWidth = 3.dp
-private val BarLineHeight = 16.dp
-private val LegendDotSize = 8.dp
-private const val UnselectedBarAlpha = 0.6f
+private val BlocksHeight = 94.dp
+private val BlockMinHeight = 4.dp
+private val BlockGap = 8.dp
 
 /**
- * Income and spending of six months, newest first, as lying bars with their amounts in whole ringgit. Tapping a month
- * selects it.
+ * The spending of six months as glass blocks side by side on one floor, with short amounts. What the shown month spent
+ * and earned stands beside the title. Tapping a month selects it.
  *
  * @param trend six months of totals, oldest first.
  * @param selectedMonth currently active month on the Stats screen.
@@ -93,20 +83,13 @@ fun MonthlyTrendCard(
     }
     val chartDescription = stringResource(R.string.stats_trend_chart_cd)
 
-    val maxSen = trend.maxOfOrNull { maxOf(it.spentSen, it.incomeSen) } ?: 0L
+    val maxSen = trend.maxOfOrNull { it.spentSen } ?: 0L
+    val shown = trend.firstOrNull { it.month == selectedMonth }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 1.dp,
-                shape = shape,
-                ambientColor = colors.shade.copy(alpha = 0.06f),
-                spotColor = colors.shade.copy(alpha = 0.06f),
-            )
-            .clip(shape)
-            .background(colors.bgSurface)
-            .border(1.dp, colors.borderHairline, shape)
+            .panel(shape)
             .padding(14.dp),
     ) {
         Row(
@@ -125,32 +108,33 @@ fun MonthlyTrendCard(
                 maxLines = 1,
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                LegendEntry(
-                    color = colors.bgAccentTint,
-                    label = stringResource(R.string.stats_trend_legend_income),
-                )
-                LegendEntry(
-                    color = colors.accent,
-                    label = stringResource(R.string.stats_trend_legend_spent),
-                )
-            }
+            if (shown != null) Text(
+                text = stringResource(R.string.stats_trend_out_in, wholeMoney(shown.spentSen, hideAmounts), wholeMoney(shown.incomeSen, hideAmounts)),
+                style = MoneyTheme.type.rowMeta.copy(fontSize = 12.sp),
+                color = colors.inkSecondary,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(14.dp))
 
-        Column(Modifier.fillMaxWidth().semantics { contentDescription = chartDescription }) {
-            trend.asReversed().forEach { item ->
+        Row(
+            Modifier.fillMaxWidth().semantics { contentDescription = chartDescription },
+            horizontalArrangement = Arrangement.spacedBy(BlockGap),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            trend.forEach { item ->
                 key(item.month) {
-                    MonthRow(
+                    MonthBlock(
                         item = item,
                         maxSen = maxSen,
                         isSelected = item.month == selectedMonth,
                         hideAmounts = hideAmounts,
                         onClick = { onSelectMonth(item.month) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -159,95 +143,66 @@ fun MonthlyTrendCard(
 }
 
 @Composable
-private fun LegendEntry(
-    color: Color,
-    label: String,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(LegendDotSize)
-                .clip(RoundedCornerShape(2.5.dp))
-                .background(color),
-        )
-        Text(
-            text = label,
-            style = MoneyTheme.type.rowMeta,
-            color = MoneyTheme.colors.inkMuted,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun MonthRow(item: StatsMonthUi, maxSen: Long, isSelected: Boolean, hideAmounts: Boolean, onClick: () -> Unit) {
+private fun MonthBlock(item: StatsMonthUi, maxSen: Long, isSelected: Boolean, hideAmounts: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = MoneyTheme.colors
-    val barAlpha = if (isSelected) 1f else UnselectedBarAlpha
     val description = stringResource(
         R.string.stats_trend_bar_cd,
         item.month.format(MonthYearFullFormatter),
         formatMoney(item.spentSen, hide = hideAmounts),
         formatMoney(item.incomeSen, hide = hideAmounts),
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isSelected) colors.bgAccentSoft.copy(alpha = 0.6f) else Color.Transparent)
+    val fraction by animateFloatAsState(
+        targetValue = if (maxSen <= 0L) 0f else (item.spentSen.toDouble() / maxSen).toFloat().coerceIn(0f, 1f),
+        animationSpec = tween(MoneyMotion.MEDIUM_MILLIS, easing = MoneyMotion.Decelerate),
+        label = "monthBlock",
+    )
+    Column(
+        modifier
             .clearAndSetSemantics {
                 role = Role.Button
                 selected = isSelected
                 contentDescription = description
                 onClick { onClick(); true }
             }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Column(Modifier.fillMaxWidth().height(BlocksHeight + 20.dp), Arrangement.Bottom, Alignment.CenterHorizontally) {
+            Text(
+                text = if (hideAmounts) "***" else shortAmount(item.spentSen),
+                style = MoneyTheme.type.rowAmount.copy(fontSize = 11.5.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold, lineHeight = 14.sp),
+                color = if (isSelected) colors.inkPrimary else colors.inkSecondary,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(6.dp))
+            Spacer(
+                Modifier
+                    .fillMaxWidth()
+                    .height((BlocksHeight * fraction).coerceAtLeast(BlockMinHeight))
+                    .glassTile(if (isSelected) colors.tiles[0] else colors.monthBlock, depth = if (isSelected) 3.dp else 2.dp, corner = 8.dp),
+            )
+        }
         Text(
             text = item.month.format(MonthShortFormatter),
             style = MoneyTheme.type.rowMeta.copy(fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
             color = if (isSelected) colors.accentInk else colors.inkSecondary,
             maxLines = 1,
-            modifier = Modifier.width(MonthLabelWidth),
+            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
         )
-        Column(Modifier.weight(1f)) {
-            MonthBar(item.incomeSen, maxSen, colors.bgAccentTint.copy(alpha = barAlpha), hideAmounts)
-            MonthBar(item.spentSen, maxSen, colors.accent.copy(alpha = barAlpha), hideAmounts)
-        }
     }
 }
 
-@Composable
-private fun MonthBar(sen: Long, maxSen: Long, color: Color, hideAmounts: Boolean) {
-    val fraction by animateFloatAsState(
-        targetValue = if (maxSen <= 0L) 0f else (sen.toDouble() / maxSen).toFloat(),
-        animationSpec = tween(MoneyMotion.MEDIUM_MILLIS, easing = MoneyMotion.Decelerate),
-        label = "monthBar",
-    )
-    Row(Modifier.fillMaxWidth().height(BarLineHeight), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(
-            Modifier
-                .weight(1f)
-                .height(BarHeight)
-                .drawBehind {
-                    if (fraction > 0f) {
-                        val width = (size.width * fraction).coerceAtLeast(MinBarWidth.toPx())
-                        drawRoundRect(color, size = Size(width, size.height), cornerRadius = CornerRadius(4.dp.toPx()))
-                    }
-                },
-        )
-        Text(
-            text = wholeMoney(sen, hideAmounts),
-            style = MoneyTheme.type.rowAmount.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp),
-            color = MoneyTheme.colors.inkPrimary,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.width(AmountWidth),
-        )
+/** An amount that fits over a narrow block: "850", "1.6k", "12k", "1.2M". */
+internal fun shortAmount(sen: Long): String {
+    val units = Math.floorDiv(sen + 50, 100L)
+    fun tenths(of: Long): String {
+        val t = (units * 10 + of / 2) / of
+        return if (t >= 100 || t % 10 == 0L) "${(units + of / 2) / of}" else "${t / 10}.${t % 10}"
+    }
+    return when {
+        units < 1_000 -> "$units"
+        units < 999_500 -> tenths(1_000) + "k"
+        else -> tenths(1_000_000) + "M"
     }
 }
 

@@ -1,33 +1,45 @@
 package com.itskxi.money.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.selected
+import com.itskxi.money.ui.theme.Backdrop
+import com.itskxi.money.ui.theme.LocalBarRoom
+import com.itskxi.money.ui.theme.backdrop
+import com.itskxi.money.ui.theme.glass
+import com.itskxi.money.ui.theme.rememberBackdrop
+import com.itskxi.money.ui.theme.softShadow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,8 +52,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
@@ -187,6 +197,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
         ledgerCategory = null
     }
 
+    val backdrop = rememberBackdrop()
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MoneyTheme.colors.bgCanvas,
@@ -195,6 +206,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                 MoneyBottomBar(
                     selected = tab,
                     attention = issues.isNotEmpty(),
+                    backdrop = backdrop,
                     onSelect = {
                         // Tapping the same tab again goes back to its first page.
                         if (it == MainTab.Me && tab == it) mePage = null
@@ -212,7 +224,9 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                 )
             },
         ) { padding ->
-            when (tab) {
+            // The pages with a list of their own run on below the floating bar; the others end above it.
+            val open = Modifier.padding(top = padding.calculateTopPadding())
+            CompositionLocalProvider(LocalBarRoom provides padding.calculateBottomPadding()) { Box(Modifier.fillMaxSize().backdrop(backdrop)) { when (tab) {
                 MainTab.Ledger -> LedgerRoute(
                     accountFilterId = ledgerAccountId,
                     onClearAccountFilter = {
@@ -227,7 +241,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                     onEdit = { entryId -> openAddSheet(entryId, TransactionType.EXPENSE) },
                     onMessage = showMessage,
                     onUndoMessage = showUndo,
-                    modifier = Modifier.padding(padding),
+                    modifier = open,
                 )
                 MainTab.Accounts -> if (iousOpen) {
                     IousRoute(
@@ -251,7 +265,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                             addToId = to
                         },
                         onMessage = showMessage,
-                        modifier = Modifier.padding(padding),
+                        modifier = open,
                     )
                 }
                 MainTab.Me -> {
@@ -274,7 +288,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                         MePage.Captures -> CaptureRoute(onClose = { mePage = null }, onMessage = showMessage, modifier = content)
                         MePage.Backup -> BackupRoute(onClose = { mePage = null }, onOpenImport = { mePage = MePage.Import }, onMessage = showMessage, modifier = content)
                         MePage.Import -> ImportRoute(onClose = { mePage = MePage.Backup }, onMessage = showMessage, modifier = content)
-                        null -> MeRoute(onOpenPage = { mePage = it }, onMessage = showMessage, modifier = content)
+                        null -> MeRoute(onOpenPage = { mePage = it }, onMessage = showMessage, modifier = open.consumeWindowInsets(padding))
                     }
                 }
                 MainTab.Stats -> if (statsBudgetsOpen) {
@@ -293,10 +307,10 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
                             ledgerFrom = MainTab.Stats
                             tab = MainTab.Ledger
                         },
-                        modifier = Modifier.padding(padding),
+                        modifier = open,
                     )
                 }
-            }
+            } } }
         }
         // One sheet at a time; this one waits until the other is closed.
         categoryOf?.takeIf { addSession == null }?.let { ConfirmCategoryRoute(it, onClose = { categoryOf = null }, onMessage = showMessage) }
@@ -314,82 +328,105 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
     }
 }
 
-/** Bottom bar: Ledger · Stats · raised ＋ · Accounts · Me. */
+/**
+ * The bottom bar, a small piece of glass floating over the page: Ledger · Stats · ＋ · Accounts · Me, as icons only.
+ *
+ * @param backdrop the page below, which shows through; null for none.
+ * @param attention something on the Me tab needs the owner.
+ */
 @Composable
-fun MoneyBottomBar(
+internal fun MoneyBottomBar(
     selected: MainTab,
     onSelect: (MainTab) -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Something on the Me tab needs the owner. */
+    backdrop: Backdrop? = null,
     attention: Boolean = false,
 ) {
     val colors = MoneyTheme.colors
-    Column(modifier.fillMaxWidth().background(colors.bgSurface)) {
-        HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 6.dp, vertical = 4.dp)
-                .height(52.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    val slot = (MoneySize.NavBarWidth - BarInset * 2) / BAR_SLOTS
+    val at by animateFloatAsState(selected.slot.toFloat(), spring(dampingRatio = 0.78f, stiffness = 420f), label = "marker")
+    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(top = MoneySize.NavBarGap, bottom = MoneySize.NavBarGap), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(MoneySize.NavBarWidth, MoneySize.NavBarHeight)
+                .softShadow(CircleShape)
+                .glass(backdrop, colors.barGlass, CircleShape)
+                // Between the icons too, so that a finger that just misses one does not reach the page below.
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(horizontal = BarInset),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            NavItem(MainTab.Ledger, selected, onSelect, Modifier.weight(1f))
-            NavItem(MainTab.Stats, selected, onSelect, Modifier.weight(1f))
-            Box(Modifier.width(MoneySize.NavFabSlot), contentAlignment = Alignment.Center) {
-                AddButton(onAdd)
+            Box(
+                Modifier
+                    .graphicsLayer { translationX = (slot * at + (slot - MoneySize.NavMarker) / 2).toPx() }
+                    .size(MoneySize.NavMarker)
+                    .background(colors.accentBright.copy(alpha = if (colors.isDark) 0.28f else 0.24f), CircleShape),
+            )
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                NavItem(MainTab.Ledger, selected, onSelect, Modifier.width(slot))
+                NavItem(MainTab.Stats, selected, onSelect, Modifier.width(slot))
+                AddButton(onAdd, Modifier.width(slot))
+                NavItem(MainTab.Accounts, selected, onSelect, Modifier.width(slot))
+                NavItem(MainTab.Me, selected, onSelect, Modifier.width(slot), attention)
             }
-            NavItem(MainTab.Accounts, selected, onSelect, Modifier.weight(1f))
-            NavItem(MainTab.Me, selected, onSelect, Modifier.weight(1f), attention)
         }
     }
 }
+
+private val BarInset = 8.dp
+private const val BAR_SLOTS = 5
+
+/** Place in the bar; the third belongs to adding an entry. */
+private val MainTab.slot: Int get() = if (ordinal < 2) ordinal else ordinal + 1
 
 @Composable
 private fun NavItem(tab: MainTab, selected: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifier, attention: Boolean = false) {
     val colors = MoneyTheme.colors
     val active = tab == selected
-    val tint = if (active) colors.accentInk else colors.inkMuted
-    Column(
-        modifier = modifier
-            .clip(NavItemShape)
-            .clickable(role = Role.Tab) { onSelect(tab) }
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    val name = stringResource(tab.label)
+    Box(
+        modifier
+            .fillMaxHeight()
+            .semantics {
+                contentDescription = name
+                this.selected = active
+            }
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(tab) },
+        contentAlignment = Alignment.Center,
     ) {
         Box {
-            Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(MoneySize.NavIcon))
+            Icon(tab.icon, contentDescription = null, tint = if (active) colors.accentInk else colors.inkSecondary, modifier = Modifier.size(MoneySize.NavIcon))
             if (attention) {
                 val label = stringResource(R.string.health_attention_cd)
                 Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-1).dp).size(8.dp).background(colors.danger, CircleShape).semantics { contentDescription = label })
             }
         }
-        Spacer(Modifier.height(2.dp))
-        Text(stringResource(tab.label), style = MoneyTheme.type.navLabel, color = tint)
     }
 }
 
 @Composable
-private fun AddButton(onAdd: () -> Unit) {
+private fun AddButton(onAdd: () -> Unit, modifier: Modifier) {
     val colors = MoneyTheme.colors
     val label = stringResource(R.string.action_add)
     Box(
-        modifier = Modifier
-            .offset(y = (-10).dp)
-            .size(MoneySize.NavFab)
-            .shadow(elevation = 10.dp, shape = CircleShape, ambientColor = colors.accent, spotColor = colors.accent)
-            .clip(CircleShape)
-            .background(colors.accent)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onAdd),
+        modifier.fillMaxHeight().clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label, onClick = onAdd),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(MoneyIcons.Plus, contentDescription = label, tint = colors.onAccent, modifier = Modifier.size(24.dp))
+        PlusSign(if (colors.isDark) colors.accentBright else colors.accent, label)
     }
 }
 
-private val NavItemShape = RoundedCornerShape(12.dp)
+/** Bolder than the other icons, because it has no circle around it. */
+@Composable
+private fun PlusSign(color: Color, label: String) {
+    Canvas(Modifier.size(28.dp).semantics { contentDescription = label }) {
+        val arm = size.minDimension * 0.34f
+        val width = 3.dp.toPx()
+        drawLine(color, center - Offset(arm, 0f), center + Offset(arm, 0f), width, StrokeCap.Round)
+        drawLine(color, center - Offset(0f, arm), center + Offset(0f, arm), width, StrokeCap.Round)
+    }
+}
 
 @Preview(widthDp = 384, heightDp = 832, showBackground = true)
 @Composable

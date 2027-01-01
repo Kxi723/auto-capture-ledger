@@ -10,11 +10,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.itskxi.money.ui.theme.MoneyMotion
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * Which card is open while the owner slides through them. [position] counts cards: 2.5 is half way
@@ -23,7 +24,11 @@ import kotlin.math.roundToInt
  * Only layout and drawing may read [position] and [openness]. Reading them in a composable would compose the
  * cards again on every frame, which is what made the first card wheel stutter.
  */
-internal class CardSpin(start: Float, count: Int, private val scope: CoroutineScope) {
+internal class CardSpin(start: Float, count: Int, private val scope: CoroutineScope, looping: Boolean = false) {
+    /** The last card is followed by the first again. Then [position] runs on without an end. */
+    var looping by mutableStateOf(looping)
+        private set
+
     private var raw by mutableFloatStateOf(start)
     private var motion: Job? = null
 
@@ -34,11 +39,14 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
     private var jumped by mutableFloatStateOf(0f)
 
     var count by mutableIntStateOf(count)
+        private set
 
     val position: Float get() = raw
 
     /** Index of the open card. Changes only when another one takes over. */
-    val front: Int by derivedStateOf { jump?.to ?: raw.roundToInt().coerceIn(0, (this.count - 1).coerceAtLeast(0)) }
+    val front: Int by derivedStateOf {
+        jump?.to ?: if (this.looping) raw.roundToInt().mod(this.count.coerceAtLeast(1)) else raw.roundToInt().coerceIn(0, (this.count - 1).coerceAtLeast(0))
+    }
 
     /** True while the cards move by themselves. */
     var moving by mutableStateOf(false)
@@ -60,12 +68,25 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
         return before + ((if (index == now.to) 1f else 0f) - before) * jumped
     }
 
+    /** Takes over another number of cards and keeps the same one open, or the last when there are fewer now. */
+    fun resize(count: Int, looping: Boolean) {
+        if (count == this.count && looping == this.looping) return
+        val open = front.coerceIn(0, (count - 1).coerceAtLeast(0))
+        motion?.cancel()
+        jump = null
+        moving = false
+        resting = true
+        this.count = count
+        this.looping = looping
+        raw = open.toFloat()
+    }
+
     /** Follows the finger by [cards]; past the ends it follows less and less. */
     fun drag(cards: Float) {
         if (jumping) return
         motion?.cancel()
         resting = false
-        val beyond = maxOf(-raw, raw - (count - 1), 0f)
+        val beyond = if (looping) 0f else maxOf(-raw, raw - (count - 1), 0f)
         raw += if (beyond > 0f) cards * 0.35f / (1f + beyond * 3f) else cards
     }
 
@@ -73,7 +94,8 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
     fun release(velocity: Float) {
         if (jumping) return
         val glide = (velocity * GLIDE_SECONDS).coerceIn(-MAX_GLIDE, MAX_GLIDE)
-        val end = (raw + glide).roundToInt().coerceIn(0, (count - 1).coerceAtLeast(0)).toFloat()
+        val stop = (raw + glide).roundToInt()
+        val end = (if (looping) stop else stop.coerceIn(0, (count - 1).coerceAtLeast(0))).toFloat()
         // A long glide is softer than a short step.
         val stiffness = if (abs(end - raw) > 1.5f) 110f else 210f
         move {
@@ -86,6 +108,7 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
 
     /** Opens card [index]. It takes the same short time however far away the card is. */
     fun bring(index: Int) {
+        if (looping) return roll(index)
         val from = raw
         val next = Jump(FloatArray(count, ::openness), index)
         jumped = 0f
@@ -106,6 +129,19 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
         }
     }
 
+    /** Turns the loop the shorter way until card [index] lies open in its place. */
+    private fun roll(index: Int) {
+        val from = raw
+        val ahead = (index - from).mod(count.toFloat())
+        val end = (from + if (ahead > count / 2f) ahead - count else ahead).roundToInt().toFloat()
+        move {
+            animate(from, end, animationSpec = tween(ROLL_MILLIS, easing = MoneyMotion.Standard)) { value, _ ->
+                raw = value
+                if (abs(end - value) < NEAR) resting = true
+            }
+        }
+    }
+
     private fun move(animation: suspend () -> Unit) {
         motion?.cancel()
         resting = false
@@ -119,6 +155,7 @@ internal class CardSpin(start: Float, count: Int, private val scope: CoroutineSc
 
     companion object {
         const val JUMP_MILLIS = 320
+        const val ROLL_MILLIS = 430
 
         /** Close enough to the end to count as rest, in cards, and slow enough, in cards a second. */
         private const val NEAR = 0.04f

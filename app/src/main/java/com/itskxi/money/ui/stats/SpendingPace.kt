@@ -1,7 +1,5 @@
 package com.itskxi.money.ui.stats
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -22,10 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -44,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.itskxi.money.R
 import com.itskxi.money.ui.theme.MoneyRadius
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.panel
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
@@ -69,10 +66,7 @@ fun SpendingPaceCard(pace: StatsPaceUi, hideAmounts: Boolean, modifier: Modifier
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(1.dp, shape, ambientColor = colors.shade.copy(alpha = 0.06f), spotColor = colors.shade.copy(alpha = 0.06f))
-            .clip(shape)
-            .background(colors.bgSurface)
-            .border(1.dp, colors.borderHairline, shape)
+            .panel(shape)
             .padding(14.dp),
     ) {
         Text(
