@@ -1,31 +1,18 @@
 package com.itskxi.money.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.selected
-import com.itskxi.money.ui.theme.Backdrop
-import com.itskxi.money.ui.theme.LocalBarRoom
-import com.itskxi.money.ui.theme.backdrop
-import com.itskxi.money.ui.theme.glass
-import com.itskxi.money.ui.theme.rememberBackdrop
-import com.itskxi.money.ui.theme.softShadow
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -33,6 +20,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -40,7 +29,9 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,36 +43,48 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.itskxi.money.MoneyApplication
 import com.itskxi.money.R
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.accounts.AccountsRoute
 import com.itskxi.money.ui.add.AddEntryRoute
 import com.itskxi.money.ui.budgets.BudgetsRoute
 import com.itskxi.money.ui.capture.CaptureRoute
+import com.itskxi.money.ui.capture.ConfirmCategoryRoute
+import com.itskxi.money.ui.capture.EntryRequest
 import com.itskxi.money.ui.categories.CategoriesRoute
 import com.itskxi.money.ui.icons.MoneyIcons
 import com.itskxi.money.ui.ious.IousRoute
 import com.itskxi.money.ui.ledger.LedgerCategoryRequest
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.itskxi.money.MoneyApplication
-import com.itskxi.money.ui.capture.ConfirmCategoryRoute
-import com.itskxi.money.ui.capture.EntryRequest
 import com.itskxi.money.ui.ledger.LedgerRoute
 import com.itskxi.money.ui.me.BackupRoute
 import com.itskxi.money.ui.me.ImportRoute
 import com.itskxi.money.ui.me.MeRoute
 import com.itskxi.money.ui.recurring.RecurringRoute
 import com.itskxi.money.ui.stats.StatsRoute
+import com.itskxi.money.ui.theme.Backdrop
+import com.itskxi.money.ui.theme.LocalBarRoom
 import com.itskxi.money.ui.theme.MoneySize
 import com.itskxi.money.ui.theme.MoneyTheme
+import com.itskxi.money.ui.theme.backdrop
+import com.itskxi.money.ui.theme.glass
+import com.itskxi.money.ui.theme.rememberBackdrop
+import com.itskxi.money.ui.theme.softShadow
 import kotlinx.coroutines.launch
 
 /** The four bottom-navigation destinations (docs/DESIGN.md, section 4). */
@@ -363,7 +366,7 @@ internal fun MoneyBottomBar(
                     .size(MoneySize.NavMarker)
                     .background(colors.accentBright.copy(alpha = if (colors.isDark) 0.28f else 0.24f), CircleShape),
             )
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                 NavItem(MainTab.Ledger, selected, onSelect, Modifier.width(slot))
                 NavItem(MainTab.Stats, selected, onSelect, Modifier.width(slot))
                 AddButton(onAdd, Modifier.width(slot))
@@ -388,11 +391,8 @@ private fun NavItem(tab: MainTab, selected: MainTab, onSelect: (MainTab) -> Unit
     Box(
         modifier
             .fillMaxHeight()
-            .semantics {
-                contentDescription = name
-                this.selected = active
-            }
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onSelect(tab) },
+            .semantics { contentDescription = name }
+            .selectable(active, remember { MutableInteractionSource() }, ripple(bounded = false, radius = MoneySize.NavMarker / 2), role = Role.Tab) { onSelect(tab) },
         contentAlignment = Alignment.Center,
     ) {
         Box {
@@ -410,7 +410,7 @@ private fun AddButton(onAdd: () -> Unit, modifier: Modifier) {
     val colors = MoneyTheme.colors
     val label = stringResource(R.string.action_add)
     Box(
-        modifier.fillMaxHeight().clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label, onClick = onAdd),
+        modifier.fillMaxHeight().clickable(remember { MutableInteractionSource() }, ripple(bounded = false, radius = MoneySize.NavMarker / 2), role = Role.Button, onClick = onAdd),
         contentAlignment = Alignment.Center,
     ) {
         PlusSign(if (colors.isDark) colors.accentBright else colors.accent, label)

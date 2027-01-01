@@ -1,5 +1,8 @@
 package com.itskxi.money.ui.accounts
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.geometry.Offset
@@ -48,6 +51,21 @@ class AccountsScreenshotTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    /** A small phone with larger letters. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun largeLetters() {
+        compose.setContent {
+            MoneyTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) {
+                    AccountsScreen(sampleAccountsState(false).let { s -> s.copy(cards = s.cards.mapIndexed { i, c -> c.copy(balanceSen = 1_234_567L, shape = if (i == 1) AccountShape.NOTE else AccountShape.CARD) }) }, AccountsActions())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/accounts-large-letters.png")
+    }
 
     @Test
     fun accountsList() {

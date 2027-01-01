@@ -2,16 +2,18 @@ package com.itskxi.money.ui.stats
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,16 +21,16 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.coerceAtLeast
@@ -92,10 +94,11 @@ fun MonthlyTrendCard(
             .panel(shape)
             .padding(14.dp),
     ) {
-        Row(
+        // With large letters the amounts go on a line of their own.
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = title,
@@ -112,10 +115,8 @@ fun MonthlyTrendCard(
                 text = stringResource(R.string.stats_trend_out_in, wholeMoney(shown.spentSen, hideAmounts), wholeMoney(shown.incomeSen, hideAmounts)),
                 style = MoneyTheme.type.rowMeta.copy(fontSize = 12.sp),
                 color = colors.inkSecondary,
-                textAlign = TextAlign.End,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
         }
 
@@ -123,7 +124,6 @@ fun MonthlyTrendCard(
 
         Row(
             Modifier.fillMaxWidth().semantics { contentDescription = chartDescription },
-            horizontalArrangement = Arrangement.spacedBy(BlockGap),
             verticalAlignment = Alignment.Bottom,
         ) {
             trend.forEach { item ->
@@ -151,34 +151,38 @@ private fun MonthBlock(item: StatsMonthUi, maxSen: Long, isSelected: Boolean, hi
         formatMoney(item.spentSen, hide = hideAmounts),
         formatMoney(item.incomeSen, hide = hideAmounts),
     )
-    val fraction by animateFloatAsState(
+    val fraction = animateFloatAsState(
         targetValue = if (maxSen <= 0L) 0f else (item.spentSen.toDouble() / maxSen).toFloat().coerceIn(0f, 1f),
         animationSpec = tween(MoneyMotion.MEDIUM_MILLIS, easing = MoneyMotion.Decelerate),
         label = "monthBlock",
     )
     Column(
         modifier
-            .clearAndSetSemantics {
-                role = Role.Button
-                selected = isSelected
-                contentDescription = description
-                onClick { onClick(); true }
-            }
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+            .selectable(isSelected, remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = description }
+            // The gaps belong to the blocks, so they can be tapped too.
+            .padding(horizontal = BlockGap / 2),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(Modifier.fillMaxWidth().height(BlocksHeight + 20.dp), Arrangement.Bottom, Alignment.CenterHorizontally) {
+        val letters = with(LocalDensity.current) { 14.sp.toDp() }
+        Column(Modifier.fillMaxWidth().height(BlocksHeight + 6.dp + letters), Arrangement.Bottom, Alignment.CenterHorizontally) {
             Text(
                 text = if (hideAmounts) "***" else shortAmount(item.spentSen),
                 style = MoneyTheme.type.rowAmount.copy(fontSize = 11.5.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold, lineHeight = 14.sp),
                 color = if (isSelected) colors.inkPrimary else colors.inkSecondary,
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.5.sp, stepSize = 0.5.sp),
                 maxLines = 1,
+                softWrap = false,
             )
             Spacer(Modifier.height(6.dp))
             Spacer(
                 Modifier
                     .fillMaxWidth()
-                    .height((BlocksHeight * fraction).coerceAtLeast(BlockMinHeight))
+                    .layout { measurable, constraints ->
+                        val height = (BlocksHeight * fraction.value).coerceAtLeast(BlockMinHeight).roundToPx()
+                        val block = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                        layout(block.width, height) { block.place(0, 0) }
+                    }
                     .glassTile(if (isSelected) colors.tiles[0] else colors.monthBlock, depth = if (isSelected) 3.dp else 2.dp, corner = 8.dp),
             )
         }
@@ -186,7 +190,9 @@ private fun MonthBlock(item: StatsMonthUi, maxSen: Long, isSelected: Boolean, hi
             text = item.month.format(MonthShortFormatter),
             style = MoneyTheme.type.rowMeta.copy(fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
             color = if (isSelected) colors.accentInk else colors.inkSecondary,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
             maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
         )
     }

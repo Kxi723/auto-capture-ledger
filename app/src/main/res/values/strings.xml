@@ -26,6 +26,8 @@
     <string name="accounts_editor_shape_card">Standard</string>
     <string name="accounts_editor_shape_note">Wide</string>
     <string name="accounts_order_title">Change order</string>
+    <string name="accounts_next_action">Next account</string>
+    <string name="accounts_previous_action">Previous account</string>
     <string name="accounts_draw_action">Bring to front</string>
     <string name="accounts_open_ledger_action">Open ledger</string>
     <string name="accounts_hide_amounts_cd">Hide amounts</string>

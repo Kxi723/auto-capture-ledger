@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.abs
+import kotlin.math.exp
 
 /**
  * Where the light on the cards comes from, from -1 to 1 to each side. It follows how the phone is held, so the cards
@@ -44,34 +45,41 @@ internal class CardLight {
 
     private var usualX = Float.NaN
     private var usualY = 0f
+    private var awake = false
 
     /**
-     * Takes the direction of gravity along the screen, in parts of its whole strength. What counts is the change against
-     * how the phone is usually held, which is learned slowly.
+     * Takes the direction of gravity along the screen, in parts of its whole strength, [seconds] after the one before.
+     * What counts is the change against how the phone is usually held, which is learned slowly. The small shaking of a
+     * hand does not wake the light, so nothing is drawn while the owner only reads.
      */
-    fun tilt(gravityX: Float, gravityY: Float) {
+    fun tilt(gravityX: Float, gravityY: Float, seconds: Float) {
         if (usualX.isNaN()) {
             usualX = gravityX
             usualY = gravityY
         }
-        usualX += (gravityX - usualX) * LEARN
-        usualY += (gravityY - usualY) * LEARN
+        val learn = (seconds / LEARN_SECONDS).coerceIn(0f, 1f)
+        usualX += (gravityX - usualX) * learn
+        usualY += (gravityY - usualY) * learn
         val toX = (REST_X + (gravityX - usualX) * REACH).coerceIn(-1f, 1f)
         val toY = (REST_Y + (usualY - gravityY) * REACH).coerceIn(-1f, 1f)
-        val nextX = x + (toX - x) * SOFTEN
-        val nextY = y + (toY - y) * SOFTEN
-        // A phone lying still draws nothing again.
-        if (abs(nextX - x) > SEEN) x = nextX
-        if (abs(nextY - y) > SEEN) y = nextY
+        val away = maxOf(abs(toX - x), abs(toY - y))
+        if (away > WAKE) awake = true else if (away < SLEEP) awake = false
+        if (!awake) return
+        val follow = 1f - exp(-seconds / FOLLOW_SECONDS)
+        x += (toX - x) * follow
+        y += (toY - y) * follow
     }
 
     companion object {
         const val REST_X = -0.25f
         const val REST_Y = -0.2f
-        private const val LEARN = 0.006f
         private const val REACH = 2.6f
-        private const val SOFTEN = 0.16f
-        private const val SEEN = 0.004f
+        private const val LEARN_SECONDS = 4f
+        private const val FOLLOW_SECONDS = 0.11f
+
+        /** How far the light has to be off before it moves, about one and a half degrees, and when it is there. */
+        private const val WAKE = 0.07f
+        private const val SLEEP = 0.012f
     }
 }
 
@@ -86,8 +94,13 @@ internal fun rememberCardLight(): CardLight {
         val gravity = sensors?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) =
-                light.tilt(event.values[0] / SensorManager.GRAVITY_EARTH, event.values[1] / SensorManager.GRAVITY_EARTH)
+            private var last = 0L
+
+            override fun onSensorChanged(event: SensorEvent) {
+                val seconds = if (last == 0L) 0f else ((event.timestamp - last) / 1e9f).coerceIn(0f, 0.1f)
+                last = event.timestamp
+                light.tilt(event.values[0] / SensorManager.GRAVITY_EARTH, event.values[1] / SensorManager.GRAVITY_EARTH, seconds)
+            }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }

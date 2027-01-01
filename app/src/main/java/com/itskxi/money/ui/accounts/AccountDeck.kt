@@ -62,8 +62,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,7 +108,7 @@ internal data class DeckCallbacks(
 private fun rememberCardSpin(cards: List<AccountCardUi>): CardSpin {
     val scope = rememberCoroutineScope()
     var saved by rememberSaveable { mutableIntStateOf(0) }
-    val spin = remember { CardSpin(saved.coerceIn(0, cards.lastIndex).toFloat(), cards.size, scope, looping = cards.size >= LOOP_FROM) }
+    val spin = remember { CardSpin(saved.coerceIn(0, cards.lastIndex.coerceAtLeast(0)).toFloat(), cards.size, scope, looping = cards.size >= LOOP_FROM) }
     SideEffect {
         spin.resize(cards.size, cards.size >= LOOP_FROM)
     }
@@ -125,7 +127,8 @@ private fun rememberCardSpin(cards: List<AccountCardUi>): CardSpin {
 private fun Modifier.slides(spin: CardSpin, step: Float): Modifier = draggable(
     state = rememberDraggableState { spin.drag(-it / step) },
     orientation = Orientation.Vertical,
-    startDragImmediately = spin.moving && !spin.jumping,
+    // Once the cards look still, a tap is a tap.
+    startDragImmediately = !spin.resting && !spin.jumping,
     onDragStopped = { spin.release(-it / step) },
 )
 
@@ -272,9 +275,11 @@ internal fun AccountFan(
         fun openness(index: Int) = if (looping) (1f - abs(loop.place(index, spin.position).rel)).coerceIn(0f, 1f) else spin.openness(index)
 
         val list by rememberUpdatedState(cards)
-        drag.cardAt = { at -> list.indices.filter { at.y >= top(it) }.maxByOrNull { top(it) }?.let { list[it].id } }
+        val covered = with(density) { cover.toPx() }
+        // Letting go beside the cards, or above them, calls a transfer off.
+        drag.cardAt = { at -> if (at.y < covered) null else list.indices.filter { at.y >= top(it) && at.y <= top(it) + heights[it] }.maxByOrNull { top(it) }?.let { list[it].id } }
         SpinWhileDragging(drag, spin, height)
-        val pictures = remember(cards.size) { arrayOfNulls<GraphicsLayer>(cards.size) }
+        val pictures = remember(cards.map { it.id }) { arrayOfNulls<GraphicsLayer>(cards.size) }
         val leaving = rememberGraphicsLayer()
         Box(
             Modifier
@@ -290,6 +295,15 @@ internal fun AccountFan(
                     val balance = formatMoney(card.balanceSen, card.currency, hide = hideAmounts)
                     val bring = stringResource(R.string.accounts_draw_action)
                     val cardHeight = cardWidth / card.shape.aspectRatio
+                    // Sliding is not possible with a screen reader, so the open card offers the next ones.
+                    val next = stringResource(R.string.accounts_next_action)
+                    val previous = stringResource(R.string.accounts_previous_action)
+                    fun turn(by: Int): Boolean {
+                        val to = if (looping) (index + by).mod(cards.size) else index + by
+                        if (to !in cards.indices) return false
+                        spin.bring(to)
+                        return true
+                    }
                     val picture = rememberGraphicsLayer()
                     // Changes only when a card goes from one end of the loop to the other.
                     val order by remember(loop, looping, index) { derivedStateOf { if (looping) ceil(loop.place(index, spin.position).rel - 0.001f) else index.toFloat() } }
@@ -339,19 +353,21 @@ internal fun AccountFan(
                                 .fillMaxWidth()
                                 .height(if (open) cardHeight else with(density) { fan.strip(index).toDp() })
                                 .clip(RoundedCornerShape(MoneyRadius.Tile))
+                                .semantics { if (open && cards.size > 1) customActions = listOf(CustomAccessibilityAction(next) { turn(1) }, CustomAccessibilityAction(previous) { turn(-1) }) }
                                 .clickable(
                                     role = Role.Button,
                                     onClickLabel = if (open) stringResource(R.string.accounts_open_ledger_action) else bring,
                                 ) { if (index == spin.front) callbacks.onOpenAccount(card.id) else spin.bring(index) },
                         ) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
                                 Text(card.name, fontSize = 12.5.sp, lineHeight = 16.sp, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     balance,
-                                    style = MoneyTheme.type.cardBalance.copy(fontSize = 17.sp, lineHeight = 22.sp),
-                                    autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 17.sp, stepSize = 0.5.sp),
+                                    style = MoneyTheme.type.cardBalance.copy(fontSize = 17.sp, lineHeight = 1.25.em),
+                                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 17.sp, stepSize = 0.5.sp),
                                     color = if (open) colors.accentInk else colors.inkPrimary,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             // Only once the cards rest: it would flash by on every card they pass.
@@ -367,7 +383,7 @@ internal fun AccountFan(
             }
             // The same card once more while it dissolves at the lower end, from the picture of the one above.
             if (looping) Spacer(
-                Modifier.zIndex(cards.size.toFloat()).fillMaxSize().drawBehind {
+                Modifier.zIndex(cards.size.toFloat()).fillMaxSize().graphicsLayer { }.drawBehind {
                     val (index, place) = loop.leaving(spin.position) ?: return@drawBehind
                     val picture = pictures.getOrNull(index) ?: return@drawBehind
                     if (place.top >= size.height || picture.size.height == 0) return@drawBehind

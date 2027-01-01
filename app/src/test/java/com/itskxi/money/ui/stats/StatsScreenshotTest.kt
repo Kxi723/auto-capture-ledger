@@ -1,5 +1,10 @@
 package com.itskxi.money.ui.stats
 
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
@@ -27,6 +32,23 @@ class StatsScreenshotTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    /** A small phone with larger letters. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun largeLetters() {
+        compose.setContent {
+            MoneyTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) {
+                    StatsScreen(state = sampleStatsState(), actions = StatsActions())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/stats-large-letters.png")
+    }
 
     @Test
     fun statsMonth() {

@@ -104,6 +104,14 @@ class CardTransferDragTest {
     }
 
     @Test
+    fun lettingGoBelowTheCardsCallsItOff() {
+        show()
+        val lowest = listOf("Savings", "Wallet", "Cash", "Travel", "Spare").maxOf { cardMiddle(it).bottom }
+        dropOn(cardMiddle("Savings").center, Offset(300f, lowest + 90f), "accounts-fan-drag-off")
+        assertEquals(emptyList<Pair<String, String>>(), transfers)
+    }
+
+    @Test
     fun slidingDoesNotComposeTheCardsAgain() {
         // What made the first wheel stutter.
         show()

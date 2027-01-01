@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 
 /** What the floating bottom bar covers. A page that scrolls keeps this much free at its end and shows through the bar. */
 internal val LocalBarRoom = compositionLocalOf { 0.dp }
@@ -143,32 +144,32 @@ internal fun Modifier.glass(backdrop: Backdrop?, tint: Color, shape: Shape, blur
 internal fun Modifier.dissolveTop(cover: Dp, height: Dp): Modifier {
     val content = rememberGraphicsLayer()
     val strip = rememberGraphicsLayer()
-    return drawWithContent {
-        val end = height.toPx().coerceAtMost(size.height)
-        if (end < 1f) {
-            drawContent()
-            return@drawWithContent
+    return drawWithCache {
+        // Whole pixels, or a line would stay open between the strip and the rest.
+        val end = ceil(height.toPx().coerceAtMost(size.height)).coerceAtMost(size.height)
+        val under = if (end < 1f) 0f else (cover.toPx() / end).coerceIn(0f, 1f)
+        val fade = if (end < 1f || size.width < 1f) null else Brush.verticalGradient(
+            0f to Color.Transparent,
+            under * 0.5f to Color.Black.copy(alpha = 0.16f),
+            under to Color.Black.copy(alpha = 0.30f),
+            under + (1f - under) * 0.55f to Color.Black.copy(alpha = 0.85f),
+            1f to Color.Black,
+            endY = end,
+        )
+        onDrawWithContent {
+            if (fade == null) {
+                drawContent()
+                return@onDrawWithContent
+            }
+            content.record { this@onDrawWithContent.drawContent() }
+            clipRect(top = end) { drawLayer(content) }
+            strip.compositingStrategy = CompositingStrategy.Offscreen
+            strip.record(size = IntSize(ceil(size.width).toInt(), end.toInt())) {
+                drawLayer(content)
+                drawRect(fade, size = Size(size.width, end), blendMode = BlendMode.DstIn)
+            }
+            drawLayer(strip)
         }
-        content.record { this@drawWithContent.drawContent() }
-        clipRect(top = end) { drawLayer(content) }
-        val under = (cover.toPx() / end).coerceIn(0f, 1f)
-        strip.compositingStrategy = CompositingStrategy.Offscreen
-        strip.record(size = IntSize(size.width.toInt(), end.toInt())) {
-            drawLayer(content)
-            drawRect(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    under * 0.5f to Color.Black.copy(alpha = 0.16f),
-                    under to Color.Black.copy(alpha = 0.30f),
-                    under + (1f - under) * 0.55f to Color.Black.copy(alpha = 0.85f),
-                    1f to Color.Black,
-                    endY = end,
-                ),
-                size = Size(size.width, end),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-        drawLayer(strip)
     }
 }
 

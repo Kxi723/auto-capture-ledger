@@ -117,12 +117,14 @@ class EndlessFanTest {
     @Test
     fun theLightFollowsAChangeAndComesBackToRest() {
         val light = CardLight()
-        light.tilt(0f, 0.7f)
-        assertEquals(CardLight.REST_X, light.x, 0.01f)
-        repeat(20) { light.tilt(0.25f, 0.7f) }
+        light.tilt(0f, 0.7f, 0f)
+        // The hand shakes a little.
+        repeat(200) { light.tilt(if (it % 2 == 0) 0.02f else -0.02f, 0.7f, 0.02f) }
+        assertEquals(CardLight.REST_X, light.x, 0f)
+        repeat(20) { light.tilt(0.25f, 0.7f, 0.02f) }
         assertTrue("${light.x}", light.x > CardLight.REST_X + 0.3f && light.x <= 1f)
         // Held like this for a while it becomes the usual way.
-        repeat(1_500) { light.tilt(0.25f, 0.7f) }
-        assertEquals(CardLight.REST_X, light.x, 0.05f)
+        repeat(1_500) { light.tilt(0.25f, 0.7f, 0.02f) }
+        assertEquals(CardLight.REST_X, light.x, 0.08f)
     }
 }

@@ -24,8 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +84,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.tan
+import kotlinx.coroutines.delay
 
 private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
@@ -97,6 +102,7 @@ private val TransferFrontDrop = 14.dp
 /** How far the plate of a waiting entry stands out over its panel. */
 private val PlateSides = 6.dp
 private val PlateEnds = 2.dp
+private val PlateLight = 20.dp
 private val RowLine = 1.dp
 private const val SINK_MILLIS = 350
 
@@ -189,10 +195,17 @@ internal fun LedgerSegmentItem(
         }
     }
     val shape = sliceShape(firstOfDay, lastOfDay)
+    val waiting = rows.any { it.isPending }
+    // Stays on top until a plate has sunk.
+    var lifted by remember { mutableStateOf(waiting) }
+    LaunchedEffect(waiting) {
+        if (!waiting) delay(SINK_MILLIS.toLong())
+        lifted = waiting
+    }
     Box(
         modifier
             // The light of a plate falls on the rows around it too.
-            .zIndex(if (rows.any { it.isPending }) 1f else 0f)
+            .zIndex(if (waiting || lifted) 1f else 0f)
             .fillMaxWidth()
             .padding(horizontal = MoneySize.PageSide)
             .panelSlice(firstOfDay, lastOfDay),
@@ -207,7 +220,8 @@ internal fun LedgerSegmentItem(
                             visible = row.isPending,
                             enter = EnterTransition.None,
                             exit = fadeOut(tween(SINK_MILLIS)) + scaleOut(tween(SINK_MILLIS, easing = MoneyMotion.Standard), targetScale = 0.965f),
-                            modifier = Modifier.matchParentSize().larger(PlateSides, PlateEnds),
+                            // With room for its light: while it fades, nothing outside of this is drawn.
+                            modifier = Modifier.matchParentSize().larger(PlateSides + PlateLight, PlateEnds + PlateLight),
                         ) {
                             WaitingPlate(rows.size, top = (MoneySize.LedgerRow + RowLine) * index, cards)
                         }
@@ -241,7 +255,7 @@ private fun Modifier.larger(sides: Dp, ends: Dp): Modifier = layout { measurable
  */
 @Composable
 private fun WaitingPlate(rows: Int, top: Dp, cards: @Composable (Modifier) -> Unit) {
-    Box(Modifier.fillMaxSize().pendingLight(MoneyRadius.Plate)) {
+    Box(Modifier.fillMaxSize().padding(PlateLight).pendingLight(MoneyRadius.Plate)) {
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(MoneyRadius.Plate)).background(MoneyTheme.colors.plate)) {
             cards(
                 Modifier.layout { measurable, constraints ->
