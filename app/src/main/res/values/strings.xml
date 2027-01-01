@@ -4,7 +4,7 @@
     <string name="tab_ledger">Ledger</string>
     <string name="tab_stats">Stats</string>
     <string name="tab_accounts">Accounts</string>
-    <string name="tab_me">Me</string>
+    <string name="tab_me">Settings</string>
     <string name="action_add">Add transaction</string>
 
     <!-- Accounts (task 008). -->
@@ -195,7 +195,7 @@
     <string name="ledger_detail_rate_value">1 %1$s = %2$s %3$s</string>
 
     <!-- Me and backup (task 011). -->
-    <string name="me_title">Me</string>
+    <string name="me_title">Settings</string>
     <string name="backup_title">Backup and restore</string>
     <string name="backup_status_off">Back up to a Kept folder in your own Google Drive.</string>
     <string name="backup_status_none">Google Drive connected. No backup yet.</string>

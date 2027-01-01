@@ -63,7 +63,7 @@ class BackToAccountsTest {
         assertEquals("USD", Currencies.home)
         assertEquals(emptyList<Any>(), app.container.captureApps.chosen.value)
         runBlocking { app.container.accountRepository.create(AccountDraft("Wallet", AccountType.CASH, "bank")) }
-        tab("Me").performClick()
+        tab("Settings").performClick()
         waitFor("Currencies")
         text("Currencies").performClick()
         waitFor("Main currency")

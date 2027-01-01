@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.itskxi.money.MainActivity
 import com.itskxi.money.R
+import com.itskxi.money.ui.keptIcon
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,7 +93,7 @@ private fun notify(context: Context, alert: BudgetAlert) {
         context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
     val notification = Notification.Builder(context, CHANNEL)
-        .setSmallIcon(R.drawable.ic_quick_add)
+        .keptIcon()
         .setContentTitle(name)
         .setContentText(context.getString(if (alert.percent >= 100) R.string.budgets_alert_used_up else R.string.budgets_alert_80))
         .setContentIntent(open)

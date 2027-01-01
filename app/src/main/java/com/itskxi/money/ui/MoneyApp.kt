@@ -92,6 +92,7 @@ enum class MainTab(@StringRes val label: Int) {
     Ledger(R.string.tab_ledger),
     Stats(R.string.tab_stats),
     Accounts(R.string.tab_accounts),
+    /** Named Settings on the screen. */
     Me(R.string.tab_me),
     ;
 
@@ -100,7 +101,7 @@ enum class MainTab(@StringRes val label: Int) {
             Ledger -> MoneyIcons.NavLedger
             Stats -> MoneyIcons.NavStats
             Accounts -> MoneyIcons.Card
-            Me -> MoneyIcons.NavUser
+            Me -> MoneyIcons.Settings
         }
 }
 
@@ -332,7 +333,7 @@ fun MoneyApp(initialTab: MainTab = MainTab.Ledger, quickAdd: TransactionType? = 
 }
 
 /**
- * The bottom bar, a small piece of glass floating over the page: Ledger · Stats · ＋ · Accounts · Me, as icons only.
+ * The bottom bar, a small piece of glass floating over the page: Ledger · Stats · ＋ · Accounts · Settings, as icons only.
  *
  * @param backdrop the page below, which shows through; null for none.
  * @param attention something on the Me tab needs the owner.
@@ -380,6 +381,9 @@ internal fun MoneyBottomBar(
 private val BarInset = 8.dp
 private const val BAR_SLOTS = 5
 
+/** The gear fills its square more than the other icons do. */
+private val GearSize = MoneySize.NavIcon * 0.88f
+
 /** Place in the bar; the third belongs to adding an entry. */
 private val MainTab.slot: Int get() = if (ordinal < 2) ordinal else ordinal + 1
 
@@ -396,7 +400,7 @@ private fun NavItem(tab: MainTab, selected: MainTab, onSelect: (MainTab) -> Unit
         contentAlignment = Alignment.Center,
     ) {
         Box {
-            Icon(tab.icon, contentDescription = null, tint = if (active) colors.accentInk else colors.inkSecondary, modifier = Modifier.size(MoneySize.NavIcon))
+            Icon(tab.icon, contentDescription = null, tint = if (active) colors.accentInk else colors.inkSecondary, modifier = Modifier.size(if (tab == MainTab.Me) GearSize else MoneySize.NavIcon))
             if (attention) {
                 val label = stringResource(R.string.health_attention_cd)
                 Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-1).dp).size(8.dp).background(colors.danger, CircleShape).semantics { contentDescription = label })

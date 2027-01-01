@@ -14,9 +14,9 @@
     <string name="ai_photo_unreadable">This photo cannot be opened</string>
     <string name="ai_nothing_receipt">No total found. Try a clearer photo.</string>
     <string name="ai_nothing_voice">No amount heard. Please say it again.</string>
-    <string name="ai_key_refused">Google does not accept the key. Check it in Me, AI settings.</string>
-    <string name="ai_limit">No uses of this model left for now. Try later, or choose another in Me.</string>
-    <string name="ai_model_gone">Google no longer offers this model. Choose another in Me, AI settings.</string>
+    <string name="ai_key_refused">Google does not accept the key. Check it in Settings, AI settings.</string>
+    <string name="ai_limit">No uses of this model left for now. Try later, or choose another in Settings.</string>
+    <string name="ai_model_gone">Google no longer offers this model. Choose another in Settings, AI settings.</string>
     <string name="ai_offline">No internet connection</string>
     <string name="ai_no_rate">Some of it is in another currency, but there is no exchange rate yet. Nothing was added. Try again online.</string>
     <string name="ai_failed">Google could not read it this time. Try again.</string>

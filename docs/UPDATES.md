@@ -1,6 +1,6 @@
 # App 内更新
 
-App 每天第一次打开时，从这个公开仓库的 `updates` 分支读一次 `<包名>.json`。有更新的版本，`Me` 最上方就出现 `Version … is ready`，点一下下载，再由 Android 问要不要安装。也可以在 `Me` 最底部按 `Check for updates`。
+App 每天第一次打开时，从这个公开仓库的 `updates` 分支读一次 `<包名>.json`。有更新的版本，`Settings` 最上方就出现 `Version … is ready`，点一下下载，再由 Android 问要不要安装。也可以在 `Settings` 最底部按 `Check for updates`。
 
 - 请求里没有任何账目或个人资料。
 - 下载后先核对 SHA-256、包名、版本号和签名；Android 安装时再核对一次签名，所以别人的安装包装不进来。

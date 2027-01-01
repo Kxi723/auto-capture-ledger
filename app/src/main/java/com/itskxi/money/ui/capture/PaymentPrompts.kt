@@ -17,6 +17,7 @@ import com.itskxi.money.domain.TransactionStatus
 import com.itskxi.money.domain.TransactionType
 import com.itskxi.money.ui.budgets.BudgetAlerts
 import com.itskxi.money.ui.formatMoney
+import com.itskxi.money.ui.keptIcon
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -83,7 +84,7 @@ object PaymentPrompts {
             else -> listOf(confirm, choose)
         }
         val notification = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_quick_add)
+            .keptIcon()
             .setContentTitle(context.getString(title, money))
             .setContentText(listOfNotNull(category, person, where).joinToString(" \u00B7 "))
             .setContentIntent(open(context, ACTION_EDIT, entryId))

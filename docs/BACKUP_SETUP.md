@@ -33,7 +33,7 @@
    - 包名：`com.itskxi.money.dev`。
    - SHA-1 证书指纹：上表里的测试版指纹。
    - 建立。**不需要**下载或复制任何东西给 App。
-8. 回到手机：Me → **Connect Google Drive**，选你的账号并允许。第一次连接会立刻做一次备份；App 里还没有账户时不会上传，免得多出一份空的备份。
+8. 回到手机：Settings → **Connect Google Drive**，选你的账号并允许。第一次连接会立刻做一次备份；App 里还没有账户时不会上传，免得多出一份空的备份。
 
 ## 正式版的签名和 Google 客户端（一次性）
 1. 项目主人执行 `tools/setup-signing.ps1`，自己设定密码。钥匙放在 `%USERPROFILE%\.money-signing`（不在项目里），密码由 Windows 加密保存。钥匙文件要另外备份一份，密码记在密码管理器里：两样丢了任何一样，都不能再更新正式版。
@@ -44,7 +44,7 @@
 两个 App 共用 Drive 的 `Kept` 文件夹。正式版的备份叫 `backup-…`，测试版的叫 `backup-dev-…`（2026-12-27 以前的名字前面多了 `money-`，照样认得），清单里标 `Kept Dev`；各自只清理自己的旧备份。
 
 1. 在 Kept Dev 先把待确认的账目全部确认。照片、录音和「还没填时间」的记号不进备份，备份页会提示还剩几笔。
-2. Kept Dev：Me → Backup and restore → **Save backup file**。
+2. Kept Dev：Settings → Backup and restore → **Save backup file**。
 3. 装正式版，用 **Restore from file** 选那个文件，核对总资产、每个账户的余额和账目笔数。
 4. 正式版连接 Google Drive，重新填 API Key，打开通知权限，设定付款来源的账户、`My name` 和主题。
 5. 核对无误后，关掉 Kept Dev 的通知权限和每日备份，删掉第 2 步的文件（没有加密）。Kept Dev 先留着。

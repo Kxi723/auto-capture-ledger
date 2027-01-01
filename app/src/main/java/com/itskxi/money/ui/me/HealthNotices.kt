@@ -13,6 +13,7 @@ import com.itskxi.money.data.health.HealthCheck
 import com.itskxi.money.data.health.HealthIssue
 import com.itskxi.money.data.health.HealthIssue.Kind
 import com.itskxi.money.ui.budgets.BudgetAlerts
+import com.itskxi.money.ui.keptIcon
 
 /** Shows a [HealthIssue] as a notification. A tap opens the Me tab, which says the same. */
 object HealthNotices {
@@ -31,7 +32,7 @@ object HealthNotices {
         )
         val text = issue.hint(context.resources)
         val notification = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_quick_add)
+            .keptIcon()
             .setContentTitle(issue.title(context.resources))
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
