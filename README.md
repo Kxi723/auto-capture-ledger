@@ -39,8 +39,8 @@ The app is built and signed on my own computer, because the signing key never le
 | Automatic entries | Reads payment notifications from the apps you choose. The same payment seen twice is recorded once. You make every rule behind it, for any app and in any language. |
 | Receipts and voice | Sends a photo or a recording to the Gemini API with your own key. The result always waits to be confirmed next to its proof. |
 | Ledger | Months turn like pages, a calendar pulls down from the top, and each row shows the card that paid. |
-| Accounts | Cards in a fan with your own card photos. Dragging one card onto another starts a transfer. |
-| Statistics and budgets | Category tiles, six month bars, spending pace against earlier months, and budget alerts. |
+| Accounts | An endless fan of cards with your own card photos, which catch the light when the phone moves. Dragging one card onto another starts a transfer. |
+| Statistics and budgets | Category tiles, the last six months side by side, spending pace against earlier months, and budget alerts. |
 | Shared money | IOUs for each person, and split bills that count only your own part as spending. |
 | Two currencies | A main currency and a second one for trips, out of 30, with daily rates. |
 | Backup | Daily backup to your own Google Drive, restore, and Excel or CSV export. |
